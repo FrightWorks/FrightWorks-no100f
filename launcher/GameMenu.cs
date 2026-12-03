@@ -720,7 +720,8 @@ sealed class InfoRow : MenuRow
 sealed class AchievementRow : MenuRow
 {
     string value = "";
-    public AchievementRow(string label) : base(label, "Achievements are kept locally for this installation, across saves.") { }
+    readonly string description;
+    public AchievementRow(string label, string description) : base(label, description) => this.description = description;
     public override string? ConfirmLabel => null;
     public void SetStatus(string status)
     {
@@ -728,8 +729,8 @@ sealed class AchievementRow : MenuRow
         value = status;
         AutomationProperties.SetName(this, Label + ", " + value);
         Details = status == "Unavailable"
-            ? "Achievement data could not be read. Check access to the settings and mods folder."
-            : "Achievements are kept locally for this installation, across saves.";
+            ? description + "\n\nAchievement data could not be read. Check access to the settings and mods folder."
+            : description;
         ValueChanged();
     }
     protected override void RenderValue(DrawingContext g)

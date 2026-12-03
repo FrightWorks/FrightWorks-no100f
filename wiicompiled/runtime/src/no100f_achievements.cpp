@@ -79,7 +79,7 @@ void PlayPendingNotification(CpuContext* ctx) {
     }
     if (!play) return;
 
-    // mnu4_tech_button3, from the game's always-loaded menu sound bank.
+    // sndfx_pu_token, a pickup sound from the game's global bank.
     const CpuContext saved = *ctx;
     // Give the guest callee its own caller frame, including the ABI's LR save slot.
     if (ctx->gpr[1] < 64 || !Memory::Contains(ctx->gpr[1] - 64, 64) ||
@@ -88,7 +88,7 @@ void PlayPendingNotification(CpuContext* ctx) {
         return;
     }
     ctx->gpr[1] -= 64;
-    ctx->gpr[3] = 0xC8758743;
+    ctx->gpr[3] = 0x197BB0D3;
     ctx->gpr[4] = 0x7F;
     ctx->gpr[5] = 0;
     ctx->gpr[6] = 0;

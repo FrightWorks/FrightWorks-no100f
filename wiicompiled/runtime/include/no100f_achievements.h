@@ -17,10 +17,11 @@ struct Entry {
     const char* id;
     const char* label;
     const char* group;
+    const char* description;
 };
 
 inline constexpr Entry kEntries[] = {
-#define ACHIEVEMENT(id, label, group) {id, label, group},
+#define ACHIEVEMENT(id, label, group, description) {id, label, group, description},
 #include "no100f_achievement_catalog.inc"
 #undef ACHIEVEMENT
 };

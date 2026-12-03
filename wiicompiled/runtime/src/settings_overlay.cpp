@@ -3137,9 +3137,16 @@ void Draw() noexcept {
     if (const char* achievement = no100f_achievements::NotificationLabel(g_topBarVisible || no100f_devmenu::IsOpen())) {
         using namespace OverlayTheme;
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
-                                       viewport->WorkPos.y + viewport->WorkSize.y - Px(28)),
-                                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+        float top = viewport->WorkPos.y + Px(16);
+        const auto clearOverlay = [&](const char* name) {
+            const ImGuiWindow* window = ImGui::FindWindowByName(name);
+            if (window && window->Active) top = std::max(top, window->Pos.y + window->Size.y + Px(8));
+        };
+        if (g_showFps || g_frameGraph) clearOverlay("FPS Overlay");
+        if (g_speedrunOverlay && g_speedrunCorner == 1) clearOverlay("Speedrun Overlay");
+        top = std::min(top, viewport->WorkPos.y + std::max(0.0f, viewport->WorkSize.y - Px(80)));
+        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - Px(16), top),
+                                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
         ImGui::SetNextWindowBgAlpha(0.95f);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec(Colour::BoardBottom));
         constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |

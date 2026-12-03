@@ -684,6 +684,7 @@ sealed class MainWindow : Window
         board.AddTab("About", about);
         board.AddTab("Achievements", achievementPage);
 
+        achievementPage.Children.Add(Indent(Hint("Achievements are kept locally for this installation, across saves.")));
         using (var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")
                ?? throw new InvalidOperationException("Achievement catalog is missing."))
         using (var reader = new StreamReader(stream))
@@ -691,11 +692,11 @@ sealed class MainWindow : Window
             string? line, group = null;
             while ((line = reader.ReadLine()) != null)
             {
-                var match = Regex.Match(line, "^ACHIEVEMENT\\(\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\)$");
+                var match = Regex.Match(line, "^ACHIEVEMENT\\(\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\)$");
                 if (!match.Success) throw new InvalidDataException("Invalid achievement catalog.");
                 var nextGroup = match.Groups[3].Value;
                 if (group != nextGroup) { Section(achievementPage, nextGroup); group = nextGroup; }
-                var row = new AchievementRow(match.Groups[2].Value);
+                var row = new AchievementRow(match.Groups[2].Value, match.Groups[4].Value);
                 achievementPage.Children.Add(row);
                 achievements.Add((match.Groups[1].Value, row));
             }

@@ -509,15 +509,31 @@ static class LauncherLayoutTests
         Pump();
         var achievementRows = Descendants(achievements.Page).OfType<AchievementRow>().ToList();
         Check(achievementRows.Count == 20 && achievementRows.All(r => r.Focusable), "Achievement rows are missing or not navigable");
+        Check(achievements.Page.Children[0] is TextBlock note &&
+              note.Text == "Achievements are kept locally for this installation, across saves.",
+              "Local achievement storage note is not at the top");
         var mapRow = achievementRows.Single(r => r.Label == "Map");
+        achievements.Select(mapRow);
+        Pump();
+        Check(Texts(achievements).Contains("Collect the Map power-up."), "Selected achievement does not show its unlock description");
+        Check(achievementRows.Single(r => r.Label == "Black Knight").Details == "Defeat the Black Knight.",
+              "Boss achievement description");
+        Check(achievementRows.Single(r => r.Label == "All Scooby Snacks").Details == "Collect every Scooby Snack across the game.",
+              "Snack achievement description");
+        Check(achievementRows.Single(r => r.Label == "All warp gates").Details == "Unlock every warp gate across the game.",
+              "Warp achievement description");
         Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "First-run achievement state");
         Directory.CreateDirectory(Path.Combine(game, "UserData", "Achievements", "Map"));
         File.WriteAllText(Path.Combine(game, "UserData", "Achievements", "all-snacks"), "invalid");
         window.ShowBoard("extras");
         Pump();
         Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Unlocked", "Unlock did not refresh");
-        Check(ControlAutomationPeer.CreatePeerForElement(achievementRows.Single(r => r.Label == "All Scooby Snacks")).GetName()
-              == "All Scooby Snacks, Unavailable", "Malformed marker did not report an error");
+        Check(mapRow.Details == "Collect the Map power-up.", "Unlock description changed when unlocked");
+        var snacksRow = achievementRows.Single(r => r.Label == "All Scooby Snacks");
+        Check(ControlAutomationPeer.CreatePeerForElement(snacksRow).GetName() == "All Scooby Snacks, Unavailable",
+              "Malformed marker did not report an error");
+        Check(snacksRow.Details != null && snacksRow.Details.Contains("Collect every Scooby Snack across the game.") &&
+              snacksRow.Details.Contains("could not be read"), "Unavailable achievement lost its unlock description or error");
         window.CloseBoards();
 
         // ----- Keys (the menu's own, as F10's) and accessibility -----
