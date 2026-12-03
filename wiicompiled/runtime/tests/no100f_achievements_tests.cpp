@@ -47,6 +47,49 @@ int main(int argc, char** argv) {
         Require(ReadMarker(root, "all-snacks", ec) == Marker::Error, "malformed marker is not unlocked");
         Require(!Unlock(root, "all-snacks", ec), "malformed marker is not overwritten");
 
+        struct Events {
+            std::vector<std::string> seen;
+        } events;
+        AchievementEvents<kCount> bridge;
+        bridge.Subscribe({
+            &events,
+            [](void* context, const char* id, ObservationSource source, bool created) {
+                auto& seen = static_cast<Events*>(context)->seen;
+                seen.push_back(std::string(id) + (source == ObservationSource::BossDefeat ? ":boss" : ":progress") +
+                               (created ? ":created" : ":existing"));
+            },
+            [](void* context) { static_cast<Events*>(context)->seen.push_back("save-read"); }
+        });
+        bridge.Observe(0, "Map", ObservationSource::Progress, false);
+        bridge.Observe(0, "Map", ObservationSource::Progress, false);
+        Require(events.seen == std::vector<std::string>{"Map:progress:existing"}, "existing progress reported once");
+        bridge.SaveRead();
+        bridge.SaveRead();
+        bridge.Frame();
+        bridge.Observe(0, "Map", ObservationSource::Progress, false);
+        bridge.Observe(1, "boss-black-knight", ObservationSource::BossDefeat, true);
+        bridge.Observe(1, "boss-black-knight", ObservationSource::BossDefeat, false);
+        Require(events.seen == std::vector<std::string>{"Map:progress:existing", "save-read", "save-read",
+                                                         "Map:progress:existing", "boss-black-knight:boss:created",
+                                                         "boss-black-knight:boss:existing"},
+                "save reads reset progress observations and boss defeats remain observable");
+        bridge.Subscribe({});
+        bridge.SaveRead();
+        bridge.Frame();
+        bridge.Observe(0, "Map", ObservationSource::Progress, false);
+        Require(events.seen.size() == 6, "unsubscribed events do not call the old observer");
+        size_t saves = 0;
+        bridge.Subscribe({&saves, nullptr, [](void* context) { ++*static_cast<size_t*>(context); }});
+        std::thread saveReader([&] { for (int i = 0; i < 100; ++i) bridge.SaveRead(); });
+        saveReader.join();
+        bridge.Frame();
+        Require(saves == 100, "save reads can be reported from another thread");
+        size_t frames = 0;
+        bridge.Subscribe({&frames, nullptr, nullptr, [](void* context) { ++*static_cast<size_t*>(context); }});
+        bridge.Frame();
+        bridge.Frame();
+        Require(frames == 2, "subscribers can process each game frame");
+
         NotificationQueue notifications;
         notifications.Push(0, 0);
         Require(!notifications.Advance(0, false, true), "cutscene defers notification");

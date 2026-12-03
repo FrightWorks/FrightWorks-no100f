@@ -21,6 +21,7 @@ std::atomic<uint32_t> g_pendingBosses{0};
 std::atomic<bool> g_overlayBlocked{true};
 std::mutex g_notificationMutex;
 NotificationQueue g_notifications;
+AchievementEvents<kCount> g_events;
 constexpr const char* kBossIds[] = {
     "boss-black-knight", "boss-green-ghost", "boss-redbeard", "boss-mastermind",
 };
@@ -41,13 +42,16 @@ bool NotificationReady() {
            Memory::TryRead32(gs::kCutsceneManagerAddress, cutscene) && cutscene == 0;
 }
 
-bool Grant(const char* id) {
+bool Grant(const char* id, ObservationSource source) {
     static std::array<bool, kCount> recorded{};
     size_t index = 0;
     for (; index < kCount; ++index)
         if (std::string_view(kEntries[index].id) == id) break;
     if (index == kCount) return false;
-    if (recorded[index]) return true;
+    if (recorded[index]) {
+        g_events.Observe(index, id, source, false);
+        return true;
+    }
     std::error_code ec;
     bool created = false;
     if (!Unlock(Directory(), id, ec, &created)) {
@@ -60,6 +64,7 @@ bool Grant(const char* id) {
         return false;
     }
     recorded[index] = true;
+    g_events.Observe(index, id, source, created);
     if (created) {
         std::lock_guard<std::mutex> lock(g_notificationMutex);
         g_notifications.Push(index, NowMilliseconds());
@@ -71,6 +76,10 @@ bool Grant(const char* id) {
 std::filesystem::path Directory() {
     return RuntimeConfigFile::ApplicationDataDirectory() / "Achievements";
 }
+
+void SubscribeEvents(EventCallbacks callbacks) { g_events.Subscribe(callbacks); }
+
+void SaveRead() { g_events.SaveRead(); }
 
 void PlayPendingNotification(CpuContext* ctx) {
     bool play = false;
@@ -120,6 +129,7 @@ void BossDied(unsigned boss) {
 }
 
 void Update() {
+    g_events.Frame();
     static std::chrono::steady_clock::time_point next{};
     const auto now = std::chrono::steady_clock::now();
     if (now < next) return;
@@ -127,7 +137,7 @@ void Update() {
 
     uint32_t bosses = g_pendingBosses.exchange(0, std::memory_order_relaxed);
     for (unsigned i = 0; i < std::size(kBossIds); ++i) {
-        if ((bosses & (1u << i)) && !Grant(kBossIds[i]))
+        if ((bosses & (1u << i)) && !Grant(kBossIds[i], ObservationSource::BossDefeat))
             g_pendingBosses.fetch_or(1u << i, std::memory_order_relaxed);
     }
     uint32_t mode = 0, control = 0;
@@ -137,7 +147,7 @@ void Update() {
         !no100f_progress::Latest().valid)
         return;
     Observe([](uint32_t address, uint32_t& value) { return Memory::TryRead32(address, value); },
-            [](const char* id) { Grant(id); });
+            [](const char* id) { Grant(id, ObservationSource::Progress); });
 }
 } // namespace no100f_achievements
 

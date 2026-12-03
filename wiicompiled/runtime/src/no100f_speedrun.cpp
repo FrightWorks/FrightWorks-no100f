@@ -170,6 +170,7 @@ void PadButtons(uint16_t buttons) {
 
 void CardRead(const std::string& file, int32_t offset, int32_t length) {
     if (!IsSaveSlot(file) || !IsSaveLoad(offset, length)) return;
+    no100f_achievements::SaveRead();
     std::lock_guard<std::mutex> lock(g_mutex);
     ReadPlayTimes();
     const double seconds = FindPlayTime(g_playTimes, file);

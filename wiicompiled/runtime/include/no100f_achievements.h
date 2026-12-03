@@ -2,6 +2,7 @@
 
 #include "no100f_devmenu_progress.h"
 #include "no100f_devmenu_state.h"
+#include "no100f_achievement_events.h"
 #include "no100f_progress.h"
 
 #include <array>
@@ -80,6 +81,8 @@ void Observe(Read read, Grant grant) {
 }
 
 void Update();
+void SubscribeEvents(EventCallbacks callbacks);
+void SaveRead();
 void BossDied(unsigned boss);
 void PlayPendingNotification(CpuContext* ctx);
 const Entry* NotificationEntry(bool overlayBlocked);
