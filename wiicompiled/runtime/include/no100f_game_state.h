@@ -21,6 +21,7 @@ inline constexpr uint32_t kMovieAddress = 0x80271050;
 // 1 while the player has control (globals + 0x3B0); 0 during a recorded cutscene or an in-world camera pan (the i001
 // key). In mode 11 with this at 1, Start opens the game's pause menu (mode 7).
 inline constexpr uint32_t kPlayerControlAddress = 0x80245540;
+inline constexpr uint32_t kCutsceneManagerAddress = 0x802459F0;
 inline constexpr uint32_t kModeInPlay = 11;
 inline constexpr uint32_t kModePause = 7;
 

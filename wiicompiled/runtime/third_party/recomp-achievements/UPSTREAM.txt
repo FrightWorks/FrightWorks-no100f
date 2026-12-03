@@ -1,0 +1,7 @@
+Recomp Achievements SDK
+https://github.com/elripalda/RecompAchievements
+Commit ba51afdb16f59bd6bb3a7171a39c9b7ef2ae96f6
+
+The SDK and its bundled dependencies retain their upstream license notices.
+Local transport changes: close an unavailable nonblocking Unix channel rather
+than spinning; reject partial Windows pipe writes. Windows writes remain blocking.

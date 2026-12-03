@@ -1,5 +1,6 @@
 #include "no100f_speedrun.h"
 
+#include "no100f_achievements.h"
 #include "hle/no100f_xbox_layout.h"
 #include "memory.h"
 #include "no100f_discord_status.h"
@@ -147,7 +148,11 @@ void Tick() {
 
 void EntityEvent(uint32_t fromId, uint32_t fromEvent, uint32_t toId, uint32_t toEvent) {
     const BossInfo* died = BossForEvent(fromId, fromEvent, toId, toEvent);
-    if (died) g_bossesDied.fetch_or(1u << unsigned(died->boss), std::memory_order_relaxed);
+    if (died) {
+        g_bossesDied.fetch_or(1u << unsigned(died->boss), std::memory_order_relaxed);
+        if (fromEvent == kEventDie && BossById(fromId) == died)
+            no100f_achievements::BossDied(unsigned(died->boss));
+    }
     const BossInfo* boss = died ? died : BossById(toId);
     if (!boss) return;
     RT_LOGF(RT_TAG_RUNTIME, "[boss] %s gets event %u (%08X raised %u)%s\n", boss->name, toEvent, fromId, fromEvent,
@@ -165,6 +170,7 @@ void PadButtons(uint16_t buttons) {
 
 void CardRead(const std::string& file, int32_t offset, int32_t length) {
     if (!IsSaveSlot(file) || !IsSaveLoad(offset, length)) return;
+    no100f_achievements::SaveRead();
     std::lock_guard<std::mutex> lock(g_mutex);
     ReadPlayTimes();
     const double seconds = FindPlayTime(g_playTimes, file);

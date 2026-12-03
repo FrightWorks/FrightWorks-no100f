@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\launcher\FrightWorks.Launcher.csproj" />
+    <EmbeddedResource Include="..\..\docs\recomp-achievements-template.json" LogicalName="recomp-achievements-template" />
   </ItemGroup>
 </Project>

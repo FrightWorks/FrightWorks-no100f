@@ -3,6 +3,7 @@
 #include "display_settings.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
+#include "no100f_achievement_icons.h"
 
 #include <aurora/imgui.h>
 #include <imgui.h>
@@ -364,6 +365,16 @@ std::mutex g_cacheMutex;
 std::unordered_map<std::string, std::shared_ptr<Font>> g_fonts;
 
 } // namespace
+
+bool DecodeGxImage(const uint8_t* src, size_t size, uint32_t format, uint32_t width, uint32_t height,
+                   std::vector<uint8_t>& rgba, const uint8_t* palette, size_t paletteSize, uint32_t paletteFormat) {
+    if (!src || width == 0 || height == 0 || width > 1024 || height > 1024) return false;
+    if ((format == 8 || format == 9) &&
+        (!palette || paletteSize < (format == 8 ? 32u : 512u) || paletteFormat > 2)) return false;
+    // C14X2 needs a palette indexed by 14-bit values; the pickup textures don't use it.
+    if (format == 10) return false;
+    return DecodeTexture(src, size, format, width, height, rgba, palette, paletteFormat);
+}
 
 // ---------------------------------------------------------------- fonts
 std::shared_ptr<Font> LoadFont(const std::string& name) {

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -58,6 +59,9 @@ sealed class MainWindow : Window
     internal ToggleRow autoLayout = null!;
     readonly DispatcherTimer padTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DiscordPresence discord = new();
+    readonly List<(string Id, AchievementRow Row)> achievements = new();
+    Process? iconGenerator;
+    string IconCache => Path.Combine(userData, "Cache", "achievement-icons", "v1");
 
     public MainWindow(string? shotDir = null, DataPaths? dataPaths = null, bool enableServices = true)
     {
@@ -118,7 +122,7 @@ sealed class MainWindow : Window
             }
         };
         // Connected controllers: shown on Settings > Controls; an Xbox pad asks for the layout once.
-        padTimer.Tick += (_, _) => RefreshGamepads().Watch();
+        padTimer.Tick += (_, _) => { RefreshGamepads().Watch(); if (boards["extras"].IsVisible) RefreshAchievements(); };
         Closed += (_, _) => { padTimer.Stop(); navigation.Dispose(); gamepads.Dispose(); ffmpegCancel?.Cancel(); packCancel?.Cancel(); discord.Dispose(); };
         Opened += (_, _) =>
         {
@@ -188,7 +192,7 @@ sealed class MainWindow : Window
         scene.Showcase(false);
         foreach (var (id, tab, name) in new[] { ("settings", 0, "Settings"), ("settings", 1, "Settings-Graphics"), ("settings", 2, "Settings-Controls"),
                      ("mods", 0, "Mods"), ("extras", 0, "Extras"), ("extras", 1, "Extras-Textures"), ("extras", 2, "Extras-Game"),
-                     ("extras", 3, "Extras-Folders"), ("extras", 4, "Extras-About") })
+                     ("extras", 3, "Extras-Folders"), ("extras", 4, "Extras-About"), ("extras", 5, "Extras-Achievements") })
         {
             boards[id].SelectTab(tab);
             ShowBoard(id);
@@ -244,7 +248,7 @@ sealed class MainWindow : Window
     internal void ShowBoard(string id)
     {
         RefreshDisc();
-        if (id == "extras") refreshPacks?.Invoke();  // packs added or removed by hand in the folder meanwhile
+        if (id == "extras") { refreshPacks?.Invoke(); RefreshAchievements(); if (enableServices) GenerateAchievementIcons().Watch(); }
         foreach (var (key, b) in boards) b.IsVisible = key == id;
         mainPrompts.IsVisible = false;
         scene.ActiveSign = id;
@@ -668,16 +672,40 @@ sealed class MainWindow : Window
     // ----- Extras: discs, game options, folders, about -----
     void BuildExtras(MenuScreen board)
     {
+        achievements.Clear();
         var discs = MenuScreen.NewPage();
         var textures = MenuScreen.NewPage();
         var game = MenuScreen.NewPage();
         var folders = MenuScreen.NewPage();
         var about = MenuScreen.NewPage();
+        var achievementPage = MenuScreen.NewPage();
         board.AddTab("Discs", discs);
         board.AddTab("Textures", textures);
         board.AddTab("Game", game);
         board.AddTab("Folders", folders);
         board.AddTab("About", about);
+        board.AddTab("Achievements", achievementPage);
+
+        achievementPage.Children.Add(Indent(Hint("Achievements are kept locally for this installation, across saves.")));
+        achievementPage.Children.Add(new ActionRow("Reset local achievements", () => ResetAchievements().Watch(), "Reset",
+            "Permanently remove this installation's achievement unlocks. Your saves and RecompLauncher achievements are not changed."));
+        using (var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")
+               ?? throw new InvalidOperationException("Achievement catalog is missing."))
+        using (var reader = new StreamReader(stream))
+        {
+            string? line, group = null;
+            while ((line = reader.ReadLine()) != null)
+            {
+                var match = Regex.Match(line, "^ACHIEVEMENT\\(\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\)$");
+                if (!match.Success) throw new InvalidDataException("Invalid achievement catalog.");
+                var nextGroup = match.Groups[3].Value;
+                if (group != nextGroup) { Section(achievementPage, nextGroup); group = nextGroup; }
+                var row = new AchievementRow(match.Groups[2].Value, match.Groups[4].Value);
+                achievementPage.Children.Add(row);
+                achievements.Add((match.Groups[1].Value, row));
+            }
+        }
+        RefreshAchievements();
 
         // Discs
         const string discHelp = "Your own USA disc (GIHE78, version 1.01), dumped as .iso or .ciso, for example with CleanRip on a Wii. " +
@@ -781,6 +809,103 @@ sealed class MainWindow : Window
         card.Children.Add(new ActionRow("Project page", () => Launcher.LaunchUriAsync(new Uri(ProjectUrl)).Watch(), "Open", ProjectUrl));
     }
 
+    void RefreshAchievements()
+    {
+        foreach (var (id, row) in achievements)
+        {
+            string status;
+            try
+            {
+                var attributes = File.GetAttributes(Path.Combine(userData, "Achievements", id));
+                status = (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory
+                    ? "Unlocked" : "Unavailable";
+            }
+            catch (FileNotFoundException) { status = "Locked"; }
+            catch (DirectoryNotFoundException) { status = "Locked"; }
+            catch (IOException) { status = "Unavailable"; }
+            catch (UnauthorizedAccessException) { status = "Unavailable"; }
+            row.SetStatus(status);
+            row.RefreshIcon(Path.Combine(IconCache, id + ".rgba"));
+        }
+    }
+
+    internal static void ResetAchievementMarkers(string userData, IEnumerable<string> ids)
+    {
+        var root = Path.Combine(userData, "Achievements");
+        FileAttributes rootAttributes;
+        try { rootAttributes = File.GetAttributes(root); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        if ((rootAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            throw new IOException("The achievements folder is not a normal folder.");
+        var markers = new List<string>();
+        foreach (var id in ids)
+        {
+            var path = Path.Combine(root, id);
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); }
+            catch (FileNotFoundException) { continue; }
+            catch (DirectoryNotFoundException) { continue; }
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                throw new IOException($"The achievement marker for {id} is not a normal folder.");
+            if (Directory.EnumerateFileSystemEntries(path).Any())
+                throw new IOException($"The achievement marker for {id} is not empty.");
+            markers.Add(path);
+        }
+        foreach (var marker in markers) Directory.Delete(marker);
+    }
+
+    async Task ResetAchievements()
+    {
+        if (GameRunning()) { await Dialogs.Message(this, "Close the game before resetting achievements."); return; }
+        int answer = await Dialogs.Choose(this, "Reset local achievements?", new[]
+        {
+            "This permanently removes all achievement unlocks stored by this installation. This cannot be undone.",
+            "Your saves and RecompLauncher achievements are not changed. Achievements may unlock again from existing save progress."
+        }, ("Cancel", true), ("Reset achievements", false));
+        if (answer != 1) return;
+        if (GameRunning()) { await Dialogs.Message(this, "Close the game before resetting achievements."); return; }
+        try
+        {
+            ResetAchievementMarkers(userData, achievements.Select(a => a.Id));
+            RefreshAchievements();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RefreshAchievements();
+            await Dialogs.Message(this, "Could not reset all local achievements: " + e.Message +
+                                        "\n\nSome unlocks may already have been removed.");
+        }
+    }
+
+    async Task GenerateAchievementIcons()
+    {
+        var disc = paths.PlayableDisc;
+        var exe = Path.Combine(play, GameExe);
+        if (iconGenerator != null || !File.Exists(exe) ||
+            !File.Exists(Path.Combine(disc, "sys", "boot.bin"))) return;
+        try
+        {
+            var start = new ProcessStartInfo(exe) { WorkingDirectory = play, UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add("--achievement-icons");
+            start.ArgumentList.Add(disc);
+            start.ArgumentList.Add(IconCache);
+            iconGenerator = Process.Start(start) ?? throw new InvalidOperationException("The icon generator did not start.");
+            await iconGenerator.WaitForExitAsync();
+            if (iconGenerator.ExitCode != 0) Console.Error.WriteLine($"Achievement icon generation failed ({iconGenerator.ExitCode}).");
+            RefreshAchievements();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"Achievement icon generation failed: {e.Message}");
+        }
+        finally
+        {
+            iconGenerator?.Dispose();
+            iconGenerator = null;
+        }
+    }
+
     // ----- The saves folder ([paths] saves_dir) -----
     void RefreshSaves()
     {
@@ -861,16 +986,19 @@ sealed class MainWindow : Window
         {
             foreach (var dir in Directory.EnumerateDirectories("/proc"))
             {
-                if (!int.TryParse(Path.GetFileName(dir), out _)) continue;
-                try { if (File.ResolveLinkTarget(Path.Combine(dir, "exe"), false)?.FullName == exe) return true; }
-                catch (Exception) { }  // another user's process, or gone
+                if (!int.TryParse(Path.GetFileName(dir), out var pid)) continue;
+                try
+                {
+                    using var p = Process.GetProcessById(pid);
+                    if (GameProcesses.IsGameProcess(p, exe)) return true;
+                }
+                catch (ArgumentException) { } // process exited while enumerating
             }
             return false;
         }
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameExe)))
         {
-            try { if (string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) return true; }
-            catch (Exception) { return true; }  // can't tell: assume it's ours
+            try { if (GameProcesses.IsGameProcess(p, exe)) return true; }
             finally { p.Dispose(); }
         }
         return false;

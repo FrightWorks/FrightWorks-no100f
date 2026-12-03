@@ -58,6 +58,11 @@ trap 'rm -rf "$work"' EXIT
 # $XDG_DATA_HOME/WiiCompiled), no UserData, no zip README.
 stage="$work/FrightWorks"
 mkdir -p "$stage/data"
+sdk="$root/wiicompiled/runtime/third_party/recomp-achievements"
+mkdir -p "$stage/data/licenses/recomp-achievements"
+install -m 644 "$sdk/LICENSE" "$stage/data/licenses/recomp-achievements/LICENSE.txt"
+install -m 644 "$sdk/third_party/cjson/LICENSE" "$stage/data/licenses/recomp-achievements/cJSON-LICENSE.txt"
+install -m 644 "$sdk/third_party/rcheevos/LICENSE" "$stage/data/licenses/recomp-achievements/rcheevos-LICENSE.txt"
 install -m 755 "$launcher" "$stage/FrightWorks-No100F-Launcher"
 install -m 755 "$play/FrightWorks-No100F-Game" "$stage/data/"
 for f in dsp_coef.bin cacert.pem initial_pipeline_cache.db; do

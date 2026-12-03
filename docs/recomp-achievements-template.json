@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "game": "frightworks-no100f",
+  "source": "events",
+  "achievements": [
+    { "id": 1, "title": "Map", "description": "Collect the Map power-up.", "points": 5, "event": "Map" },
+    { "id": 2, "title": "Shovel", "description": "Collect the Shovel power-up.", "points": 5, "event": "Shovel" },
+    { "id": 3, "title": "Springs", "description": "Collect the Springs power-up.", "points": 5, "event": "Spring" },
+    { "id": 4, "title": "Helmet", "description": "Collect the Helmet power-up.", "points": 5, "event": "FootballHelmet" },
+    { "id": 5, "title": "Lamp", "description": "Collect the Lamp power-up.", "points": 5, "event": "LampShade" },
+    { "id": 6, "title": "Slippers", "description": "Collect the Slippers power-up.", "points": 5, "event": "Slippers" },
+    { "id": 7, "title": "Knight Armor", "description": "Collect the Knight Armor power-up.", "points": 5, "event": "BlackKnight" },
+    { "id": 8, "title": "Galoshes (Boots)", "description": "Collect the Galoshes power-up.", "points": 5, "event": "StickyBoots" },
+    { "id": 9, "title": "Super Smash", "description": "Collect the Super Smash power-up.", "points": 5, "event": "LightningBolt" },
+    { "id": 10, "title": "Super Sonic Smash", "description": "Collect the Super Sonic Smash power-up.", "points": 5, "event": "LightningBoltStun" },
+    { "id": 11, "title": "Umbrella", "description": "Collect the Umbrella power-up.", "points": 5, "event": "Umbrella" },
+    { "id": 12, "title": "Plunger Boots", "description": "Collect the Plunger Boots power-up.", "points": 5, "event": "Plungers" },
+    { "id": 13, "title": "Bubblegum", "description": "Collect the Bubblegum power-up.", "points": 5, "event": "BubbleGum" },
+    { "id": 14, "title": "Soap Bubbles", "description": "Collect the Soap Bubbles power-up.", "points": 5, "event": "SoapBar" },
+    { "id": 15, "title": "Black Knight", "description": "Defeat the Black Knight.", "points": 25, "type": "progression", "event": "boss-black-knight" },
+    { "id": 16, "title": "Green Ghost", "description": "Defeat the Green Ghost.", "points": 25, "type": "progression", "event": "boss-green-ghost" },
+    { "id": 17, "title": "Redbeard", "description": "Defeat Redbeard.", "points": 25, "type": "progression", "event": "boss-redbeard" },
+    { "id": 18, "title": "Mastermind", "description": "Defeat the Mastermind.", "points": 50, "type": "win", "event": "boss-mastermind" },
+    { "id": 19, "title": "All Scooby Snacks", "description": "Collect every Scooby Snack across the game.", "points": 50, "event": "all-snacks" },
+    { "id": 20, "title": "All warp gates", "description": "Unlock every warp gate across the game.", "points": 50, "event": "all-warps" }
+  ]
+}

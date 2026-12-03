@@ -1,4 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -311,6 +314,12 @@ static class LauncherLayoutTests
 
     static int Main(string[] args)
     {
+        if ((args.Length == 3 && args[0] == "--achievement-icons") ||
+            (args.Length == 1 && args[0] == "--process-fixture"))
+        {
+            Console.ReadLine();
+            return 0;
+        }
         if (args.Length != 1)
         {
             Console.Error.WriteLine("Usage: LauncherLayoutTests <scratch-output-directory>");
@@ -343,10 +352,12 @@ static class LauncherLayoutTests
                   .WithInterFont().SetupWithoutStarting();
         try
         {
+            CheckGameProcesses();
             Run(fixture, game, config, initialConfig, output);
             Console.WriteLine($"PASS {checks} assertions.");
             return 0;
         }
+
         catch (Exception e)
         {
             Console.Error.WriteLine(e);
@@ -355,6 +366,32 @@ static class LauncherLayoutTests
         finally
         {
             try { Directory.Delete(fixture, true); } catch (Exception) { }
+        }
+    }
+
+    static void CheckGameProcesses()
+    {
+        string exe = Environment.ProcessPath ?? throw new InvalidOperationException("No test executable path");
+        Process Start(params string[] args)
+        {
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true };
+            foreach (string arg in args) info.ArgumentList.Add(arg);
+            return Process.Start(info) ?? throw new InvalidOperationException("Could not start process fixture");
+        }
+        using var generator = Start("--achievement-icons", "disc with spaces", "cache with spaces");
+        using var game = Start("--process-fixture");
+        try
+        {
+            Check(!GameProcesses.IsGameProcess(generator, exe), "Another launcher's icon generator was mistaken for a game");
+            Check(GameProcesses.IsGameProcess(game, exe), "A running game was mistaken for an icon generator");
+            Check(!GameProcesses.IsGameProcess(game, exe + ".different"), "A different executable was mistaken for the game");
+        }
+        finally
+        {
+            generator.StandardInput.WriteLine();
+            game.StandardInput.WriteLine();
+            generator.WaitForExit();
+            game.WaitForExit();
         }
     }
 
@@ -499,8 +536,117 @@ static class LauncherLayoutTests
             Validate("extras", 2, "extras-game");
             Validate("extras", 3, "extras-folders");
             Validate("extras", 4, "extras-about");
+            Validate("extras", 5, "extras-achievements");
         }
         Check(File.ReadAllText(config) == initialConfig, "Opening, resizing, or navigation changed configuration");
+
+        var achievements = window.boards["extras"];
+        achievements.SelectTab(5);
+        window.ShowBoard("extras");
+        Pump();
+        var achievementRows = Descendants(achievements.Page).OfType<AchievementRow>().ToList();
+        Check(achievementRows.Count == 20 && achievementRows.All(r => r.Focusable), "Achievement rows are missing or not navigable");
+        using (var template = typeof(LauncherLayoutTests).Assembly.GetManifestResourceStream("recomp-achievements-template")!)
+        using (var json = JsonDocument.Parse(template))
+        using (var catalog = new StreamReader(typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")!))
+        {
+            var events = json.RootElement.GetProperty("achievements").EnumerateArray().ToArray();
+            var entries = catalog.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => Regex.Match(line, "^ACHIEVEMENT\\(\"([^\"]+)\", \"([^\"]+)\", \"[^\"]+\", \"([^\"]+)\"\\)"))
+                .ToArray();
+            Check(events.Length == entries.Length && entries.All(m => m.Success), "Hosted template does not match the catalog");
+            Check(events.Select(e => e.GetProperty("id").GetInt32()).Distinct().Count() == events.Length,
+                  "Hosted achievement IDs are not unique");
+            foreach (var entry in entries)
+                Check(events.Count(e => e.GetProperty("event").GetString() == entry.Groups[1].Value &&
+                                        e.GetProperty("title").GetString() == entry.Groups[2].Value &&
+                                        e.GetProperty("description").GetString() == entry.Groups[3].Value) == 1,
+                      "Hosted achievement differs from the local catalog");
+        }
+        Check(achievements.Page.Children[0] is TextBlock note &&
+              note.Text == "Achievements are kept locally for this installation, across saves.",
+              "Local achievement storage note is not at the top");
+        var mapRow = achievementRows.Single(r => r.Label == "Map");
+        achievements.Select(mapRow);
+        Pump();
+        string iconPath = Path.Combine(game, "test-icon.rgba");
+        File.WriteAllBytes(iconPath, new byte[] { 0 });
+        mapRow.RefreshIcon(iconPath);
+        File.WriteAllBytes(iconPath, new byte[] { (byte)'F', (byte)'W', (byte)'A', (byte)'I', 0, 1, 0, 1, 0, 255, 0, 255 });
+        File.SetLastWriteTimeUtc(iconPath, DateTime.UtcNow.AddSeconds(2));
+        mapRow.RefreshIcon(iconPath);
+        Pump();
+        var iconSize = new PixelSize((int)Math.Ceiling(mapRow.Bounds.Width), (int)Math.Ceiling(mapRow.Bounds.Height));
+        using (var iconRender = new RenderTargetBitmap(iconSize))
+        {
+            iconRender.Render(mapRow);
+            var pixels = new byte[iconSize.Width * iconSize.Height * 4];
+            var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            try { iconRender.CopyPixels(new PixelRect(iconSize), handle.AddrOfPinnedObject(), pixels.Length, iconSize.Width * 4); }
+            finally { handle.Free(); }
+            int at = ((iconSize.Height / 2) * iconSize.Width + 39) * 4;
+            Check(pixels[at + 1] > 240 && pixels[at] < 15 && pixels[at + 2] < 15,
+                  "A valid replacement icon was not rendered after a corrupt cache entry");
+        }
+        Check(Texts(achievements).Contains("Collect the Map power-up."), "Selected achievement does not show its unlock description");
+        Check(achievementRows.Single(r => r.Label == "Black Knight").Details == "Defeat the Black Knight.",
+              "Boss achievement description");
+        Check(achievementRows.Single(r => r.Label == "All Scooby Snacks").Details == "Collect every Scooby Snack across the game.",
+              "Snack achievement description");
+        Check(achievementRows.Single(r => r.Label == "All warp gates").Details == "Unlock every warp gate across the game.",
+              "Warp achievement description");
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "First-run achievement state");
+        Directory.CreateDirectory(Path.Combine(game, "UserData", "Achievements", "Map"));
+        File.WriteAllText(Path.Combine(game, "UserData", "Achievements", "all-snacks"), "invalid");
+        window.ShowBoard("extras");
+        Pump();
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Unlocked", "Unlock did not refresh");
+        Check(mapRow.Details == "Collect the Map power-up.", "Unlock description changed when unlocked");
+        var snacksRow = achievementRows.Single(r => r.Label == "All Scooby Snacks");
+        Check(ControlAutomationPeer.CreatePeerForElement(snacksRow).GetName() == "All Scooby Snacks, Unavailable",
+              "Malformed marker did not report an error");
+        Check(snacksRow.Details != null && snacksRow.Details.Contains("Collect every Scooby Snack across the game.") &&
+              snacksRow.Details.Contains("could not be read"), "Unavailable achievement lost its unlock description or error");
+        var resetRow = Descendants(achievements.Page).OfType<ActionRow>().Single(r => r.Label == "Reset local achievements");
+        var markerRoot = Path.Combine(game, "UserData", "Achievements");
+        Directory.CreateDirectory(Path.Combine(markerRoot, "unrelated"));
+        try
+        {
+            MainWindow.ResetAchievementMarkers(Path.Combine(game, "UserData"), new[] { "Map", "all-snacks" });
+            Check(false, "Reset accepted a malformed marker");
+        }
+        catch (IOException) { }
+        Check(Directory.Exists(Path.Combine(markerRoot, "Map")), "Reset removed a marker before checking for errors");
+        File.Delete(Path.Combine(markerRoot, "all-snacks"));
+
+        void ResetDialog(string buttonText)
+        {
+            resetRow.Activate();
+            Pump();
+            var dialog = window.OwnedWindows.Single();
+            var text = string.Join(" ", Descendants(dialog).OfType<TextBlock>().Select(t => t.Text));
+            Check(text.Contains("permanently") && text.Contains("cannot be undone") &&
+                  text.Contains("saves") && text.Contains("RecompLauncher"), "Reset confirmation does not explain its consequences");
+            var buttons = Descendants(dialog).OfType<PlankButton>().ToArray();
+            Check(buttons.Select(b => b.Text).SequenceEqual(new[] { "Cancel", "Reset achievements" }),
+                  "Reset confirmation choices");
+            Check(dialog.FocusManager?.GetFocusedElement() == buttons[0], "Reset confirmation did not focus Cancel");
+            var button = buttons.Single(b => b.Text == buttonText);
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), dialog)!.Value;
+            dialog.MouseMove(point);
+            dialog.MouseDown(point, MouseButton.Left);
+            dialog.MouseUp(point, MouseButton.Left);
+            Pump();
+        }
+        ResetDialog("Cancel");
+        Check(Directory.Exists(Path.Combine(markerRoot, "Map")), "Cancel removed an achievement");
+        ResetDialog("Reset achievements");
+        Check(!Directory.Exists(Path.Combine(markerRoot, "Map")) && Directory.Exists(Path.Combine(markerRoot, "unrelated")),
+              "Reset did not remove only known achievement markers");
+        window.ShowBoard("extras");
+        Pump();
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "Reset state did not refresh");
+        window.CloseBoards();
 
         // ----- Keys (the menu's own, as F10's) and accessibility -----
         void Press(Key key, PhysicalKey physical)

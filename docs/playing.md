@@ -106,6 +106,16 @@ ends when the category's goal is reached: for Any%, the instant the Mastermind i
 loads under it. When a run ends, its splits go to `Speedruns` in your saves folder, as a spreadsheet (CSV) and a
 LiveSplit splits file to compare your next runs against. speedrun.com still times runs from your video.
 
+**Achievements.** The launcher lists them in **Extras > Achievements**; select one to see how to unlock it. The game
+also lists them in **F10 > Achievements**.
+Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
+save can recover collected power-ups, all snacks, all warp gates and the finished game. Earlier boss defeats are not
+recovered unless the game can establish them; defeat those bosses again to unlock their achievements. New unlocks show
+a notification with a game sound when normal play resumes, after any cutscene. Achievement icons are generated locally
+from your extracted game files and cached in the settings folder's `Cache/achievement-icons`; they may take a moment to appear.
+To permanently clear this installation's unlocks, close the game and use **Reset local achievements** in the launcher.
+This does not change saves or RecompLauncher achievements; existing save progress can unlock some achievements again.
+
 ## Controllers and keyboard
 
 Gamepads work right away. Remap them in the launcher (**Settings > Controls**) or in game (**F10** > Controller, or Keyboard). Button

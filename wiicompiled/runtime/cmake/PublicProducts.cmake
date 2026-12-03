@@ -101,7 +101,7 @@ target_compile_definitions(recomp_runtime_common PRIVATE
     SDL_MAIN_HANDLED
     _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION)
 target_link_libraries(recomp_runtime_common PRIVATE
-    aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx aurora::card)
+    aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx aurora::card rl_achievements)
 target_link_libraries(recomp_runtime_common PRIVATE recomp_platform recomp::pugixml recomp::toml11 recomp::cryptopp recomp::mbedtls)
 if(RECOMP_PLATFORM_WINDOWS)
     # ole32/uuid: the first-start game folder picker (game_folder.cpp).
@@ -225,7 +225,7 @@ function(recomp_configure_product target)
     # include the same fat translated headers; bound them by the same pool.
     recomp_bound_translated_compiles(${target})
     target_link_libraries(${target} PRIVATE
-        recomp_platform recomp_base_shared recomp::pugixml recomp::toml11 recomp::cryptopp recomp::mbedtls)
+        recomp_platform recomp_base_shared recomp::pugixml recomp::toml11 recomp::cryptopp recomp::mbedtls rl_achievements)
 
     target_link_libraries(${target} PRIVATE
         aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx aurora::card)

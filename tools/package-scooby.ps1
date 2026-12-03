@@ -44,6 +44,12 @@ function Stage([string]$to, [switch]$Installed) {
     foreach ($f in $files) {
         if (Test-Path "$root\Play\$f") { Copy-Item "$root\Play\$f" "$to\data" -Force }
     }
+    $notices = "$to\data\licenses\recomp-achievements"
+    New-Item -ItemType Directory -Force $notices | Out-Null
+    $sdk = "$root\wiicompiled\runtime\third_party\recomp-achievements"
+    Copy-Item "$sdk\LICENSE" "$notices\LICENSE.txt" -Force
+    Copy-Item "$sdk\third_party\cjson\LICENSE" "$notices\cJSON-LICENSE.txt" -Force
+    Copy-Item "$sdk\third_party\rcheevos\LICENSE" "$notices\rcheevos-LICENSE.txt" -Force
     # The button prompt icons: the same files every Play\ build gets, beside the game (program files, not the player's).
     & "$PSScriptRoot\stage-assets.ps1" -GameDir "$to\data" -Required
 }
