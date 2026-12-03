@@ -88,7 +88,7 @@ version, developer tools. Help, mods and news: the [FrightWorks Discord](https:/
 
 ## Credits
 
-- FrightWorks: Loneranger419
+- FrightWorks: [Loneranger419](https://github.com/Loneranger419)
 - Fright Wrangler, Master of Mysteries, and Scooby Snack Technician - [BitsofBitsofBits](https://github.com/BitsofBitsofBitsofBits)
 - Linux port, the launcher for Windows and Linux, motion blur, ambient occlusion, ink outlines and bloom -
   [Junkaholic55](https://github.com/Junkaholic55)
