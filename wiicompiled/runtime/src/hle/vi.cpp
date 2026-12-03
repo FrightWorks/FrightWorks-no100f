@@ -12,6 +12,7 @@
 #include "ppc_runtime.h"
 #include "aurora_events.h"
 #include "no100f_discord_status.h"
+#include "no100f_achievements.h"
 #include "no100f_speedrun.h"
 #include "no100f_progress.h"
 #include "no100f_game_state.h"
@@ -580,6 +581,7 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
     LogSceneChanges();
     LogMovieChanges();
     no100f_progress::Update();
+    no100f_achievements::Update();
     no100f_discord_status::SampleGame();
     no100f_speedrun::Tick();
 

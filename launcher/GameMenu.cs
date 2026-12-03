@@ -716,6 +716,30 @@ sealed class InfoRow : MenuRow
     }
 }
 
+// A read-only row that remains navigable with keyboard and controller.
+sealed class AchievementRow : MenuRow
+{
+    string value = "";
+    public AchievementRow(string label) : base(label, "Achievements are kept locally for this installation, across saves.") { }
+    public override string? ConfirmLabel => null;
+    public void SetStatus(string status)
+    {
+        if (value == status) return;
+        value = status;
+        AutomationProperties.SetName(this, Label + ", " + value);
+        Details = status == "Unavailable"
+            ? "Achievement data could not be read. Check access to the settings and mods folder."
+            : "Achievements are kept locally for this installation, across saves.";
+        ValueChanged();
+    }
+    protected override void RenderValue(DrawingContext g)
+    {
+        var v = ValueRect;
+        var text = MenuText.Make(value, 14.5, value == "Unlocked" ? Cream : CreamDim, FontWeight.Normal, v.Width);
+        g.DrawText(text, new Point(Math.Round(v.Right - 26 - text.Width), Math.Round((v.Height - text.Height) / 2)));
+    }
+}
+
 // A group's heading in the signs' lettering, with a line to the right and an optional dim line of text under it.
 sealed class MenuHeading : Control
 {
@@ -1102,8 +1126,13 @@ sealed class MenuHeader : Control
         var titleText = MenuText.DrawDisplay(g, title, TitleSize, Lime, new Point(0, (LineHeight - titleHeight) / 2), width);
         if (tabs.Length == 0) return;
         bool two = TwoLines(width);
+        bool compact = two && TabsWidth(14) > width;
         double size = TabSize;
-        if (two && TabsWidth(size) > width) size = Math.Max(14, size * width / TabsWidth(size));
+        if (two && !compact && TabsWidth(size) > width)
+        {
+            double fixedWidth = TabGap * (tabs.Length - 1) + 2 * (Prompts.Width(Prompts.Button.Previous, IconHeight) + 18);
+            size = Math.Max(14, size * (width - fixedWidth) / (TabsWidth(size) - fixedWidth));
+        }
         double x = two ? 0 : Math.Max(titleText.Width + 48, Math.Min(width - TabsWidth(size), titleText.Width + 80));
         double top = two ? LineHeight : 0, mid = top + LineHeight / 2;
         double iconWidth = Prompts.Draw(g, Prompts.Button.Previous, x, mid - IconHeight / 2, IconHeight);
@@ -1111,6 +1140,7 @@ sealed class MenuHeader : Control
         x += iconWidth + 18;
         for (int i = 0; i < tabs.Length; i++)
         {
+            if (compact && i != selected) continue;
             bool open = i == selected;
             var color = open ? Lime : Argb(255, 176, 160, 132);
             var text = MenuText.Display(tabs[i], size, color);

@@ -499,8 +499,26 @@ static class LauncherLayoutTests
             Validate("extras", 2, "extras-game");
             Validate("extras", 3, "extras-folders");
             Validate("extras", 4, "extras-about");
+            Validate("extras", 5, "extras-achievements");
         }
         Check(File.ReadAllText(config) == initialConfig, "Opening, resizing, or navigation changed configuration");
+
+        var achievements = window.boards["extras"];
+        achievements.SelectTab(5);
+        window.ShowBoard("extras");
+        Pump();
+        var achievementRows = Descendants(achievements.Page).OfType<AchievementRow>().ToList();
+        Check(achievementRows.Count == 20 && achievementRows.All(r => r.Focusable), "Achievement rows are missing or not navigable");
+        var mapRow = achievementRows.Single(r => r.Label == "Map");
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "First-run achievement state");
+        Directory.CreateDirectory(Path.Combine(game, "UserData", "Achievements", "Map"));
+        File.WriteAllText(Path.Combine(game, "UserData", "Achievements", "all-snacks"), "invalid");
+        window.ShowBoard("extras");
+        Pump();
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Unlocked", "Unlock did not refresh");
+        Check(ControlAutomationPeer.CreatePeerForElement(achievementRows.Single(r => r.Label == "All Scooby Snacks")).GetName()
+              == "All Scooby Snacks, Unavailable", "Malformed marker did not report an error");
+        window.CloseBoards();
 
         // ----- Keys (the menu's own, as F10's) and accessibility -----
         void Press(Key key, PhysicalKey physical)

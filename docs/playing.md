@@ -106,6 +106,11 @@ ends when the category's goal is reached: for Any%, the instant the Mastermind i
 loads under it. When a run ends, its splits go to `Speedruns` in your saves folder, as a spreadsheet (CSV) and a
 LiveSplit splits file to compare your next runs against. speedrun.com still times runs from your video.
 
+**Achievements.** The launcher lists them in **Extras > Achievements**, and the game in **F10 > Achievements**.
+Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
+save can recover collected power-ups, all snacks, all warp gates and the finished game. Earlier boss defeats are not
+recovered unless the game can establish them; defeat those bosses again to unlock their achievements.
+
 ## Controllers and keyboard
 
 Gamepads work right away. Remap them in the launcher (**Settings > Controls**) or in game (**F10** > Controller, or Keyboard). Button

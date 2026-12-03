@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -58,6 +59,7 @@ sealed class MainWindow : Window
     internal ToggleRow autoLayout = null!;
     readonly DispatcherTimer padTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DiscordPresence discord = new();
+    readonly List<(string Id, AchievementRow Row)> achievements = new();
 
     public MainWindow(string? shotDir = null, DataPaths? dataPaths = null, bool enableServices = true)
     {
@@ -118,7 +120,7 @@ sealed class MainWindow : Window
             }
         };
         // Connected controllers: shown on Settings > Controls; an Xbox pad asks for the layout once.
-        padTimer.Tick += (_, _) => RefreshGamepads().Watch();
+        padTimer.Tick += (_, _) => { RefreshGamepads().Watch(); if (boards["extras"].IsVisible) RefreshAchievements(); };
         Closed += (_, _) => { padTimer.Stop(); navigation.Dispose(); gamepads.Dispose(); ffmpegCancel?.Cancel(); packCancel?.Cancel(); discord.Dispose(); };
         Opened += (_, _) =>
         {
@@ -188,7 +190,7 @@ sealed class MainWindow : Window
         scene.Showcase(false);
         foreach (var (id, tab, name) in new[] { ("settings", 0, "Settings"), ("settings", 1, "Settings-Graphics"), ("settings", 2, "Settings-Controls"),
                      ("mods", 0, "Mods"), ("extras", 0, "Extras"), ("extras", 1, "Extras-Textures"), ("extras", 2, "Extras-Game"),
-                     ("extras", 3, "Extras-Folders"), ("extras", 4, "Extras-About") })
+                     ("extras", 3, "Extras-Folders"), ("extras", 4, "Extras-About"), ("extras", 5, "Extras-Achievements") })
         {
             boards[id].SelectTab(tab);
             ShowBoard(id);
@@ -244,7 +246,7 @@ sealed class MainWindow : Window
     internal void ShowBoard(string id)
     {
         RefreshDisc();
-        if (id == "extras") refreshPacks?.Invoke();  // packs added or removed by hand in the folder meanwhile
+        if (id == "extras") { refreshPacks?.Invoke(); RefreshAchievements(); }
         foreach (var (key, b) in boards) b.IsVisible = key == id;
         mainPrompts.IsVisible = false;
         scene.ActiveSign = id;
@@ -668,16 +670,37 @@ sealed class MainWindow : Window
     // ----- Extras: discs, game options, folders, about -----
     void BuildExtras(MenuScreen board)
     {
+        achievements.Clear();
         var discs = MenuScreen.NewPage();
         var textures = MenuScreen.NewPage();
         var game = MenuScreen.NewPage();
         var folders = MenuScreen.NewPage();
         var about = MenuScreen.NewPage();
+        var achievementPage = MenuScreen.NewPage();
         board.AddTab("Discs", discs);
         board.AddTab("Textures", textures);
         board.AddTab("Game", game);
         board.AddTab("Folders", folders);
         board.AddTab("About", about);
+        board.AddTab("Achievements", achievementPage);
+
+        using (var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")
+               ?? throw new InvalidOperationException("Achievement catalog is missing."))
+        using (var reader = new StreamReader(stream))
+        {
+            string? line, group = null;
+            while ((line = reader.ReadLine()) != null)
+            {
+                var match = Regex.Match(line, "^ACHIEVEMENT\\(\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\)$");
+                if (!match.Success) throw new InvalidDataException("Invalid achievement catalog.");
+                var nextGroup = match.Groups[3].Value;
+                if (group != nextGroup) { Section(achievementPage, nextGroup); group = nextGroup; }
+                var row = new AchievementRow(match.Groups[2].Value);
+                achievementPage.Children.Add(row);
+                achievements.Add((match.Groups[1].Value, row));
+            }
+        }
+        RefreshAchievements();
 
         // Discs
         const string discHelp = "Your own USA disc (GIHE78, version 1.01), dumped as .iso or .ciso, for example with CleanRip on a Wii. " +
@@ -779,6 +802,25 @@ sealed class MainWindow : Window
             "; the launcher bundles Inter by Rasmus Andersson (SIL Open Font License), which it uses for text on Linux. " +
             "Scooby-Doo is a trademark of Hanna-Barbera / Warner Bros.; this is an unofficial fan project.")));
         card.Children.Add(new ActionRow("Project page", () => Launcher.LaunchUriAsync(new Uri(ProjectUrl)).Watch(), "Open", ProjectUrl));
+    }
+
+    void RefreshAchievements()
+    {
+        foreach (var (id, row) in achievements)
+        {
+            string status;
+            try
+            {
+                var attributes = File.GetAttributes(Path.Combine(userData, "Achievements", id));
+                status = (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory
+                    ? "Unlocked" : "Unavailable";
+            }
+            catch (FileNotFoundException) { status = "Locked"; }
+            catch (DirectoryNotFoundException) { status = "Locked"; }
+            catch (IOException) { status = "Unavailable"; }
+            catch (UnauthorizedAccessException) { status = "Unavailable"; }
+            row.SetStatus(status);
+        }
     }
 
     // ----- The saves folder ([paths] saves_dir) -----

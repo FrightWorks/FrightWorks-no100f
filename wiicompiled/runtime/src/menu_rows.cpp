@@ -494,6 +494,19 @@ bool Toggle(const char* label, bool* value) {
     return changed;
 }
 
+void Status(const char* label, const char* value) {
+    RowFrame r;
+    if (!BeginRow(label, Kind::None, r)) return;
+    ImDrawList* list = ImGui::GetCurrentWindow()->DrawList;
+    const float y = std::round((r.bb.Min.y + r.bb.Max.y) * 0.5f);
+    ImFont* font = Body();
+    const float width = std::min(font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, value).x + Px(28),
+                                 r.value.GetWidth());
+    const float h = std::round(font->FontSize + Px(12));
+    Pill(list, ImVec2(r.value.Max.x - width, y - h * 0.5f), ImVec2(r.value.Max.x, y + h * 0.5f),
+         value, r.selected);
+}
+
 bool Action(const char* label, const char* value) {
     RowFrame r;
     const bool visible = BeginRow(label, Kind::Action, r);

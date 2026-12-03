@@ -11,6 +11,7 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "menu_rows.h"
 #include "build_info.h"
 #include "no100f_credits.h"
+#include "no100f_achievements.h"
 #include "no100f_devmenu.h"
 #include "no100f_game_state.h"
 #include "no100f_recorder.h"
@@ -1898,19 +1899,19 @@ const char* LeftBumperLabel(const std::string& folder) {
 // The settings menu (F10), made for a controller: the page tabs across the top (LB / RB, Q / E, Page Up / Down or a
 // click change the page), the page's rows on the left (menu_rows.h), the selected row's details on the right, and the
 // buttons that do something at the bottom. It fills the window over the dimmed, paused game.
-enum class Page { Video, Audio, Controller, Keyboard, LanPlay, Speedrun, About };
+enum class Page { Video, Audio, Controller, Keyboard, LanPlay, Speedrun, Achievements, About };
 struct PageItem {
     Page page;
     const char* label;
 };
 // LAN Play ({Page::LanPlay, "LAN Play"}) is hidden until network play is worked on; its page code stays.
-constexpr std::array<PageItem, 6> kPages = {{
+constexpr std::array<PageItem, 7> kPages = {{
     {Page::Video, "Video"}, {Page::Audio, "Audio"}, {Page::Controller, "Controller"}, {Page::Keyboard, "Keyboard"},
-    {Page::Speedrun, "Speedrun"}, {Page::About, "About"},
+    {Page::Speedrun, "Speedrun"}, {Page::Achievements, "Achievements"}, {Page::About, "About"},
 }};
 Page g_page = Page::Video;
 // Each page's selected row, so coming back to a page finds it where it was.
-std::array<int, 7> g_pageRows{};
+std::array<int, 8> g_pageRows{};
 
 void SetPage(Page page) {
     if (page == g_page && !g_hdrCalibrationOpen) return;
@@ -1993,6 +1994,25 @@ void DrawSpeedrunPage() {
                    "this version start at 0. Your Discord status shows it too.");
 }
 
+void DrawAchievementsPage() {
+    namespace ach = no100f_achievements;
+    const auto directory = ach::Directory();
+    const char* group = nullptr;
+    for (const auto& entry : ach::kEntries) {
+        if (!group || std::string_view(group) != entry.group) {
+            group = entry.group;
+            MenuRows::Section(group);
+        }
+        std::error_code ec;
+        const auto marker = ach::ReadMarker(directory, entry.id, ec);
+        MenuRows::Status(entry.label, marker == ach::Marker::Unlocked ? "Unlocked" :
+                                     marker == ach::Marker::Locked ? "Locked" : "Unavailable");
+        MenuRows::Describe(marker == ach::Marker::Error
+            ? "Achievement data could not be read. Check access to the settings and mods folder."
+            : "Achievements are kept locally for this installation, across saves.");
+    }
+}
+
 void DrawAboutPage() {
     MenuRows::Section("FrightWorks: Night of 100 Frights");
     MenuRows::Note(no100f_credits::Line().c_str());
@@ -2052,6 +2072,7 @@ void DrawPage(Page page) {
     case Page::Keyboard: DrawKeyboardSettings(); break;
     case Page::LanPlay: DrawLanPlaySettings(); break;
     case Page::Speedrun: DrawSpeedrunPage(); break;
+    case Page::Achievements: DrawAchievementsPage(); break;
     case Page::About: DrawAboutPage(); break;
     }
 }
@@ -2328,7 +2349,18 @@ void DrawTopBar() {
         Prompt next = sources.pad ? PadPrompt(sources, {"right_shoulder"}, "", PromptAction::Page)
                                   : KeyPrompt(sources, {"e"}, "E", "", PromptAction::Page);
         const float shoulderGap = Px(22);
-        const float stripWidth = PromptWidth(previous, shoulderHeight) + PromptWidth(next, shoulderHeight) + shoulderGap * 2 + tabsWidth;
+        const float promptWidth = PromptWidth(previous, shoulderHeight) + PromptWidth(next, shoulderHeight) + shoulderGap * 2;
+        const bool compactTabs = promptWidth + tabsWidth > bodyWidth;
+        if (compactTabs) {
+            for (const auto& item : kPages) {
+                if (item.page != g_page) continue;
+                std::string label = item.label;
+                std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
+                tabsWidth = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
+                break;
+            }
+        }
+        const float stripWidth = promptWidth + tabsWidth;
         float stripX = std::round(p0.x + (ImGui::GetWindowWidth() - stripWidth) * 0.5f);
         float stripY = std::round(origin.y + (titleSize.y - tabFont->FontSize) * 0.5f);
         if (stripX < left + titleSize.x + Px(28)) {
@@ -2344,6 +2376,7 @@ void DrawTopBar() {
         }
         x += PromptWidth(previous, shoulderHeight) + shoulderGap;
         for (const auto& item : kPages) {
+            if (compactTabs && item.page != g_page) continue;
             std::string label = item.label;
             std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
             const ImVec2 size = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str());
