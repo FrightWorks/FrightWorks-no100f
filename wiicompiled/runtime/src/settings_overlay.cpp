@@ -12,6 +12,7 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "build_info.h"
 #include "no100f_credits.h"
 #include "no100f_achievements.h"
+#include "no100f_achievement_icons.h"
 #include "no100f_devmenu.h"
 #include "no100f_game_state.h"
 #include "no100f_recorder.h"
@@ -1880,6 +1881,24 @@ const ButtonIcon& LoadButtonIcon(const std::string& folder, const char* button) 
     return cache.emplace(path, icon).first->second;
 }
 
+ImTextureID LoadAchievementIcon(const char* id) {
+    struct Cached {
+        ImTextureID texture{};
+        std::chrono::steady_clock::time_point nextTry{};
+    };
+    static std::unordered_map<std::string, Cached> cache;
+    auto& cached = cache[id];
+    if (cached.texture) return cached.texture;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < cached.nextTry) return {};
+    cached.nextTry = now + std::chrono::seconds(1);
+    no100f_achievement_icons::Image image;
+    const auto path = no100f_achievement_icons::CacheDirectory() / (std::string(id) + ".rgba");
+    if (no100f_achievement_icons::ReadCached(path, image))
+        cached.texture = aurora_imgui_add_texture(image.width, image.height, image.rgba.data());
+    return cached.texture;
+}
+
 // The pad's Back button and left bumper by family (the pack folder ends in xbox, playstation or nintendo), for when
 // the pack has no picture of them.
 bool FolderIs(const std::string& folder, std::string_view family) {
@@ -2006,7 +2025,8 @@ void DrawAchievementsPage() {
         std::error_code ec;
         const auto marker = ach::ReadMarker(directory, entry.id, ec);
         MenuRows::Status(entry.label, marker == ach::Marker::Unlocked ? "Unlocked" :
-                                     marker == ach::Marker::Locked ? "Locked" : "Unavailable");
+                                     marker == ach::Marker::Locked ? "Locked" : "Unavailable",
+                         LoadAchievementIcon(entry.id));
         MenuRows::Describe(marker == ach::Marker::Error
             ? "Achievement data could not be read. Check access to the settings and mods folder."
             : "Achievements are kept locally for this installation, across saves.");
@@ -3134,7 +3154,7 @@ void Draw() noexcept {
     NetplayUi::Draw();
     DrawFpsOverlay();
     DrawSpeedrunOverlay();
-    if (const char* achievement = no100f_achievements::NotificationLabel(g_topBarVisible || no100f_devmenu::IsOpen())) {
+    if (const auto* achievement = no100f_achievements::NotificationEntry(g_topBarVisible || no100f_devmenu::IsOpen())) {
         using namespace OverlayTheme;
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         float top = viewport->WorkPos.y + Px(16);
@@ -3153,10 +3173,16 @@ void Draw() noexcept {
                                            ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
                                            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
         if (ImGui::Begin("##AchievementUnlocked", nullptr, flags)) {
+            if (const ImTextureID icon = LoadAchievementIcon(achievement->id)) {
+                ImGui::Image(icon, ImVec2(Px(46), Px(46)));
+                ImGui::SameLine(0, Px(10));
+            }
+            ImGui::BeginGroup();
             ImGui::PushFont(Heading());
             ImGui::TextColored(Vec(Colour::Lime), "Achievement unlocked");
             ImGui::PopFont();
-            ImGui::TextUnformatted(achievement);
+            ImGui::TextUnformatted(achievement->label);
+            ImGui::EndGroup();
         }
         ImGui::End();
         ImGui::PopStyleColor();

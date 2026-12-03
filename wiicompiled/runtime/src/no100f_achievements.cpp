@@ -1,6 +1,7 @@
 #include "no100f_achievements.h"
 
 #include "no100f_achievement_notifications.h"
+#include "no100f_achievement_icons.h"
 #include "memory.h"
 #include "no100f_game_state.h"
 #include "ppc_runtime.h"
@@ -102,12 +103,12 @@ void PlayPendingNotification(CpuContext* ctx) {
         RT_LOGF(RT_TAG_RUNTIME, "[achievements] Couldn't play the unlock sound (handle %08X)\n", handle);
 }
 
-const char* NotificationLabel(bool overlayBlocked) {
+const Entry* NotificationEntry(bool overlayBlocked) {
     g_overlayBlocked.store(overlayBlocked, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(g_notificationMutex);
     g_notifications.Advance(NowMilliseconds(), NotificationReady(), false);
     const auto index = g_notifications.Visible();
-    return index ? kEntries[*index].label : nullptr;
+    return index ? &kEntries[*index] : nullptr;
 }
 
 void BossDied(unsigned boss) {
@@ -139,3 +140,9 @@ void Update() {
             [](const char* id) { Grant(id); });
 }
 } // namespace no100f_achievements
+
+namespace no100f_achievement_icons {
+std::filesystem::path CacheDirectory() {
+    return RuntimeConfigFile::ApplicationDataDirectory() / "Cache" / "achievement-icons" / "v1";
+}
+} // namespace no100f_achievement_icons

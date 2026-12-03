@@ -82,6 +82,6 @@ void Observe(Read read, Grant grant) {
 void Update();
 void BossDied(unsigned boss);
 void PlayPendingNotification(CpuContext* ctx);
-const char* NotificationLabel(bool overlayBlocked);
+const Entry* NotificationEntry(bool overlayBlocked);
 std::filesystem::path Directory();
 } // namespace no100f_achievements

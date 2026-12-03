@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -253,6 +254,7 @@ abstract class MenuRow : Control
     protected double ValueWidth => Math.Clamp(Bounds.Width * 0.46, 170, 360);
     protected Rect ValueRect => new(Bounds.Width - Pad - ValueWidth, 0, ValueWidth, Bounds.Height);
     protected virtual bool HasValue => true;
+    protected virtual double LabelInset => 0;
 
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
@@ -316,8 +318,9 @@ abstract class MenuRow : Control
         else if (IsPointerOver && Focusable && IsEffectivelyEnabled)
             g.DrawGeometry(Brush(Argb(24, 255, 255, 255)), null, Rounded(r, 9));
         double right = HasValue ? ValueRect.X - 12 : r.Width - Pad;
-        var text = MenuText.Make(label, 15.5, TextColor(selected), FontWeight.SemiBold, Math.Max(1, right - LabelLeft));
-        g.DrawText(text, new Point(LabelLeft, Math.Round((r.Height - text.Height) / 2)));
+        var left = LabelLeft + LabelInset;
+        var text = MenuText.Make(label, 15.5, TextColor(selected), FontWeight.SemiBold, Math.Max(1, right - left));
+        g.DrawText(text, new Point(left, Math.Round((r.Height - text.Height) / 2)));
         if (HasValue) RenderValue(g);
     }
 
@@ -721,8 +724,50 @@ sealed class AchievementRow : MenuRow
 {
     string value = "";
     readonly string description;
+    Bitmap? icon;
+    DateTime iconVersion;
     public AchievementRow(string label, string description) : base(label, description) => this.description = description;
     public override string? ConfirmLabel => null;
+    protected override double LabelInset => icon != null ? 44 : 0;
+
+    public void RefreshIcon(string path)
+    {
+        DateTime version = default;
+        try
+        {
+            if (!File.Exists(path)) return;
+            version = File.GetLastWriteTimeUtc(path);
+            if (version == iconVersion) return;
+            if (new FileInfo(path).Length > 8 + 1024 * 1024 * 4)
+                throw new InvalidDataException("Achievement icon is too large.");
+            byte[] data = File.ReadAllBytes(path);
+            if (data.Length < 8 || data[0] != 'F' || data[1] != 'W' || data[2] != 'A' || data[3] != 'I')
+                throw new InvalidDataException("Invalid achievement icon header.");
+            int width = data[4] * 256 + data[5], height = data[6] * 256 + data[7];
+            if (width is < 1 or > 1024 || height is < 1 or > 1024 || data.Length != 8 + width * height * 4)
+                throw new InvalidDataException("Invalid achievement icon size.");
+            var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96),
+                                              Avalonia.Platform.PixelFormat.Rgba8888, Avalonia.Platform.AlphaFormat.Unpremul);
+            using (var buffer = bitmap.Lock())
+                for (int y = 0; y < height; y++)
+                    Marshal.Copy(data, 8 + y * width * 4, IntPtr.Add(buffer.Address, y * buffer.RowBytes), width * 4);
+            icon?.Dispose();
+            icon = bitmap;
+            iconVersion = version;
+            InvalidateVisual();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            iconVersion = version;
+            Console.Error.WriteLine($"Could not read achievement icon {path}: {e.Message}");
+        }
+    }
+
+    public override void Render(DrawingContext g)
+    {
+        base.Render(g);
+        if (icon != null) g.DrawImage(icon, new Rect(22, (Bounds.Height - 34) / 2, 34, 34));
+    }
     public void SetStatus(string status)
     {
         if (value == status) return;

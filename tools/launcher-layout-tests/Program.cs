@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -311,6 +312,12 @@ static class LauncherLayoutTests
 
     static int Main(string[] args)
     {
+        if ((args.Length == 3 && args[0] == "--achievement-icons") ||
+            (args.Length == 1 && args[0] == "--process-fixture"))
+        {
+            Console.ReadLine();
+            return 0;
+        }
         if (args.Length != 1)
         {
             Console.Error.WriteLine("Usage: LauncherLayoutTests <scratch-output-directory>");
@@ -343,10 +350,12 @@ static class LauncherLayoutTests
                   .WithInterFont().SetupWithoutStarting();
         try
         {
+            CheckGameProcesses();
             Run(fixture, game, config, initialConfig, output);
             Console.WriteLine($"PASS {checks} assertions.");
             return 0;
         }
+
         catch (Exception e)
         {
             Console.Error.WriteLine(e);
@@ -355,6 +364,32 @@ static class LauncherLayoutTests
         finally
         {
             try { Directory.Delete(fixture, true); } catch (Exception) { }
+        }
+    }
+
+    static void CheckGameProcesses()
+    {
+        string exe = Environment.ProcessPath ?? throw new InvalidOperationException("No test executable path");
+        Process Start(params string[] args)
+        {
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true };
+            foreach (string arg in args) info.ArgumentList.Add(arg);
+            return Process.Start(info) ?? throw new InvalidOperationException("Could not start process fixture");
+        }
+        using var generator = Start("--achievement-icons", "disc with spaces", "cache with spaces");
+        using var game = Start("--process-fixture");
+        try
+        {
+            Check(!GameProcesses.IsGameProcess(generator, exe), "Another launcher's icon generator was mistaken for a game");
+            Check(GameProcesses.IsGameProcess(game, exe), "A running game was mistaken for an icon generator");
+            Check(!GameProcesses.IsGameProcess(game, exe + ".different"), "A different executable was mistaken for the game");
+        }
+        finally
+        {
+            generator.StandardInput.WriteLine();
+            game.StandardInput.WriteLine();
+            generator.WaitForExit();
+            game.WaitForExit();
         }
     }
 
@@ -515,6 +550,25 @@ static class LauncherLayoutTests
         var mapRow = achievementRows.Single(r => r.Label == "Map");
         achievements.Select(mapRow);
         Pump();
+        string iconPath = Path.Combine(game, "test-icon.rgba");
+        File.WriteAllBytes(iconPath, new byte[] { 0 });
+        mapRow.RefreshIcon(iconPath);
+        File.WriteAllBytes(iconPath, new byte[] { (byte)'F', (byte)'W', (byte)'A', (byte)'I', 0, 1, 0, 1, 0, 255, 0, 255 });
+        File.SetLastWriteTimeUtc(iconPath, DateTime.UtcNow.AddSeconds(2));
+        mapRow.RefreshIcon(iconPath);
+        Pump();
+        var iconSize = new PixelSize((int)Math.Ceiling(mapRow.Bounds.Width), (int)Math.Ceiling(mapRow.Bounds.Height));
+        using (var iconRender = new RenderTargetBitmap(iconSize))
+        {
+            iconRender.Render(mapRow);
+            var pixels = new byte[iconSize.Width * iconSize.Height * 4];
+            var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            try { iconRender.CopyPixels(new PixelRect(iconSize), handle.AddrOfPinnedObject(), pixels.Length, iconSize.Width * 4); }
+            finally { handle.Free(); }
+            int at = ((iconSize.Height / 2) * iconSize.Width + 39) * 4;
+            Check(pixels[at + 1] > 240 && pixels[at] < 15 && pixels[at + 2] < 15,
+                  "A valid replacement icon was not rendered after a corrupt cache entry");
+        }
         Check(Texts(achievements).Contains("Collect the Map power-up."), "Selected achievement does not show its unlock description");
         Check(achievementRows.Single(r => r.Label == "Black Knight").Details == "Defeat the Black Knight.",
               "Boss achievement description");

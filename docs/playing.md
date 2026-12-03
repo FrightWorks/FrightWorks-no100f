@@ -111,7 +111,8 @@ also lists them in **F10 > Achievements**.
 Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
 save can recover collected power-ups, all snacks, all warp gates and the finished game. Earlier boss defeats are not
 recovered unless the game can establish them; defeat those bosses again to unlock their achievements. New unlocks show
-a notification with a game sound when normal play resumes, after any cutscene.
+a notification with a game sound when normal play resumes, after any cutscene. Achievement icons are generated locally
+from your extracted game files and cached in the settings folder's `Cache/achievement-icons`; they may take a moment to appear.
 
 ## Controllers and keyboard
 

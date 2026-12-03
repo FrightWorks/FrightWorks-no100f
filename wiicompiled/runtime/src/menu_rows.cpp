@@ -90,7 +90,8 @@ std::string Visible(const char* label) { return std::string(label, ImGui::FindRe
 
 // Lays out, numbers and draws the background and name of a row. False when it is out of view (nothing to draw), but
 // the row still counts and still takes its input.
-bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags = 0, bool allowOverlap = false) {
+bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags = 0, bool allowOverlap = false,
+              ImTextureID icon = {}) {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const int index = s.next++;
@@ -149,7 +150,14 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
     ImFont* font = Row();
     const std::string name = Visible(label);
     const float textY = std::round((r.bb.Min.y + r.bb.Max.y - font->FontSize) * 0.5f);
-    const ImVec2 textMin(r.bb.Min.x + Px(22), textY);
+    float labelX = r.bb.Min.x + Px(22);
+    if (icon) {
+        const float side = std::min(Px(34), r.bb.GetHeight() - Px(8));
+        const ImVec2 top(labelX, r.bb.Min.y + (r.bb.GetHeight() - side) * 0.5f);
+        list->AddImage(icon, top, ImVec2(top.x + side, top.y + side));
+        labelX += side + Px(10);
+    }
+    const ImVec2 textMin(labelX, textY);
     const ImVec2 textMax(r.value.Min.x - Px(12), textY + font->FontSize);
     ImGui::PushFont(font);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(Col(r.selected ? Colour::Cream : Colour::CreamDim)));
@@ -494,9 +502,9 @@ bool Toggle(const char* label, bool* value) {
     return changed;
 }
 
-void Status(const char* label, const char* value) {
+void Status(const char* label, const char* value, ImTextureID icon) {
     RowFrame r;
-    if (!BeginRow(label, Kind::None, r)) return;
+    if (!BeginRow(label, Kind::None, r, 0, false, icon)) return;
     ImDrawList* list = ImGui::GetCurrentWindow()->DrawList;
     const float y = std::round((r.bb.Min.y + r.bb.Max.y) * 0.5f);
     ImFont* font = Body();

@@ -39,7 +39,7 @@ void Note(const char* text);
 // A name and a value that can't be changed (not a row: the selection skips it).
 void Info(const char* label, const char* value);
 // A read-only value that can be selected and scrolled to.
-void Status(const char* label, const char* value);
+void Status(const char* label, const char* value, ImTextureID icon = {});
 
 // One of `count` values, left / right (or A) to step through them; `name(-1)` is shown when *index is -1 (a value
 // that is none of them). Items `enabled` turns down are skipped.
