@@ -1,20 +1,44 @@
 #include "no100f_achievements.h"
 
+#include "no100f_achievement_notifications.h"
 #include "memory.h"
 #include "no100f_game_state.h"
+#include "ppc_runtime.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
 
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <string_view>
+
+extern "C" void func_8003D074(CpuContext* ctx);
 
 namespace no100f_achievements {
 namespace {
 std::atomic<uint32_t> g_pendingBosses{0};
+std::atomic<bool> g_overlayBlocked{true};
+std::mutex g_notificationMutex;
+NotificationQueue g_notifications;
 constexpr const char* kBossIds[] = {
     "boss-black-knight", "boss-green-ghost", "boss-redbeard", "boss-mastermind",
 };
+
+uint64_t NowMilliseconds() {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+
+bool NotificationReady() {
+    namespace gs = no100f_game_state;
+    uint32_t mode = 0, control = 0, movie = 0, cutscene = 0;
+    return gs::g_diagnosticLayoutVerified.load(std::memory_order_relaxed) &&
+           !g_overlayBlocked.load(std::memory_order_relaxed) &&
+           Memory::TryRead32(gs::kModeAddress, mode) && mode == gs::kModeInPlay &&
+           Memory::TryRead32(gs::kPlayerControlAddress, control) && control == 1 &&
+           Memory::TryRead32(gs::kMovieAddress, movie) && movie == 0 &&
+           Memory::TryRead32(gs::kCutsceneManagerAddress, cutscene) && cutscene == 0;
+}
 
 bool Grant(const char* id) {
     static std::array<bool, kCount> recorded{};
@@ -24,7 +48,8 @@ bool Grant(const char* id) {
     if (index == kCount) return false;
     if (recorded[index]) return true;
     std::error_code ec;
-    if (!Unlock(Directory(), id, ec)) {
+    bool created = false;
+    if (!Unlock(Directory(), id, ec, &created)) {
         static std::chrono::steady_clock::time_point nextError{};
         const auto now = std::chrono::steady_clock::now();
         if (now >= nextError) {
@@ -34,12 +59,55 @@ bool Grant(const char* id) {
         return false;
     }
     recorded[index] = true;
+    if (created) {
+        std::lock_guard<std::mutex> lock(g_notificationMutex);
+        g_notifications.Push(index, NowMilliseconds());
+    }
     return true;
 }
 } // namespace
 
 std::filesystem::path Directory() {
     return RuntimeConfigFile::ApplicationDataDirectory() / "Achievements";
+}
+
+void PlayPendingNotification(CpuContext* ctx) {
+    bool play = false;
+    {
+        std::lock_guard<std::mutex> lock(g_notificationMutex);
+        play = g_notifications.Advance(NowMilliseconds(), NotificationReady(), true);
+    }
+    if (!play) return;
+
+    // mnu4_tech_button3, from the game's always-loaded menu sound bank.
+    const CpuContext saved = *ctx;
+    // Give the guest callee its own caller frame, including the ABI's LR save slot.
+    if (ctx->gpr[1] < 64 || !Memory::Contains(ctx->gpr[1] - 64, 64) ||
+        !Memory::TryWrite32(ctx->gpr[1] - 64, ctx->gpr[1])) {
+        RT_LOGF(RT_TAG_RUNTIME, "[achievements] Couldn't prepare the unlock sound's guest stack\n");
+        return;
+    }
+    ctx->gpr[1] -= 64;
+    ctx->gpr[3] = 0xC8758743;
+    ctx->gpr[4] = 0x7F;
+    ctx->gpr[5] = 0;
+    ctx->gpr[6] = 0;
+    ctx->fpr[1].d = 1.0;
+    ctx->fpr[2].d = 1.0;
+    ctx->fpr[3].d = 0.0;
+    func_8003D074(ctx);
+    const uint32_t handle = ctx->gpr[3];
+    *ctx = saved;
+    if (handle == 0 || handle >= 0xFFFFFFFE)
+        RT_LOGF(RT_TAG_RUNTIME, "[achievements] Couldn't play the unlock sound (handle %08X)\n", handle);
+}
+
+const char* NotificationLabel(bool overlayBlocked) {
+    g_overlayBlocked.store(overlayBlocked, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(g_notificationMutex);
+    g_notifications.Advance(NowMilliseconds(), NotificationReady(), false);
+    const auto index = g_notifications.Visible();
+    return index ? kEntries[*index].label : nullptr;
 }
 
 void BossDied(unsigned boss) {

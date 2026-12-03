@@ -1,4 +1,5 @@
 #include "no100f_achievements.h"
+#include "no100f_achievement_notifications.h"
 
 #include <atomic>
 #include <fstream>
@@ -21,25 +22,49 @@ int main(int argc, char** argv) {
         const std::filesystem::path root = std::filesystem::path(argv[1]) / "achievement-markers";
         std::error_code ec;
         Require(ReadMarker(root, "Map", ec) == Marker::Locked && !ec, "first run is locked");
-        Require(Unlock(root, "Map", ec), "first unlock");
-        Require(Unlock(root, "Map", ec), "repeat unlock");
+        bool created = false;
+        Require(Unlock(root, "Map", ec, &created) && created, "first unlock creates a marker");
+        Require(Unlock(root, "Map", ec, &created) && !created, "repeat unlock is not a new notification");
         Require(ReadMarker(root, "Map", ec) == Marker::Unlocked, "unlock is persistent");
         std::atomic<bool> concurrentOk{true};
+        std::atomic<unsigned> createdCount{0};
         std::vector<std::thread> writers;
         for (int i = 0; i < 8; ++i) {
             writers.emplace_back([&] {
                 std::error_code writeError;
-                if (!Unlock(root, "Spring", writeError)) concurrentOk = false;
+                bool made = false;
+                if (!Unlock(root, "Spring", writeError, &made)) concurrentOk = false;
+                if (made) ++createdCount;
             });
         }
         for (auto& writer : writers) writer.join();
-        Require(concurrentOk && ReadMarker(root, "Spring", ec) == Marker::Unlocked, "simultaneous unlocks");
+        Require(concurrentOk && createdCount == 1 && ReadMarker(root, "Spring", ec) == Marker::Unlocked,
+                "simultaneous unlocks create exactly one notification");
         {
             std::ofstream invalid(root / "all-snacks");
             invalid << "not a marker";
         }
         Require(ReadMarker(root, "all-snacks", ec) == Marker::Error, "malformed marker is not unlocked");
         Require(!Unlock(root, "all-snacks", ec), "malformed marker is not overwritten");
+
+        NotificationQueue notifications;
+        notifications.Push(0, 0);
+        Require(!notifications.Advance(0, false, true), "cutscene defers notification");
+        Require(!notifications.Advance(2000, true, true), "wait for stable play");
+        Require(!notifications.Advance(2999, true, true), "stable-play delay");
+        Require(!notifications.Advance(3000, true, false) && !notifications.Visible(),
+                "render cannot start a pending notification");
+        Require(notifications.Advance(3000, true, true) && notifications.Visible() == 0,
+                "game thread starts notification and sound");
+        notifications.Push(1, 3100);
+        Require(!notifications.Advance(4000, true, false), "render cannot start another sound");
+        Require(!notifications.Advance(4500, false, false) && !notifications.Visible(),
+                "cutscene hides and pauses active notification");
+        Require(!notifications.Advance(10000, true, true) && notifications.Visible() == 0,
+                "notification resumes without replaying sound");
+        Require(!notifications.Advance(11000, true, true), "active notification remains queued");
+        Require(notifications.Advance(13000, true, true) && notifications.Visible() == 1,
+                "next unlock is shown after the first finishes");
 
         std::set<std::string> ids;
         for (const auto& entry : kEntries) Require(ids.insert(entry.id).second, "unique catalog IDs");

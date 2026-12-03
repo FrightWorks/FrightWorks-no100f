@@ -109,7 +109,8 @@ LiveSplit splits file to compare your next runs against. speedrun.com still time
 **Achievements.** The launcher lists them in **Extras > Achievements**, and the game in **F10 > Achievements**.
 Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
 save can recover collected power-ups, all snacks, all warp gates and the finished game. Earlier boss defeats are not
-recovered unless the game can establish them; defeat those bosses again to unlock their achievements.
+recovered unless the game can establish them; defeat those bosses again to unlock their achievements. New unlocks show
+a notification with a game sound when normal play resumes, after any cutscene.
 
 ## Controllers and keyboard
 

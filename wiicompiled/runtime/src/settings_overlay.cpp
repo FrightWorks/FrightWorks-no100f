@@ -3134,6 +3134,26 @@ void Draw() noexcept {
     NetplayUi::Draw();
     DrawFpsOverlay();
     DrawSpeedrunOverlay();
+    if (const char* achievement = no100f_achievements::NotificationLabel(g_topBarVisible || no100f_devmenu::IsOpen())) {
+        using namespace OverlayTheme;
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+                                       viewport->WorkPos.y + viewport->WorkSize.y - Px(28)),
+                                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+        ImGui::SetNextWindowBgAlpha(0.95f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec(Colour::BoardBottom));
+        constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                           ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                           ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
+        if (ImGui::Begin("##AchievementUnlocked", nullptr, flags)) {
+            ImGui::PushFont(Heading());
+            ImGui::TextColored(Vec(Colour::Lime), "Achievement unlocked");
+            ImGui::PopFont();
+            ImGui::TextUnformatted(achievement);
+        }
+        ImGui::End();
+        ImGui::PopStyleColor();
+    }
     if (no100f_devmenu::Enabled()) {
         no100f_recorder::Update();
     }

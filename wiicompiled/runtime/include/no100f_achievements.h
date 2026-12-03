@@ -9,6 +9,8 @@
 #include <string>
 #include <system_error>
 
+struct CpuContext;
+
 namespace no100f_achievements {
 
 struct Entry {
@@ -42,15 +44,18 @@ inline Marker ReadMarker(const std::filesystem::path& root, const char* id, std:
     return Marker::Unlocked;
 }
 
-inline bool Unlock(const std::filesystem::path& root, const char* id, std::error_code& ec) {
+inline bool Unlock(const std::filesystem::path& root, const char* id, std::error_code& ec, bool* created = nullptr) {
+    if (created) *created = false;
     const Marker before = ReadMarker(root, id, ec);
     if (before == Marker::Unlocked) return true;
     if (before == Marker::Error) return false;
     std::filesystem::create_directories(root, ec);
     if (ec) return false;
-    std::filesystem::create_directory(root / id, ec);
+    const bool made = std::filesystem::create_directory(root / id, ec);
     if (ec && ec != std::errc::file_exists) return false;
-    return ReadMarker(root, id, ec) == Marker::Unlocked;
+    const bool unlocked = ReadMarker(root, id, ec) == Marker::Unlocked;
+    if (created) *created = unlocked && made;
+    return unlocked;
 }
 
 template <typename Read, typename Grant>
@@ -75,5 +80,7 @@ void Observe(Read read, Grant grant) {
 
 void Update();
 void BossDied(unsigned boss);
+void PlayPendingNotification(CpuContext* ctx);
+const char* NotificationLabel(bool overlayBlocked);
 std::filesystem::path Directory();
 } // namespace no100f_achievements

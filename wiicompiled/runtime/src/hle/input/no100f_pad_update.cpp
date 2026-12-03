@@ -11,6 +11,7 @@
 #include "ppc_runtime.h"
 #include "runtime_config.h"
 #include "hle/no100f_pad_actions.h"
+#include "no100f_achievements.h"
 
 extern "C" void func_8004421C(CpuContext* ctx);  // nonzero in the game states that skip pad input
 extern "C" void func_8010C164(CpuContext* ctx);  // PADClamp(status)
@@ -48,6 +49,7 @@ extern "C" void No100f_PadUpdate(CpuContext* ctx) {
 
     const int32_t port = static_cast<int16_t>(Memory::Read16(pad + 0x54));
     const uint32_t status = kStatuses + static_cast<uint32_t>(port) * kStatusSize;
+    if (port == 0) no100f_achievements::PlayPendingNotification(ctx);
     const int8_t err = static_cast<int8_t>(Memory::Read8(status + 0xA));
     if (err != 0) {
         if (err == -1) {  // PAD_ERR_NO_CONTROLLER
