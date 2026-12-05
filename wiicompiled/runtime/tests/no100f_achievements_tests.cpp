@@ -149,6 +149,44 @@ int main(int argc, char** argv) {
         Require(!notifications.Advance(11000, true), "active notification remains queued");
         Require(notifications.Advance(13000, true) && notifications.Visible() == 1,
                 "next unlock is shown after the first finishes");
+        notifications.Push(2, 13100);
+        notifications.DropPending();
+        Require(!notifications.Advance(20000, true) && !notifications.Visible(),
+                "after the launcher's quiet, toasts not started yet are dropped");
+
+        {
+            // RecompLauncher started the game: a toast waits 2 s for its quiet.
+            HeldNotifications held;
+            std::vector<std::pair<size_t, uint64_t>> pushed;
+            auto push = [&](size_t index, uint64_t at) { pushed.push_back({index, at}); };
+            held.Hold(4, 1000);
+            held.Hold(5, 1500);
+            held.Release(2999, false, push);
+            Require(pushed.empty(), "held for 2 s");
+            held.Release(3000, false, push);
+            Require(pushed.size() == 1 && pushed[0] == std::make_pair(size_t{4}, uint64_t{1000}),
+                    "no quiet in 2 s: the game shows it, queued at its unlock time");
+            held.Release(3200, true, push);
+            Require(pushed.size() == 1 && held.Empty(), "quiet: the held toast is dropped");
+            held.Hold(6, 4000);
+            held.Release(9000, true, push);
+            Require(pushed.size() == 1 && held.Empty(), "after quiet, no local toast");
+            NotificationQueue queue;
+            queue.Push(4, 1000);
+            Require(!queue.Advance(3000, true) && queue.Advance(4000, true) && queue.Visible() == 4,
+                    "a toast released after the hold shows (with its sound) after a second of play");
+        }
+        {
+            size_t scans = 0;
+            AchievementEvents<kCount> scanned;
+            EventCallbacks callbacks;
+            callbacks.context = &scans;
+            callbacks.progressScan = [](void* context) { ++*static_cast<size_t*>(context); };
+            scanned.Subscribe(callbacks);
+            scanned.ProgressScan();
+            scanned.Frame();
+            Require(scans == 1, "subscribers hear each progress scan");
+        }
 
         std::map<uint32_t, uint32_t> memory;
         auto read = [&](uint32_t address, uint32_t& value) {

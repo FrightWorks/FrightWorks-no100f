@@ -274,6 +274,7 @@ static void TestLines() {
     Require(client.Casual("dev menu"), "casual again is fine");
     Require(!client.Event("", 1), "empty event name refused");
     Require(!client.Event(std::string(LauncherChannel::Protocol::kMaxNameBytes + 1, 'n'), 1), "long name refused");
+    Require(!client.Casual(std::string(LauncherChannel::Protocol::kMaxCasualBytes + 1, 'c')), "long reason refused");
     Require(launcher.ReadLine() == EventText("beat_the_creeper", 100), "event line");
     Require(launcher.ReadLine() == "{\"t\":\"save_loaded\",\"frame\":200}", "save_loaded line");
     Require(launcher.ReadLine() == "{\"t\":\"casual\",\"reason\":\"dev menu\"}", "casual line");
@@ -309,7 +310,7 @@ static void TestLines() {
 
     const auto stats = client.GetStats();
     Require(stats.connects == 1 && stats.disconnects == 0, "one connection");
-    Require(stats.dropped == 2, "two refused names counted");
+    Require(stats.dropped == 3, "two refused names and a refused reason counted");
     client.Shutdown();
     Require(!client.Running() && !client.Event("late", 1), "nothing queued after shutdown");
 }

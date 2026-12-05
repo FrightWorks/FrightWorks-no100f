@@ -16,19 +16,7 @@
 
 namespace no100f_discord_status {
 
-void SampleGame() {
-    if (!RuntimeConfigFile::DiscordPresenceEnabled() || RuntimeConfigFile::DiscordClientId().empty()) {
-        return;
-    }
-    static std::chrono::steady_clock::time_point s_next{};
-    static bool s_sent = false;
-    static Status s_last;
-    const auto now = std::chrono::steady_clock::now();
-    if (now < s_next) {
-        return;
-    }
-    s_next = now + std::chrono::seconds(1);
-
+Snapshot TakeSnapshot() {
     namespace gs = no100f_game_state;
     Snapshot snapshot;
     snapshot.layoutVerified = gs::g_diagnosticLayoutVerified.load(std::memory_order_relaxed);
@@ -55,7 +43,23 @@ void SampleGame() {
     } else {
         snapshot.layoutVerified = false;
     }
+    return snapshot;
+}
 
+void SampleGame() {
+    if (!RuntimeConfigFile::DiscordPresenceEnabled() || RuntimeConfigFile::DiscordClientId().empty()) {
+        return;
+    }
+    static std::chrono::steady_clock::time_point s_next{};
+    static bool s_sent = false;
+    static Status s_last;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < s_next) {
+        return;
+    }
+    s_next = now + std::chrono::seconds(1);
+
+    const Snapshot snapshot = TakeSnapshot();
     const Status status = Describe(snapshot);
     // In a game, the timer shows the save's play time (no100f_speedrun.h): it starts that long ago. Loads and movies
     // don't count, so it drifts from Discord's clock; it's sent again when it's 15 s out.

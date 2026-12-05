@@ -176,6 +176,9 @@ bool DevToolsRun();
 bool Ineligible();
 std::filesystem::path IneligibleSavesDirectory();
 void BossDied(unsigned boss);
+// RecompLauncher started the game (no100f_recomplauncher.cpp, before gameplay): new unlocks hold their toast and sound
+// for its "quiet" (HeldNotifications); `quiet` is asked on the overlay thread. The unlock markers are kept as always.
+void ShowUnlocksThroughLauncher(bool (*quiet)());
 const Entry* NotificationEntry(bool overlayBlocked);
 std::filesystem::path Directory();
 } // namespace no100f_achievements

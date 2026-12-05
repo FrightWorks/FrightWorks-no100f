@@ -544,7 +544,7 @@ bool Client::SaveLoaded(uint64_t frame) {
 bool Client::Casual(std::string_view reason) {
     {
         std::lock_guard<std::mutex> lock(impl_->mutex);
-        if (reason.empty() || reason.size() > Protocol::kMaxNameBytes) {
+        if (reason.empty() || reason.size() > Protocol::kMaxCasualBytes) {
             ++impl_->stats.dropped;
             return false;
         }

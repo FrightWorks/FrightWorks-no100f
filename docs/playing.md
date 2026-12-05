@@ -119,6 +119,20 @@ Nothing unlocks while **Developer tools** is on (launcher **Extras > Game**). Sa
 so playing one of them later doesn't unlock anything for that game run either; saving over that slot in a normal run
 clears the mark. The marks are empty folders in the saves folder's `FrightWorks/achievements-ineligible`.
 
+**Achievements on RecompLauncher.** Only when [RecompLauncher](https://recomplauncher.com) started the game, the game
+also tells it about your achievements, through a pipe (a local socket on Linux) on your own PC; started any other way,
+it sends nothing. What it sends:
+- each achievement as the game unlocks it (by its name, such as `powerup-map`), and again after loading a save, for the
+  ones that save's progress already has;
+- that a save was loaded, right before those;
+- that the run can't count, when Developer tools is on or a save marked by them was loaded (then it sends no
+  achievements);
+- a line on what you're doing, the same as the Discord status ("On Edge in the Hedge! | 30% complete | 1,240 Snacks"),
+  when it changes, at most every 5 seconds.
+
+The game itself never goes online for this. RecompLauncher shows the unlock notification itself, so the game shows none
+of its own (it still keeps its local unlocks); it can save your unlocks to your RecompLauncher account and sync them.
+
 ## Controllers and keyboard
 
 Gamepads work right away. Remap them in the launcher (**Settings > Controls**) or in game (**F10** > Controller, or Keyboard). Button

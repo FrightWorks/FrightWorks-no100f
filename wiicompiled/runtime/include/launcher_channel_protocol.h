@@ -19,10 +19,13 @@ namespace LauncherChannel::Protocol {
 // Longest inbound line kept. A launcher line holds at most a list (rules, leaderboards, a rich presence script), which
 // this client ignores; anything longer is dropped up to its newline.
 constexpr size_t kMaxInboundLine = size_t{1} << 20;
-// Our own caps on outbound text (the spec sets none). An event name or casual reason over the cap is refused rather
-// than cut, since a cut name would match nothing; presence text is cut at a character boundary.
+// Caps on outbound text. The spec sets none; RecompLauncher cuts a casual reason to 40 characters and presence to 128
+// (as no100f-main read in its public code, 2026-12-05). An event name or casual reason over the cap is refused rather
+// than cut, since a cut name would match nothing; presence text is cut here, at a character boundary, so the launcher
+// has nothing left to cut.
 constexpr size_t kMaxNameBytes = 256;
-constexpr size_t kMaxPresenceBytes = 256;
+constexpr size_t kMaxCasualBytes = 40;
+constexpr size_t kMaxPresenceBytes = 128;
 // Deepest JSON nesting the inbound reader follows before calling a line invalid (no recursion limit = a stack
 // overflow on a line of a million '[').
 constexpr int kMaxJsonDepth = 64;

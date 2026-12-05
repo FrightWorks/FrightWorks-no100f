@@ -472,13 +472,34 @@ After changing it:
    ```
 3. In RecompLauncher: Settings > Developers > Developer tools, then "Add a build" on that folder. Its Developer tab checks the file and shows each setting's current choice; set up with your disc, change a setting and check that only those keys changed in `data\UserData\Config.toml`, then Play (the game starts without the FrightWorks launcher).
 
-The game does **not** yet report achievements to RecompLauncher. Its local achievement code exposes
-`SubscribeEvents` for a future integration: register on the game thread before gameplay, and dispatch callbacks
-without throwing. It reports stable catalog IDs, progress observations, boss defeats, whether a local marker was
-created, full save reads and a per-frame callback. A created marker can represent restored save progress, not necessarily a live unlock;
-neither it nor a save read alone establishes ranking eligibility. Each progress observation is reported once until the
-next save read, while boss defeats can recur. No external SDK, protocol, account handling or hosted achievement list
-is included.
+**Achievements channel.** When RecompLauncher starts the game it sets `RL_SESSION` to a local pipe (a socket path on
+Linux and macOS), and the game reports achievements on it (`include/no100f_recomplauncher.h` says what and when; the
+client is `launcher_channel.h`, written from RecompLauncher's public spec, `elripalda/RecompAchievements`
+`docs/SPEC.md` version 1, with no SDK code). Without `RL_SESSION`, or with one that isn't a pipe on this PC or an
+absolute socket path, nothing runs. The list RecompLauncher hosts is `recomplauncher-achievements.json` at the repo
+root, pasted into its developer hub (PC recomps, Achievements); its ids never change once published.
+Its tests, all in CTest, need no launcher:
+- `launcher_channel_protocol_tests`: the lines the game writes, the launcher's lines it reads (quiet, ignored types,
+  junk, a line over 1 MiB, deep nesting) and which `RL_SESSION` values it accepts (`\\host\pipe\...` is refused: it
+  would open a network connection).
+- `launcher_channel_tests`: hosts the launcher's side itself (a named pipe, or a Unix socket) and checks the lines,
+  quiet, a busy pipe, reconnecting with hello again, a launcher that stops reading (the 250 ms write timeout), shutdown
+  with a stalled launcher (at most half a second) and refused addresses.
+- `no100f_recomplauncher_tests`: what the game's events become (save_loaded right before the first progress scan after
+  a load, then that save's achievements; casual `dev_tools` or `dev_tools_save` and no events after it; presence only on
+  change), and that the list's events, titles and descriptions are the catalog's (`no100f_achievement_catalog.inc`).
+- `no100f_achievements_tests`: the local toast waits up to 2 s for the launcher's quiet, and after quiet shows none.
+
+Without RecompLauncher, a stand-in is the test's own launcher side; a real session needs RecompLauncher with
+achievements on (alpha access): set up a build as in step 3, play, and check its Achievements tab and dev log (hello
+with `game` `frightworks-no100f`, `save_loaded` before a loaded save's achievements, no game toast after quiet, casual
+with Developer tools). The game's log says `RecompLauncher channel: connected` when it got in.
+
+The local achievement code's `SubscribeEvents` is the integration point: register on the game thread before gameplay,
+and dispatch callbacks without throwing. It reports stable catalog IDs, progress observations (with a callback right
+before each progress scan), boss defeats, whether a local marker was created, full save reads and a per-frame callback.
+A created marker can represent restored save progress, not necessarily a live unlock. Each progress observation is
+reported once until the next save read, while boss defeats can recur.
 
 A run with Developer tools on unlocks nothing and marks every save slot it writes (see playing.md). The debug kit sets
 `NO100F_DEV_TOOLS=1`, so a kit run that should unlock achievements needs `NO100F_DEV_TOOLS=0`, and a slot the kit saved

@@ -581,6 +581,13 @@ target_include_directories(no100f_achievements_tests PRIVATE "${CMAKE_CURRENT_LI
 target_compile_features(no100f_achievements_tests PRIVATE cxx_std_17)
 add_test(NAME no100f_achievements_tests COMMAND no100f_achievements_tests "${CMAKE_CURRENT_BINARY_DIR}")
 
+# What the game sends RecompLauncher, and the list file it hosts (repo root) against the achievement catalog.
+add_executable(no100f_recomplauncher_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_recomplauncher_tests.cpp")
+target_include_directories(no100f_recomplauncher_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_recomplauncher_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_recomplauncher_tests COMMAND no100f_recomplauncher_tests
+    "${CMAKE_CURRENT_LIST_DIR}/../../recomplauncher-achievements.json")
+
 add_executable(no100f_achievement_icons_tests
     "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_achievement_icons_tests.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/src/no100f_achievement_icons.cpp")

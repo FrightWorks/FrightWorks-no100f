@@ -17,20 +17,20 @@
 // - reads the launcher's lines: "quiet" sets Quiet() for the rest of that connection; "list" and "peek" are for
 //   memory rules and the memory viewer, which an events-only game doesn't have, and are ignored like any unknown type.
 //
-// Spec questions this client answers by assumption (to ask the spec's author):
+// What the spec leaves open. Facts from RecompLauncher's own (GPL) code, as no100f-main read it on 2026-12-05 (not the
+// SDK): hello's sdk, console, memory and version are ignored and a game id other than the launcher's is only logged;
+// the launcher answers every hello with "quiet" (so quiet is per connection, as here); an events game gets no "list"
+// unless its list has leaderboards or rich presence; check-ins are the launcher's own (every 180 s); it cuts a casual
+// reason to 40 characters and presence to 128 (the caps here); it writes "\n" only; one connection at a time, with a
+// spare pipe instance for a reconnect; a repeated event for an unlocked achievement is dropped without a toast.
+// Still assumed (to ask the spec's author):
 // - hello "sdk" for a client that isn't the SDK: we send kSdkName. "console" for GameCube isn't in the list: we send
-//   kConsole. "memory": its type and meaning aren't given; we send 0 (no memory to peek).
+//   kConsole. "memory": we send 0 (no memory to peek).
 // - "frame": the spec doesn't say what it counts or from when; we send the game's 60 Hz VI retrace count since boot.
 // - No acknowledgements: a line written just before the launcher drops the connection may be lost, and a line whose
-//   write failed partway is sent again whole, so the launcher may see an event twice. Can the launcher take a repeated
-//   event, and should save_loaded be repeated after a reconnect (we don't)?
-// - Does "quiet" last for the connection, the session or until the launcher says otherwise? Is it sent before the
-//   launcher reads our first event? We treat it as per connection (cleared when the connection ends).
-// - Do "list" or "peek" need an answer from an events-only client? We send none.
-// - Ranked check-ins: the spec counts unlocks "within 15 minutes after the start or a check-in" but no message is a
-//   check-in; is any line from the game one, or is it the launcher's own?
-// - Text limits and characters: none given; we cap names and reasons at 256 bytes and presence at 256 bytes, send
-//   valid UTF-8 only, and accept pipe names of letters, digits, '-', '_' and '.' only.
+//   write failed partway is sent again whole, so the launcher may see an event twice. save_loaded is not repeated
+//   after a reconnect.
+// - Characters: valid UTF-8 only; pipe names of letters, digits, '-', '_' and '.' only.
 
 #include "launcher_channel_protocol.h"
 

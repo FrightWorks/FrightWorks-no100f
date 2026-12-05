@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "game": "frightworks-no100f",
+  "source": "events",
+  "console": "gc",
+  "copies": ["GIHE78"],
+  "versions": ">=1.2.1",
+  "achievements": [
+    {"id": 1, "title": "Where Are We, Anyway?", "description": "Obtain the Map.", "points": 5, "event": "powerup-map"},
+    {"id": 2, "title": "Can You Dig It?", "description": "Obtain the Shovel.", "points": 5, "event": "powerup-shovel"},
+    {"id": 3, "title": "A Spring in Your Step", "description": "Obtain the Springs.", "points": 5, "event": "powerup-springs"},
+    {"id": 4, "title": "Heads Up!", "description": "Obtain the Football Helmet.", "points": 5, "event": "powerup-helmet"},
+    {"id": 5, "title": "Not the Brightest Bulb", "description": "Obtain the Lampshade.", "points": 5, "event": "powerup-lamp"},
+    {"id": 6, "title": "Fashionably Frightened", "description": "Obtain the Bunny Slippers.", "points": 5, "event": "powerup-slippers"},
+    {"id": 7, "title": "A Knight to Remember", "description": "Obtain the Knight Armor.", "points": 5, "event": "powerup-knight-armor"},
+    {"id": 8, "title": "These Boots Were Made for Walkin'", "description": "Obtain the Galoshes.", "points": 5, "event": "powerup-galoshes"},
+    {"id": 9, "title": "Scooby Smash!", "description": "Obtain the Smash ability.", "points": 5, "event": "powerup-super-smash"},
+    {"id": 10, "title": "Super Scooby", "description": "Obtain the Super Smash ability.", "points": 5, "event": "powerup-super-sonic-smash"},
+    {"id": 11, "title": "Raining Cats and Dogs", "description": "Obtain the Umbrella.", "points": 5, "event": "powerup-umbrella"},
+    {"id": 12, "title": "Taking the Plunge", "description": "Obtain the Plungers.", "points": 5, "event": "powerup-plunger-boots"},
+    {"id": 13, "title": "A Sticky Situation", "description": "Obtain the Bubble Gum invention.", "points": 5, "event": "powerup-bubblegum"},
+    {"id": 14, "title": "Bubble Trouble", "description": "Obtain the Soap Bubble invention.", "points": 5, "event": "powerup-soap-bubbles"},
+    {"id": 15, "title": "Knighty Knight", "description": "Defeat the Black Knight.", "points": 25, "type": "progression", "event": "boss-black-knight"},
+    {"id": 16, "title": "Ghosted", "description": "Defeat the Green Ghost.", "points": 25, "type": "progression", "event": "boss-green-ghost"},
+    {"id": 17, "title": "Dead Men Tell No Tales", "description": "Defeat Redbeard's Ghost.", "points": 25, "type": "progression", "event": "boss-redbeard"},
+    {"id": 18, "title": "And I Would've Gotten Away With It...", "description": "Defeat the Mastermind.", "points": 50, "type": "win", "event": "boss-mastermind"},
+    {"id": 19, "title": "Not a Crumb Left", "description": "Collect every Scooby Snack.", "points": 50, "event": "all-snacks"},
+    {"id": 20, "title": "The Scenic Route", "description": "Activate every Warp Gate.", "points": 50, "event": "all-warps"}
+  ]
+}

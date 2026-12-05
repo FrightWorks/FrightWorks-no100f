@@ -14,6 +14,9 @@ struct EventCallbacks {
     void (*achievement)(void*, const char*, ObservationSource, bool markerCreated) = nullptr;
     void (*saveRead)(void*) = nullptr;
     void (*frame)(void*) = nullptr;
+    // Right before a progress scan (in play, the player in control), whose observations follow at once. The first scan
+    // after a save read reports the progress that save already had.
+    void (*progressScan)(void*) = nullptr;
 };
 
 // Subscribe and dispatch on the game thread, before gameplay starts. SaveRead may be called on any thread.
@@ -35,6 +38,10 @@ public:
                 for (uint32_t i = 0; i < count; ++i) callbacks_.saveRead(callbacks_.context);
         }
         if (callbacks_.frame) callbacks_.frame(callbacks_.context);
+    }
+
+    void ProgressScan() {
+        if (callbacks_.progressScan) callbacks_.progressScan(callbacks_.context);
     }
 
     void Observe(size_t index, const char* id, ObservationSource source, bool markerCreated) {

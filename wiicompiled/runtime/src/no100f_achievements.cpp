@@ -27,6 +27,8 @@ std::atomic<bool> g_loadedNoticePending{false};
 constexpr uint64_t kLoadedNoticeMilliseconds = 6000;
 std::mutex g_notificationMutex;
 NotificationQueue g_notifications;
+HeldNotifications g_held;                    // under g_notificationMutex
+std::atomic<bool (*)()> g_launcherQuiet{nullptr};  // set: RecompLauncher may show the toasts
 AchievementEvents<kCount> g_events;
 constexpr const char* kBossIds[] = {
     "boss-black-knight", "boss-green-ghost", "boss-redbeard", "boss-mastermind",
@@ -74,7 +76,10 @@ bool Grant(const char* id, ObservationSource source) {
     g_events.Observe(index, id, source, created);
     if (created) {
         std::lock_guard<std::mutex> lock(g_notificationMutex);
-        g_notifications.Push(index, NowMilliseconds());
+        if (g_launcherQuiet.load(std::memory_order_relaxed))
+            g_held.Hold(index, NowMilliseconds());
+        else
+            g_notifications.Push(index, NowMilliseconds());
     }
     return true;
 }
@@ -157,14 +162,23 @@ const Entry* NotificationEntry(bool overlayBlocked) {
     g_overlayBlocked.store(overlayBlocked, std::memory_order_relaxed);
     bool started = false;
     std::optional<size_t> index;
+    const auto launcherQuiet = g_launcherQuiet.load(std::memory_order_relaxed);
+    const bool quiet = launcherQuiet && launcherQuiet();
     {
         std::lock_guard<std::mutex> lock(g_notificationMutex);
-        started = g_notifications.Advance(NowMilliseconds(), NotificationReady());
+        const uint64_t now = NowMilliseconds();
+        if (launcherQuiet) {
+            g_held.Release(now, quiet, [](size_t held, uint64_t at) { g_notifications.Push(held, at); });
+            if (quiet) g_notifications.DropPending();
+        }
+        started = g_notifications.Advance(now, NotificationReady());
         index = g_notifications.Visible();
     }
     if (started) no100f_unlock_sound::Play();
     return index ? &kEntries[*index] : nullptr;
 }
+
+void ShowUnlocksThroughLauncher(bool (*quiet)()) { g_launcherQuiet.store(quiet, std::memory_order_relaxed); }
 
 void BossDied(unsigned boss) {
     uint32_t mode = 0;
@@ -192,6 +206,7 @@ void Update() {
         !Memory::TryRead32(no100f_game_state::kPlayerControlAddress, control) || control != 1 ||
         !no100f_progress::Latest().valid)
         return;
+    g_events.ProgressScan();
     Observe([](uint32_t address, uint32_t& value) { return Memory::TryRead32(address, value); },
             [](const char* id) { Grant(id, ObservationSource::Progress); });
 }
