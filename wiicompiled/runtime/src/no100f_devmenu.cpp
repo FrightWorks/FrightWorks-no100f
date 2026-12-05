@@ -2500,6 +2500,7 @@ void Draw() noexcept {
         }
         ImGui::TextDisabled(g_focused ? "Game input paused: click the game to move; LB or F8 closes the menu."
                                       : "Click here to use the menu; LB or F8 closes it.");
+        ImGui::TextDisabled("Achievements are off while Developer tools is on; saves made now can't unlock them.");
         DrawStatus();
         ImGui::Separator();
         if (ImGui::BeginTabBar("devtabs", ImGuiTabBarFlags_FittingPolicyScroll)) {

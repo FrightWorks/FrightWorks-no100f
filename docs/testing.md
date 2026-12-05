@@ -472,6 +472,18 @@ After changing it:
    ```
 3. In RecompLauncher: Settings > Developers > Developer tools, then "Add a build" on that folder. Its Developer tab checks the file and shows each setting's current choice; set up with your disc, change a setting and check that only those keys changed in `data\UserData\Config.toml`, then Play (the game starts without the FrightWorks launcher).
 
+The game does **not** yet report achievements to RecompLauncher. Its local achievement code exposes
+`SubscribeEvents` for a future integration: register on the game thread before gameplay, and dispatch callbacks
+without throwing. It reports stable catalog IDs, progress observations, boss defeats, whether a local marker was
+created, full save reads and a per-frame callback. A created marker can represent restored save progress, not necessarily a live unlock;
+neither it nor a save read alone establishes ranking eligibility. Each progress observation is reported once until the
+next save read, while boss defeats can recur. No external SDK, protocol, account handling or hosted achievement list
+is included.
+
+A run with Developer tools on unlocks nothing and marks every save slot it writes (see playing.md). The debug kit sets
+`NO100F_DEV_TOOLS=1`, so a kit run that should unlock achievements needs `NO100F_DEV_TOOLS=0`, and a slot the kit saved
+keeps its mark until a run without Developer tools saves over it.
+
 ## 5. Dev menu (F8)
 
 The dev menu is part of the game, off unless **Extras > Game > Developer tools** is on in the launcher (`[game] dev_tools =

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -24,6 +25,11 @@ public:
     void SetMasterVolume(float volume);
     void SetMuted(bool muted);
 
+    // A host sound (mono S16 at `sampleRate`), mixed into the game's output blocks as they are queued, so it follows
+    // mute and the master volume like the game's sound; `volume` scales it. Starts it again if it's still playing.
+    // Captures (F3 videos, AUDIO_RAW_DUMP) include it.
+    void PlayEffect(std::shared_ptr<const std::vector<int16_t>> samples, uint32_t sampleRate, float volume);
+
     // Gets a copy of every block sent to the output (interleaved left/right S16, before the volume and mute), also
     // the blocks a full queue drops. nullptr = none. Called on the audio thread with the backend's lock held.
     using CaptureFn = void (*)(const int16_t* samples, size_t frames, uint32_t channels, uint32_t sampleRate);
@@ -40,9 +46,14 @@ private:
     uint32_t QueueLimitBytesLocked() const;
     float EffectiveGainLocked() const;
     void ApplyGainLocked();
+    void MixEffectLocked(int16_t* stereo, size_t frames);
 
     mutable std::mutex m_mutex;
     SDL_AudioStream* m_stream = nullptr;
+    std::shared_ptr<const std::vector<int16_t>> m_effect;  // PlayEffect's sound while it plays
+    uint32_t m_effectRate = 0;
+    double m_effectPos = 0.0;
+    float m_effectVolume = 1.0f;
     SDL_AudioSpec m_spec{};
     uint32_t m_sampleRate = 0;
     uint32_t m_channels = 0;
