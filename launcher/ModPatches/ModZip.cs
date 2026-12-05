@@ -42,8 +42,8 @@ static class ModZip
             {
                 var relative = wrapped ? path.Contains('/') ? path[(path.IndexOf('/') + 1)..] : "" : path;
                 if (relative.Length == 0 || entry.FullName.EndsWith('/')) continue;
-                var target = Path.Combine(dir, relative.Replace('/', Path.DirectorySeparatorChar));
-                if (!Path.GetFullPath(target).StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new PatchException($"\"{path}\" isn't a path inside the mod folder.");
+                var target = Path.GetFullPath(Path.Combine(dir, relative.Replace('/', Path.DirectorySeparatorChar)));
+                if (!target.StartsWith(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new PatchException($"\"{path}\" isn't a path inside the mod folder.");
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 total += Extract(entry, target, MaxTotalBytes - total);
             }

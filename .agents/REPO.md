@@ -278,6 +278,9 @@ To build old source there, set only the paths that differ with `git restore --so
   Staying PowerShell for now: `capture-window`, `shot-pid`, `capture\record` (Wayland blocks the equivalent). Windows-only build steps sit behind a platform check.
 - A build needs the extracted `Disc\DATA`, not the ISO. `game/main.dol` must match the SHA in `wiicompiled/projects/no100f/recomp.yml`.
 - Build ID (`runtime/cmake/build_info.cmake`): `<Version> branch@commit[+hash of uncommitted diff]`, shown in `console.log`, F10 About, the DEV mark and the launcher footer.
+- CodeQL runs as the org's default setup and scans C/C++ without building it, so it sees none of CMake's defines (such as `TARGET_PC`).
+  A header that only works with a CMake define gives it wrong types and false alerts.
+  `.github/codeql/codeql-config.yml` skips vendored libraries: put a new one under `wiicompiled/runtime/third_party/`.
 
 **Dev tools and input**
 - `[game] dev_tools` or `NO100F_DEV_TOOLS=1`: F8 dev menu (`no100f_devmenu.cpp`), F3 recording, DEV mark.
