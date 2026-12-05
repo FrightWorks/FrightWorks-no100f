@@ -32,7 +32,9 @@ static class ModZip
             // Either the mod's files are at the top of the zip, or everything is inside one folder, which is the mod.
             var tops = entries.Select(x => x.Path.Split('/')[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             bool wrapped = tops.Count == 1 && entries.All(x => x.Path.Contains('/') || x.Entry.FullName.EndsWith('/')) && !IsModMarker(tops[0]);
-            var name = wrapped ? tops[0] : Path.GetFileNameWithoutExtension(zipPath);
+            // GetFileName changes nothing here (CheckEntry already refused separators and dots folders), but it lets
+            // CodeQL's zip-slip query see that the name can't leave the mods folder.
+            var name = wrapped ? Path.GetFileName(tops[0]) : Path.GetFileNameWithoutExtension(zipPath);
             CheckModName(name);
 
             var dir = Path.Combine(staging, name);
