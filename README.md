@@ -133,7 +133,10 @@ Install it from [RecompLauncher](https://recomplauncher.com): it sets up your di
 </details>
 
 <p align="center">
-  <img src="docs/readme/launcher.gif" width="720" alt="The launcher: a haunted mansion whose signs are the menu">
+  <b>The FrightWorks launcher</b><br>
+  <img src="docs/readme/launcher.gif" width="720" alt="The FrightWorks launcher: a haunted mansion whose signs are the menu"><br>
+  <sub>FrightWorks' own launcher, which opens when you start it from the installer, zip, AppImage or tarball: the
+  mansion's signs are the menu.</sub>
 </p>
 
 | Key | |
