@@ -87,6 +87,24 @@ inline bool Unlock(const std::filesystem::path& root, const char* id, std::error
     return unlocked;
 }
 
+// Saves that can't unlock achievements: one empty folder per save slot file, named after it, in the saves folder
+// (so they move with the saves). A run with Developer tools on marks every slot it writes; a run without them clears
+// the mark of a slot it writes; loading a marked slot makes the rest of that run ineligible too.
+inline bool SaveMarked(const std::filesystem::path& root, const std::string& file) {
+    std::error_code ec;
+    return std::filesystem::is_directory(std::filesystem::symlink_status(root / file, ec));
+}
+
+inline bool MarkSave(const std::filesystem::path& root, const std::string& file, bool ineligible, std::error_code& ec) {
+    ec.clear();
+    if (ineligible) {
+        std::filesystem::create_directories(root / file, ec);
+        return !ec && SaveMarked(root, file);
+    }
+    std::filesystem::remove(root / file, ec);
+    return !ec && !SaveMarked(root, file);
+}
+
 template <typename Read, typename Grant>
 bool Observe(Read read, Grant grant) {
     uint32_t flags = 0, map = 0;
@@ -115,7 +133,14 @@ bool Observe(Read read, Grant grant) {
 
 void Update();
 void SubscribeEvents(EventCallbacks callbacks);
-void SaveRead();
+// A whole save was loaded from / written to the memory card slot file `file` (no100f_speedrun.cpp, any thread).
+void SaveRead(const std::string& file);
+void SaveWritten(const std::string& file);
+// Developer tools were on when the game started: nothing unlocks for the whole run.
+bool DevToolsRun();
+// This run can't unlock achievements: Developer tools, or a save marked by them was loaded.
+bool Ineligible();
+std::filesystem::path IneligibleSavesDirectory();
 void BossDied(unsigned boss);
 void PlayPendingNotification(CpuContext* ctx);
 const Entry* NotificationEntry(bool overlayBlocked);

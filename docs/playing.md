@@ -115,6 +115,9 @@ a notification with a game sound when normal play resumes, after any cutscene. A
 from your extracted game files and cached in the settings folder's `Cache/achievement-icons`; they may take a moment to appear.
 To permanently clear this installation's unlocks, close the game and use **Reset local achievements** in the launcher.
 This does not change saves; existing save progress can unlock some achievements again.
+Nothing unlocks while **Developer tools** is on (launcher **Extras > Game**). Saves written while it is on are marked,
+so playing one of them later doesn't unlock anything for that game run either; saving over that slot in a normal run
+clears the mark. The marks are empty folders in the saves folder's `FrightWorks/achievements-ineligible`.
 
 ## Controllers and keyboard
 

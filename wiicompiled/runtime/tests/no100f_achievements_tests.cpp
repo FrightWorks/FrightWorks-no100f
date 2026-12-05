@@ -34,6 +34,18 @@ int main(int argc, char** argv) {
         }
         const std::filesystem::path root = std::filesystem::path(argv[1]) / "achievement-markers";
         std::error_code ec;
+        std::filesystem::remove_all(root, ec);  // a failed earlier run can leave markers behind
+        {
+            const std::filesystem::path saves = std::filesystem::path(argv[1]) / "ineligible-saves";
+            std::filesystem::remove_all(saves, ec);
+            Require(!SaveMarked(saves, "ScoobyDoo01"), "saves start eligible");
+            Require(MarkSave(saves, "ScoobyDoo01", true, ec), "a developer-tools write marks the slot");
+            Require(MarkSave(saves, "ScoobyDoo01", true, ec), "marking twice is fine");
+            Require(SaveMarked(saves, "ScoobyDoo01") && !SaveMarked(saves, "ScoobyDoo02"), "only that slot is marked");
+            Require(MarkSave(saves, "ScoobyDoo01", false, ec) && !SaveMarked(saves, "ScoobyDoo01"),
+                    "an eligible write clears the mark");
+            Require(MarkSave(saves, "ScoobyDoo02", false, ec), "clearing an unmarked slot is fine");
+        }
         Require(ReadMarker(root, "Map", ec) == Marker::Locked && !ec, "first run is locked");
         bool created = false;
         Require(Unlock(root, "Map", ec, &created) && created, "first unlock creates a marker");

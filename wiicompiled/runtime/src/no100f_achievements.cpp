@@ -19,6 +19,7 @@ namespace no100f_achievements {
 namespace {
 std::atomic<uint32_t> g_pendingBosses{0};
 std::atomic<bool> g_overlayBlocked{true};
+std::atomic<bool> g_loadedIneligibleSave{false};
 std::mutex g_notificationMutex;
 NotificationQueue g_notifications;
 AchievementEvents<kCount> g_events;
@@ -43,6 +44,7 @@ bool NotificationReady() {
 }
 
 bool Grant(const char* id, ObservationSource source) {
+    if (Ineligible()) return true;  // nothing to retry: this run never unlocks
     static std::array<bool, kCount> recorded{};
     size_t index = 0;
     for (; index < kCount; ++index)
@@ -79,7 +81,31 @@ std::filesystem::path Directory() {
 
 void SubscribeEvents(EventCallbacks callbacks) { g_events.Subscribe(callbacks); }
 
-void SaveRead() { g_events.SaveRead(); }
+bool DevToolsRun() {
+    static const bool on = RuntimeConfigFile::DevTools();  // latched: a run that started with them stays ineligible
+    return on;
+}
+
+bool Ineligible() { return DevToolsRun() || g_loadedIneligibleSave.load(std::memory_order_relaxed); }
+
+std::filesystem::path IneligibleSavesDirectory() {
+    return RuntimeConfigFile::SavesDirectory() / "FrightWorks" / "achievements-ineligible";
+}
+
+void SaveRead(const std::string& file) {
+    if (SaveMarked(IneligibleSavesDirectory(), file) && !g_loadedIneligibleSave.exchange(true))
+        RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s was saved with Developer tools on: no unlocks for this run\n",
+                file.c_str());
+    g_events.SaveRead();
+}
+
+void SaveWritten(const std::string& file) {
+    const bool ineligible = Ineligible();
+    std::error_code ec;
+    if (!MarkSave(IneligibleSavesDirectory(), file, ineligible, ec))
+        RT_LOGF(RT_TAG_RUNTIME, "[achievements] Couldn't %s %s as made with Developer tools: %s\n",
+                ineligible ? "mark" : "unmark", file.c_str(), ec.message().c_str());
+}
 
 void PlayPendingNotification(CpuContext* ctx) {
     bool play = false;

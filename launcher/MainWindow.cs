@@ -686,6 +686,7 @@ sealed class MainWindow : Window
         board.AddTab("Achievements", achievementPage);
 
         achievementPage.Children.Add(Indent(Hint("Achievements are kept locally for this installation, across saves.")));
+        achievementPage.Children.Add(Indent(Hint("Nothing unlocks while Developer tools is on, or in a save made with them on.")));
         achievementPage.Children.Add(new ActionRow("Reset local achievements", () => ResetAchievements().Watch(), "Reset",
             "Permanently remove this installation's achievement unlocks. Your saves are not changed."));
         using (var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")
@@ -1120,7 +1121,8 @@ sealed class MainWindow : Window
     // [game] dev_tools: the F8 dev menu and the DEV build mark (the game reads it at startup).
     Control DevToolsBox()
     {
-        var box = new ToggleRow("Developer tools", "The F8 dev menu, F3 video recording and a DEV mark on the screen. From the next game start.")
+        var box = new ToggleRow("Developer tools", "The F8 dev menu, F3 video recording and a DEV mark on the screen. From the next game start. " +
+            "Achievements are off while this is on, and saves made with it on can't unlock them.")
         {
             IsChecked = new GameConfig(configPath).Get("game", "dev_tools") == "true",
         };

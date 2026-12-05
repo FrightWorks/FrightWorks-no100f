@@ -2028,6 +2028,10 @@ void DrawAchievementsPage() {
         }
     }
     MenuRows::Note("Achievements are kept locally for this installation, across saves.");
+    if (ach::DevToolsRun())
+        MenuRows::Note("Achievements are off while Developer tools is on, and saves made in this run can't unlock them.");
+    else if (ach::Ineligible())
+        MenuRows::Note("This save was made with Developer tools on, so this run can't unlock achievements.");
     const char* group = nullptr;
     for (size_t i = 0; i < ach::kCount; ++i) {
         const auto& entry = ach::kEntries[i];

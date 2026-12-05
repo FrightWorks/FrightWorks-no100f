@@ -512,6 +512,8 @@ static class LauncherLayoutTests
         Check(achievements.Page.Children[0] is TextBlock note &&
               note.Text == "Achievements are kept locally for this installation, across saves.",
               "Local achievement storage note is not at the top");
+        Check(achievements.Page.Children[1] is TextBlock devNote && devNote.Text.Contains("Developer tools"),
+              "Developer tools disclaimer is not under the storage note");
         var mapRow = achievementRows.Single(r => r.Label == "Map");
         achievements.Select(mapRow);
         Pump();
