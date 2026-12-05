@@ -60,8 +60,7 @@ sealed class MainWindow : Window
     readonly DispatcherTimer padTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DiscordPresence discord = new();
     readonly List<(string Id, AchievementRow Row)> achievements = new();
-    Process? iconGenerator;
-    string IconCache => Path.Combine(userData, "Cache", "achievement-icons", "v1");
+    string IconCache => Path.Combine(userData, "Cache", "achievement-icons", "v2");
 
     public MainWindow(string? shotDir = null, DataPaths? dataPaths = null, bool enableServices = true)
     {
@@ -248,7 +247,7 @@ sealed class MainWindow : Window
     internal void ShowBoard(string id)
     {
         RefreshDisc();
-        if (id == "extras") { refreshPacks?.Invoke(); RefreshAchievements(); if (enableServices) GenerateAchievementIcons().Watch(); }
+        if (id == "extras") { refreshPacks?.Invoke(); RefreshAchievements(); }  // packs added or removed by hand meanwhile
         foreach (var (key, b) in boards) b.IsVisible = key == id;
         mainPrompts.IsVisible = false;
         scene.ActiveSign = id;
@@ -878,34 +877,6 @@ sealed class MainWindow : Window
         }
     }
 
-    async Task GenerateAchievementIcons()
-    {
-        var disc = paths.PlayableDisc;
-        var exe = Path.Combine(play, GameExe);
-        if (iconGenerator != null || !File.Exists(exe) ||
-            !File.Exists(Path.Combine(disc, "sys", "boot.bin"))) return;
-        try
-        {
-            var start = new ProcessStartInfo(exe) { WorkingDirectory = play, UseShellExecute = false, CreateNoWindow = true };
-            start.ArgumentList.Add("--achievement-icons");
-            start.ArgumentList.Add(disc);
-            start.ArgumentList.Add(IconCache);
-            iconGenerator = Process.Start(start) ?? throw new InvalidOperationException("The icon generator did not start.");
-            await iconGenerator.WaitForExitAsync();
-            if (iconGenerator.ExitCode != 0) Console.Error.WriteLine($"Achievement icon generation failed ({iconGenerator.ExitCode}).");
-            RefreshAchievements();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            Console.Error.WriteLine($"Achievement icon generation failed: {e.Message}");
-        }
-        finally
-        {
-            iconGenerator?.Dispose();
-            iconGenerator = null;
-        }
-    }
-
     // ----- The saves folder ([paths] saves_dir) -----
     void RefreshSaves()
     {
@@ -986,19 +957,16 @@ sealed class MainWindow : Window
         {
             foreach (var dir in Directory.EnumerateDirectories("/proc"))
             {
-                if (!int.TryParse(Path.GetFileName(dir), out var pid)) continue;
-                try
-                {
-                    using var p = Process.GetProcessById(pid);
-                    if (GameProcesses.IsGameProcess(p, exe)) return true;
-                }
-                catch (ArgumentException) { } // process exited while enumerating
+                if (!int.TryParse(Path.GetFileName(dir), out _)) continue;
+                try { if (File.ResolveLinkTarget(Path.Combine(dir, "exe"), false)?.FullName == exe) return true; }
+                catch (Exception) { }  // another user's process, or gone
             }
             return false;
         }
         foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameExe)))
         {
-            try { if (GameProcesses.IsGameProcess(p, exe)) return true; }
+            try { if (string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) return true; }
+            catch (Exception) { return true; }  // can't tell: assume it's ours
             finally { p.Dispose(); }
         }
         return false;

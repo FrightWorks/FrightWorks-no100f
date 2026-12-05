@@ -19,6 +19,19 @@ void Require(bool condition, const char* message) {
 int main(int argc, char** argv) {
     try {
         Require(argc == 2, "scratch directory required");
+        {
+            std::set<std::string> ids;
+            for (const auto& entry : kEntries) ids.insert(entry.id);
+            Require(ids.size() == kCount, "catalog ids are unique");
+            size_t used = 0;
+            for (const auto& power : no100f_devmenu::kPowerupList) {
+                if (power.unused) continue;
+                ++used;
+                const char* id = PowerupAchievement(power.key);
+                Require(id && ids.count(id), "every collectable power-up has a catalog achievement");
+            }
+            Require(used == std::size(kPowerupAchievements), "no achievement for an unused or unknown power-up");
+        }
         const std::filesystem::path root = std::filesystem::path(argv[1]) / "achievement-markers";
         std::error_code ec;
         Require(ReadMarker(root, "Map", ec) == Marker::Locked && !ec, "first run is locked");
@@ -109,10 +122,6 @@ int main(int argc, char** argv) {
         Require(notifications.Advance(13000, true, true) && notifications.Visible() == 1,
                 "next unlock is shown after the first finishes");
 
-        std::set<std::string> ids;
-        for (const auto& entry : kEntries) Require(ids.insert(entry.id).second, "unique catalog IDs");
-        for (const auto& power : no100f_devmenu::kPowerupList)
-            if (!power.unused) Require(ids.count(power.key) == 1, "every obtainable power-up has an achievement");
         std::map<uint32_t, uint32_t> memory;
         auto read = [&](uint32_t address, uint32_t& value) {
             auto it = memory.find(address);
@@ -135,7 +144,7 @@ int main(int argc, char** argv) {
             memory[at + 8] = no100f_devmenu::kWarpScenes[i];
         }
         Require(Observe(read, grant), "complete progress snapshot");
-        Require(awarded == std::set<std::string>{"Map", "Spring"}, "only real collected power-ups");
+        Require(awarded == std::set<std::string>{"powerup-map", "powerup-springs"}, "only real collected power-ups");
         memory[no100f_progress::kSnacksCollected] = no100f_progress::kSnackTotal;
         memory[no100f_progress::kFinished] = 1;
         memory[no100f_devmenu::kWarpTable + 4] = 1;

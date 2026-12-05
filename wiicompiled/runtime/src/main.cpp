@@ -41,7 +41,6 @@
 #include <io.h>
 #include <crtdbg.h>
 #include <windows.h>
-#include <shellapi.h>
 #include <mmsystem.h>
 #include <dbghelp.h>
 #else
@@ -1896,24 +1895,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 }
 #else
 int main(int argc, char** argv) {
-    if (argc == 4 && std::string_view(argv[1]) == "--achievement-icons") {
-        std::string error;
-#if defined(_WIN32)
-        int count = 0;
-        wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &count);
-        if (!wide || count != 4) {
-            if (wide) LocalFree(wide);
-            return 1;
-        }
-        const std::filesystem::path disc(wide[2]), cache(wide[3]);
-        LocalFree(wide);
-#else
-        const auto disc = std::filesystem::u8path(argv[2]), cache = std::filesystem::u8path(argv[3]);
-#endif
-        const bool ok = no100f_achievement_icons::Generate(disc, cache, error);
-        if (!ok) std::cerr << error << '\n';
-        return ok ? 0 : 1;
-    }
 #if defined(_WIN32)
     try {
         return aurora::window_owner::run([=] { return RuntimeMain(argc, argv); });

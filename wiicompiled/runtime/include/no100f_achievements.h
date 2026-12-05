@@ -8,6 +8,8 @@
 #include <array>
 #include <filesystem>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <system_error>
 
 struct CpuContext;
@@ -28,6 +30,31 @@ inline constexpr Entry kEntries[] = {
 };
 inline constexpr size_t kCount = sizeof(kEntries) / sizeof(kEntries[0]);
 inline constexpr uint32_t kMapReceived = 0x80270FD8;
+
+// Achievement ids for the power-ups. Kept apart from the dev menu keys so a rename there can't change an
+// achievement's id (marker folder names, icons and launcher events all use these).
+inline constexpr std::pair<const char*, const char*> kPowerupAchievements[] = {
+    {"Map", "powerup-map"},
+    {"Shovel", "powerup-shovel"},
+    {"Spring", "powerup-springs"},
+    {"FootballHelmet", "powerup-helmet"},
+    {"LampShade", "powerup-lamp"},
+    {"Slippers", "powerup-slippers"},
+    {"BlackKnight", "powerup-knight-armor"},
+    {"StickyBoots", "powerup-galoshes"},
+    {"LightningBolt", "powerup-super-smash"},
+    {"LightningBoltStun", "powerup-super-sonic-smash"},
+    {"Umbrella", "powerup-umbrella"},
+    {"Plungers", "powerup-plunger-boots"},
+    {"BubbleGum", "powerup-bubblegum"},
+    {"SoapBar", "powerup-soap-bubbles"},
+};
+
+inline const char* PowerupAchievement(const char* key) {
+    for (const auto& [power, id] : kPowerupAchievements)
+        if (std::string_view(power) == key) return id;
+    return nullptr;
+}
 
 enum class Marker { Locked, Unlocked, Error };
 
@@ -66,7 +93,8 @@ bool Observe(Read read, Grant grant) {
     const bool powersValid = read(no100f_progress::kProgressFlags, flags) && read(kMapReceived, map) && map <= 1;
     if (powersValid) {
         for (const auto& power : no100f_devmenu::kPowerupList)
-            if (!power.unused && no100f_devmenu::PowerupEnabled(power, power.bit ? flags : map)) grant(power.key);
+            if (!power.unused && no100f_devmenu::PowerupEnabled(power, power.bit ? flags : map))
+                if (const char* id = PowerupAchievement(power.key)) grant(id);
     }
     uint32_t snacks = 0;
     const bool snacksValid = read(no100f_progress::kSnacksCollected, snacks);

@@ -270,20 +270,20 @@ Image Render(const Model& model) {
 
 struct Spec { const char* id; const char* file; uint32_t asset; bool model; };
 constexpr Spec kSpecs[] = {
-    {"Map", "MN/mnu4.HIP", 0x30e9abe8, false},
-    {"Shovel", "H0/h001.HIP", 0x4a820360, true},
-    {"Spring", "F0/f010.HIP", 0xe9370e78, true},
-    {"FootballHelmet", "E0/e009.HIP", 0x11b669cb, true},
-    {"LampShade", "E0/e002.HIP", 0x94eadb02, true},
-    {"Slippers", "E0/e002.HIP", 0x384a452e, true},
-    {"BlackKnight", "R0/r004.HIP", 0xf1e7f750, true},
-    {"StickyBoots", "O0/o008.HIP", 0xeca5a565, true},
-    {"LightningBolt", "L0/l017.HIP", 0x83aa236f, true},
-    {"LightningBoltStun", "C0/c007.HIP", 0x9537d9c0, true},
-    {"Umbrella", "G0/g009.HIP", 0x3b5c55a1, true},
-    {"Plungers", "P0/p003.HIP", 0x303d31a6, true},
-    {"BubbleGum", "W0/w028.HIP", 0x99953a16, true},
-    {"SoapBar", "B0/b004.HIP", 0x7f5c4ad5, true},
+    {"powerup-map", "MN/mnu4.HIP", 0x30e9abe8, false},
+    {"powerup-shovel", "H0/h001.HIP", 0x4a820360, true},
+    {"powerup-springs", "F0/f010.HIP", 0xe9370e78, true},
+    {"powerup-helmet", "E0/e009.HIP", 0x11b669cb, true},
+    {"powerup-lamp", "E0/e002.HIP", 0x94eadb02, true},
+    {"powerup-slippers", "E0/e002.HIP", 0x384a452e, true},
+    {"powerup-knight-armor", "R0/r004.HIP", 0xf1e7f750, true},
+    {"powerup-galoshes", "O0/o008.HIP", 0xeca5a565, true},
+    {"powerup-super-smash", "L0/l017.HIP", 0x83aa236f, true},
+    {"powerup-super-sonic-smash", "C0/c007.HIP", 0x9537d9c0, true},
+    {"powerup-umbrella", "G0/g009.HIP", 0x3b5c55a1, true},
+    {"powerup-plunger-boots", "P0/p003.HIP", 0x303d31a6, true},
+    {"powerup-bubblegum", "W0/w028.HIP", 0x99953a16, true},
+    {"powerup-soap-bubbles", "B0/b004.HIP", 0x7f5c4ad5, true},
     {"boss-black-knight", "H0/h003.HIP", 0xeac7b592, false},
     {"boss-green-ghost", "H0/h003.HIP", 0x113c8d26, false},
     {"boss-redbeard", "H0/h003.HIP", 0x128b06fd, false},
@@ -338,6 +338,13 @@ bool ReadCached(const std::filesystem::path& path, Image& image) {
 
 bool Generate(const std::filesystem::path& disc, const std::filesystem::path& cache, std::string& error) {
     error.clear();
+    // Icons only change with the cache version, so a complete cache is not rebuilt at every start.
+    bool cached = true;
+    for (const auto& spec : kSpecs) {
+        Image image;
+        if (!ReadCached(cache / (std::string(spec.id) + ".rgba"), image)) { cached = false; break; }
+    }
+    if (cached) return true;
     std::error_code ec;
     std::filesystem::create_directories(cache, ec);
     if (ec) { error = "Cannot create icon cache: " + ec.message(); return false; }

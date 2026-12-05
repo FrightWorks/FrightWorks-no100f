@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
@@ -312,12 +311,6 @@ static class LauncherLayoutTests
 
     static int Main(string[] args)
     {
-        if ((args.Length == 3 && args[0] == "--achievement-icons") ||
-            (args.Length == 1 && args[0] == "--process-fixture"))
-        {
-            Console.ReadLine();
-            return 0;
-        }
         if (args.Length != 1)
         {
             Console.Error.WriteLine("Usage: LauncherLayoutTests <scratch-output-directory>");
@@ -350,12 +343,10 @@ static class LauncherLayoutTests
                   .WithInterFont().SetupWithoutStarting();
         try
         {
-            CheckGameProcesses();
             Run(fixture, game, config, initialConfig, output);
             Console.WriteLine($"PASS {checks} assertions.");
             return 0;
         }
-
         catch (Exception e)
         {
             Console.Error.WriteLine(e);
@@ -364,32 +355,6 @@ static class LauncherLayoutTests
         finally
         {
             try { Directory.Delete(fixture, true); } catch (Exception) { }
-        }
-    }
-
-    static void CheckGameProcesses()
-    {
-        string exe = Environment.ProcessPath ?? throw new InvalidOperationException("No test executable path");
-        Process Start(params string[] args)
-        {
-            var info = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true };
-            foreach (string arg in args) info.ArgumentList.Add(arg);
-            return Process.Start(info) ?? throw new InvalidOperationException("Could not start process fixture");
-        }
-        using var generator = Start("--achievement-icons", "disc with spaces", "cache with spaces");
-        using var game = Start("--process-fixture");
-        try
-        {
-            Check(!GameProcesses.IsGameProcess(generator, exe), "Another launcher's icon generator was mistaken for a game");
-            Check(GameProcesses.IsGameProcess(game, exe), "A running game was mistaken for an icon generator");
-            Check(!GameProcesses.IsGameProcess(game, exe + ".different"), "A different executable was mistaken for the game");
-        }
-        finally
-        {
-            generator.StandardInput.WriteLine();
-            game.StandardInput.WriteLine();
-            generator.WaitForExit();
-            game.WaitForExit();
         }
     }
 
@@ -577,7 +542,7 @@ static class LauncherLayoutTests
         Check(achievementRows.Single(r => r.Label == "All warp gates").Details == "Unlock every warp gate across the game.",
               "Warp achievement description");
         Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "First-run achievement state");
-        Directory.CreateDirectory(Path.Combine(game, "UserData", "Achievements", "Map"));
+        Directory.CreateDirectory(Path.Combine(game, "UserData", "Achievements", "powerup-map"));
         File.WriteAllText(Path.Combine(game, "UserData", "Achievements", "all-snacks"), "invalid");
         window.ShowBoard("extras");
         Pump();
@@ -593,11 +558,11 @@ static class LauncherLayoutTests
         Directory.CreateDirectory(Path.Combine(markerRoot, "unrelated"));
         try
         {
-            MainWindow.ResetAchievementMarkers(Path.Combine(game, "UserData"), new[] { "Map", "all-snacks" });
+            MainWindow.ResetAchievementMarkers(Path.Combine(game, "UserData"), new[] { "powerup-map", "all-snacks" });
             Check(false, "Reset accepted a malformed marker");
         }
         catch (IOException) { }
-        Check(Directory.Exists(Path.Combine(markerRoot, "Map")), "Reset removed a marker before checking for errors");
+        Check(Directory.Exists(Path.Combine(markerRoot, "powerup-map")), "Reset removed a marker before checking for errors");
         File.Delete(Path.Combine(markerRoot, "all-snacks"));
 
         void ResetDialog(string buttonText)
@@ -620,9 +585,9 @@ static class LauncherLayoutTests
             Pump();
         }
         ResetDialog("Cancel");
-        Check(Directory.Exists(Path.Combine(markerRoot, "Map")), "Cancel removed an achievement");
+        Check(Directory.Exists(Path.Combine(markerRoot, "powerup-map")), "Cancel removed an achievement");
         ResetDialog("Reset achievements");
-        Check(!Directory.Exists(Path.Combine(markerRoot, "Map")) && Directory.Exists(Path.Combine(markerRoot, "unrelated")),
+        Check(!Directory.Exists(Path.Combine(markerRoot, "powerup-map")) && Directory.Exists(Path.Combine(markerRoot, "unrelated")),
               "Reset did not remove only known achievement markers");
         window.ShowBoard("extras");
         Pump();
