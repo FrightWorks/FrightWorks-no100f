@@ -2,18 +2,17 @@
 
 #include "no100f_achievement_notifications.h"
 #include "no100f_achievement_icons.h"
+#include "no100f_unlock_sound.h"
 #include "memory.h"
 #include "no100f_game_state.h"
-#include "ppc_runtime.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
 
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <optional>
 #include <string_view>
-
-extern "C" void func_8003D074(CpuContext* ctx);
 
 namespace no100f_achievements {
 namespace {
@@ -107,42 +106,16 @@ void SaveWritten(const std::string& file) {
                 ineligible ? "mark" : "unmark", file.c_str(), ec.message().c_str());
 }
 
-void PlayPendingNotification(CpuContext* ctx) {
-    bool play = false;
-    {
-        std::lock_guard<std::mutex> lock(g_notificationMutex);
-        play = g_notifications.Advance(NowMilliseconds(), NotificationReady(), true);
-    }
-    if (!play) return;
-
-    // sndfx_pu_token, a pickup sound from the game's global bank.
-    const CpuContext saved = *ctx;
-    // Give the guest callee its own caller frame, including the ABI's LR save slot.
-    if (ctx->gpr[1] < 64 || !Memory::Contains(ctx->gpr[1] - 64, 64) ||
-        !Memory::TryWrite32(ctx->gpr[1] - 64, ctx->gpr[1])) {
-        RT_LOGF(RT_TAG_RUNTIME, "[achievements] Couldn't prepare the unlock sound's guest stack\n");
-        return;
-    }
-    ctx->gpr[1] -= 64;
-    ctx->gpr[3] = 0x197BB0D3;
-    ctx->gpr[4] = 0x7F;
-    ctx->gpr[5] = 0;
-    ctx->gpr[6] = 0;
-    ctx->fpr[1].d = 1.0;
-    ctx->fpr[2].d = 1.0;
-    ctx->fpr[3].d = 0.0;
-    func_8003D074(ctx);
-    const uint32_t handle = ctx->gpr[3];
-    *ctx = saved;
-    if (handle == 0 || handle >= 0xFFFFFFFE)
-        RT_LOGF(RT_TAG_RUNTIME, "[achievements] Couldn't play the unlock sound (handle %08X)\n", handle);
-}
-
 const Entry* NotificationEntry(bool overlayBlocked) {
     g_overlayBlocked.store(overlayBlocked, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lock(g_notificationMutex);
-    g_notifications.Advance(NowMilliseconds(), NotificationReady(), false);
-    const auto index = g_notifications.Visible();
+    bool started = false;
+    std::optional<size_t> index;
+    {
+        std::lock_guard<std::mutex> lock(g_notificationMutex);
+        started = g_notifications.Advance(NowMilliseconds(), NotificationReady());
+        index = g_notifications.Visible();
+    }
+    if (started) no100f_unlock_sound::Play();
     return index ? &kEntries[*index] : nullptr;
 }
 

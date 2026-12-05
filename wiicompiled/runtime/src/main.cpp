@@ -71,6 +71,7 @@
 #include "netplay_ui.h"
 #include "no100f_light_textures.h"
 #include "no100f_achievement_icons.h"
+#include "no100f_unlock_sound.h"
 #include "netplay_start.h"
 #include "netplay_session.h"
 #include "frame_input.h"
@@ -1540,6 +1541,7 @@ int RuntimeMain(int argc, char** argv) {
         const auto achievementDisc = RuntimeConfigFile::ResolvedDvdRoot();
         const auto achievementCache = no100f_achievement_icons::CacheDirectory();
         auto achievementIcons = std::async(std::launch::async, [achievementDisc, achievementCache] {
+            no100f_unlock_sound::Load(achievementDisc);
             std::string error;
             if (!no100f_achievement_icons::Generate(achievementDisc, achievementCache, error))
                 RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s\n", error.c_str());

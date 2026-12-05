@@ -570,6 +570,11 @@ target_include_directories(no100f_achievement_icons_tests PRIVATE "${CMAKE_CURRE
 target_compile_features(no100f_achievement_icons_tests PRIVATE cxx_std_20)
 add_test(NAME no100f_achievement_icons_tests COMMAND no100f_achievement_icons_tests "${CMAKE_CURRENT_BINARY_DIR}")
 
+add_executable(no100f_unlock_sound_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_unlock_sound_tests.cpp")
+target_include_directories(no100f_unlock_sound_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_unlock_sound_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_unlock_sound_tests COMMAND no100f_unlock_sound_tests)
+
 add_executable(no100f_title_backdrop_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_title_backdrop_tests.cpp")
 target_include_directories(no100f_title_backdrop_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
 target_compile_features(no100f_title_backdrop_tests PRIVATE cxx_std_17)

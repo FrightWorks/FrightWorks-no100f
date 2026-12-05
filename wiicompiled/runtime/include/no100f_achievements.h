@@ -12,8 +12,6 @@
 #include <utility>
 #include <system_error>
 
-struct CpuContext;
-
 namespace no100f_achievements {
 
 struct Entry {
@@ -142,7 +140,6 @@ bool DevToolsRun();
 bool Ineligible();
 std::filesystem::path IneligibleSavesDirectory();
 void BossDied(unsigned boss);
-void PlayPendingNotification(CpuContext* ctx);
 const Entry* NotificationEntry(bool overlayBlocked);
 std::filesystem::path Directory();
 } // namespace no100f_achievements

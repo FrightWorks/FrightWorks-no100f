@@ -23,6 +23,36 @@ void AudioBackend::ApplyGainLocked() {
     if (m_stream && !SDL_SetAudioStreamGain(m_stream, EffectiveGainLocked())) {
         RT_LOG(RT_TAG_AUDIO) << "SDL_SetAudioStreamGain failed: " << SDL_GetError() << std::endl;
     }
+    if (m_effect) SDL_SetAudioStreamGain(m_effect, EffectiveGainLocked() * m_effectVolume);
+}
+
+void AudioBackend::DestroyEffectLocked() {
+    if (m_effect) SDL_DestroyAudioStream(m_effect);
+    m_effect = nullptr;
+}
+
+void AudioBackend::PlayEffect(const int16_t* samples, size_t count, uint32_t sampleRate, float volume) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_stream || !samples || count == 0 || sampleRate == 0) return;
+    SDL_AudioSpec spec{};
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = 1;
+    spec.freq = static_cast<int>(sampleRate);
+    if (m_effect) {
+        SDL_ClearAudioStream(m_effect);
+        SDL_SetAudioStreamFormat(m_effect, &spec, nullptr);
+    } else {
+        m_effect = SDL_CreateAudioStream(&spec, nullptr);
+        if (!m_effect || !SDL_BindAudioStream(SDL_GetAudioStreamDevice(m_stream), m_effect)) {
+            RT_LOGF(RT_TAG_AUDIO, "sound effect stream failed: %s\n", SDL_GetError());
+            DestroyEffectLocked();
+            return;
+        }
+    }
+    m_effectVolume = std::clamp(volume, 0.0f, 1.0f);
+    SDL_SetAudioStreamGain(m_effect, EffectiveGainLocked() * m_effectVolume);
+    if (!SDL_PutAudioStreamData(m_effect, samples, static_cast<int>(count * sizeof(int16_t))))
+        RT_LOGF(RT_TAG_AUDIO, "sound effect: SDL_PutAudioStreamData failed: %s\n", SDL_GetError());
 }
 
 void AudioBackend::SetMasterVolume(float volume) {
@@ -62,6 +92,7 @@ bool AudioBackend::EnsureInitializedLocked(uint32_t sampleRate, uint32_t channel
         return false;
     };
 
+    DestroyEffectLocked();  // bound to the old stream's device
     if (m_stream) {
         SDL_DestroyAudioStream(m_stream);
         m_stream = nullptr;
@@ -118,6 +149,7 @@ bool AudioBackend::Init(uint32_t sampleRate, uint32_t channels) {
 
 void AudioBackend::Shutdown() {
     std::lock_guard<std::mutex> lock(m_mutex);
+    DestroyEffectLocked();
     if (m_stream) {
         SDL_DestroyAudioStream(m_stream);
         m_stream = nullptr;

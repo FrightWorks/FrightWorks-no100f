@@ -24,6 +24,11 @@ public:
     void SetMasterVolume(float volume);
     void SetMuted(bool muted);
 
+    // A host sound (mono S16) on its own stream on the game's output device, mixed by SDL with the game's sound and
+    // following mute and the master volume, times `volume`. Starts it again if it's still playing. Not in captures.
+    // Nothing happens before the game's output is open.
+    void PlayEffect(const int16_t* samples, size_t count, uint32_t sampleRate, float volume);
+
     // Gets a copy of every block sent to the output (interleaved left/right S16, before the volume and mute), also
     // the blocks a full queue drops. nullptr = none. Called on the audio thread with the backend's lock held.
     using CaptureFn = void (*)(const int16_t* samples, size_t frames, uint32_t channels, uint32_t sampleRate);
@@ -40,9 +45,12 @@ private:
     uint32_t QueueLimitBytesLocked() const;
     float EffectiveGainLocked() const;
     void ApplyGainLocked();
+    void DestroyEffectLocked();
 
     mutable std::mutex m_mutex;
     SDL_AudioStream* m_stream = nullptr;
+    SDL_AudioStream* m_effect = nullptr;  // PlayEffect's stream, bound to m_stream's device
+    float m_effectVolume = 1.0f;
     SDL_AudioSpec m_spec{};
     uint32_t m_sampleRate = 0;
     uint32_t m_channels = 0;

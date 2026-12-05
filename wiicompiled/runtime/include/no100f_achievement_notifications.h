@@ -11,8 +11,8 @@ class NotificationQueue {
 public:
     void Push(size_t index, uint64_t now) { pending_.push_back({index, now}); }
 
-    // Called from both the render and game threads; only the game thread may start a sound.
-    bool Advance(uint64_t now, bool ready, bool canStart) {
+    // Each overlay frame. True when a notification starts showing (play the unlock sound then).
+    bool Advance(uint64_t now, bool ready) {
         if (hasLast_ && ready && lastReady_ && active_)
             elapsed_ += now - last_;
         last_ = now;
@@ -27,7 +27,7 @@ public:
             active_.reset();
             elapsed_ = 0;
         }
-        if (!active_ && canStart && !pending_.empty() &&
+        if (!active_ && !pending_.empty() &&
             now - readySince_ >= kDelay && now - pending_.front().queued >= kDelay) {
             active_ = pending_.front().index;
             pending_.pop_front();

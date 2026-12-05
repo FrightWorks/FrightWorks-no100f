@@ -117,21 +117,20 @@ int main(int argc, char** argv) {
 
         NotificationQueue notifications;
         notifications.Push(0, 0);
-        Require(!notifications.Advance(0, false, true), "cutscene defers notification");
-        Require(!notifications.Advance(2000, true, true), "wait for stable play");
-        Require(!notifications.Advance(2999, true, true), "stable-play delay");
-        Require(!notifications.Advance(3000, true, false) && !notifications.Visible(),
-                "render cannot start a pending notification");
-        Require(notifications.Advance(3000, true, true) && notifications.Visible() == 0,
-                "game thread starts notification and sound");
+        Require(!notifications.Advance(0, false), "cutscene defers notification");
+        Require(!notifications.Advance(2000, true), "wait for stable play");
+        Require(!notifications.Advance(2999, true) && !notifications.Visible(), "stable-play delay");
+        Require(notifications.Advance(3000, true) && notifications.Visible() == 0,
+                "notification starts (and its sound) after a second of play");
+        Require(!notifications.Advance(3001, true) && notifications.Visible() == 0, "the sound starts only once");
         notifications.Push(1, 3100);
-        Require(!notifications.Advance(4000, true, false), "render cannot start another sound");
-        Require(!notifications.Advance(4500, false, false) && !notifications.Visible(),
+        Require(!notifications.Advance(4000, true), "one notification at a time");
+        Require(!notifications.Advance(4500, false) && !notifications.Visible(),
                 "cutscene hides and pauses active notification");
-        Require(!notifications.Advance(10000, true, true) && notifications.Visible() == 0,
+        Require(!notifications.Advance(10000, true) && notifications.Visible() == 0,
                 "notification resumes without replaying sound");
-        Require(!notifications.Advance(11000, true, true), "active notification remains queued");
-        Require(notifications.Advance(13000, true, true) && notifications.Visible() == 1,
+        Require(!notifications.Advance(11000, true), "active notification remains queued");
+        Require(notifications.Advance(13000, true) && notifications.Visible() == 1,
                 "next unlock is shown after the first finishes");
 
         std::map<uint32_t, uint32_t> memory;
