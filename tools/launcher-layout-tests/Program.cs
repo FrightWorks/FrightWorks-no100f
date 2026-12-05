@@ -514,7 +514,7 @@ static class LauncherLayoutTests
               "Local achievement storage note is not at the top");
         Check(achievements.Page.Children[1] is TextBlock devNote && devNote.Text.Contains("Developer tools"),
               "Developer tools disclaimer is not under the storage note");
-        var mapRow = achievementRows.Single(r => r.Label == "Map");
+        var mapRow = achievementRows.Single(r => r.Label == "Where Are We, Anyway?");
         achievements.Select(mapRow);
         Pump();
         string iconPath = Path.Combine(game, "test-icon.rgba");
@@ -536,24 +536,24 @@ static class LauncherLayoutTests
             Check(pixels[at + 1] > 240 && pixels[at] < 15 && pixels[at + 2] < 15,
                   "A valid replacement icon was not rendered after a corrupt cache entry");
         }
-        Check(Texts(achievements).Contains("Collect the Map power-up."), "Selected achievement does not show its unlock description");
-        Check(achievementRows.Single(r => r.Label == "Black Knight").Details == "Defeat the Black Knight.",
+        Check(Texts(achievements).Contains("Obtain the Map."), "Selected achievement does not show its unlock description");
+        Check(achievementRows.Single(r => r.Label == "Knighty Knight").Details == "Defeat the Black Knight.",
               "Boss achievement description");
-        Check(achievementRows.Single(r => r.Label == "All Scooby Snacks").Details == "Collect every Scooby Snack across the game.",
+        Check(achievementRows.Single(r => r.Label == "Not a Crumb Left").Details == "Collect every Scooby Snack.",
               "Snack achievement description");
-        Check(achievementRows.Single(r => r.Label == "All warp gates").Details == "Unlock every warp gate across the game.",
+        Check(achievementRows.Single(r => r.Label == "The Scenic Route").Details == "Activate every Warp Gate.",
               "Warp achievement description");
-        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "First-run achievement state");
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Where Are We, Anyway?, Locked", "First-run achievement state");
         Directory.CreateDirectory(Path.Combine(game, "UserData", "Achievements", "powerup-map"));
         File.WriteAllText(Path.Combine(game, "UserData", "Achievements", "all-snacks"), "invalid");
         window.ShowBoard("extras");
         Pump();
-        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Unlocked", "Unlock did not refresh");
-        Check(mapRow.Details == "Collect the Map power-up.", "Unlock description changed when unlocked");
-        var snacksRow = achievementRows.Single(r => r.Label == "All Scooby Snacks");
-        Check(ControlAutomationPeer.CreatePeerForElement(snacksRow).GetName() == "All Scooby Snacks, Unavailable",
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Where Are We, Anyway?, Unlocked", "Unlock did not refresh");
+        Check(mapRow.Details == "Obtain the Map.", "Unlock description changed when unlocked");
+        var snacksRow = achievementRows.Single(r => r.Label == "Not a Crumb Left");
+        Check(ControlAutomationPeer.CreatePeerForElement(snacksRow).GetName() == "Not a Crumb Left, Unavailable",
               "Malformed marker did not report an error");
-        Check(snacksRow.Details != null && snacksRow.Details.Contains("Collect every Scooby Snack across the game.") &&
+        Check(snacksRow.Details != null && snacksRow.Details.Contains("Collect every Scooby Snack.") &&
               snacksRow.Details.Contains("could not be read"), "Unavailable achievement lost its unlock description or error");
         var resetRow = Descendants(achievements.Page).OfType<ActionRow>().Single(r => r.Label == "Reset local achievements");
         var markerRoot = Path.Combine(game, "UserData", "Achievements");
@@ -593,7 +593,7 @@ static class LauncherLayoutTests
               "Reset did not remove only known achievement markers");
         window.ShowBoard("extras");
         Pump();
-        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "Reset state did not refresh");
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Where Are We, Anyway?, Locked", "Reset state did not refresh");
         window.CloseBoards();
 
         // ----- Keys (the menu's own, as F10's) and accessibility -----
