@@ -1,6 +1,7 @@
 #pragma once
 
 #include "discord_presence.h"
+#include "json_escape.h"
 
 #include <cstdint>
 #include <sstream>
@@ -13,31 +14,7 @@
 // least 2 characters long"), so those are left out instead.
 namespace DiscordPresence::ActivityJson {
 
-inline std::string Escape(std::string_view value) {
-    std::string escaped;
-    escaped.reserve(value.size());
-    for (const unsigned char ch : value) {
-        switch (ch) {
-        case '\\': escaped += "\\\\"; break;
-        case '\"': escaped += "\\\""; break;
-        case '\b': escaped += "\\b"; break;
-        case '\f': escaped += "\\f"; break;
-        case '\n': escaped += "\\n"; break;
-        case '\r': escaped += "\\r"; break;
-        case '\t': escaped += "\\t"; break;
-        default:
-            if (ch < 0x20) {
-                static constexpr char kHex[] = "0123456789abcdef";
-                escaped += "\\u00";
-                escaped += kHex[ch >> 4];
-                escaped += kHex[ch & 0x0f];
-            } else {
-                escaped += static_cast<char>(ch);
-            }
-        }
-    }
-    return escaped;
-}
+using JsonText::Escape;
 
 inline void AppendString(std::ostringstream& output, bool& hasValue, std::string_view key, std::string_view value,
                          size_t minLength = 1) {
