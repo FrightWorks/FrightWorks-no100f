@@ -30,8 +30,11 @@ void Load(const std::filesystem::path& disc) {
 
 void Play() {
     if (!g_loaded.load(std::memory_order_acquire)) return;
-    AudioBackend::Instance().PlayEffect(g_sound->samples.data(), g_sound->samples.size(), g_sound->rate,
-                                        RuntimeConfigFile::SoundEffectsVolume());
+    const float volume = RuntimeConfigFile::SoundEffectsVolume();
+    RT_LOGF(RT_TAG_RUNTIME, "[achievements] unlock sound (sound effects volume %.2f)\n", volume);
+    // Shares g_sound's samples: they live as long as the backend still plays them.
+    AudioBackend::Instance().PlayEffect(std::shared_ptr<const std::vector<int16_t>>(g_sound, &g_sound->samples),
+                                        g_sound->rate, volume);
 }
 
 } // namespace no100f_unlock_sound

@@ -1,4 +1,5 @@
 #include "no100f_unlock_sound.h"
+#include "audio_effect_mix.h"
 
 #include <cstring>
 #include <iostream>
@@ -91,6 +92,23 @@ int main() {
                 "no sound table: no sound");
         Require(!FromBootHip(Hip({{0x7AB6743A, "SNDI", table}}), id, pcm, error), "no sound data: no sound");
         Require(!FromBootHip(Bytes{'n', 'o', 'p', 'e', 0, 0, 0, 0}, id, pcm, error), "not a HIP file");
+        {
+            const int16_t sound[] = {1000, 2000, 3000, 30000};
+            int16_t out[10] = {100, -100, 0, 0, 0, 0, 30000, 30000, 7, 7};
+            double pos = 0.0;
+            Require(AudioEffectMix::MixMonoIntoStereo(sound, 4, pos, 0.5, 1.0f, out, 3), "still playing");
+            Require(out[0] == 1100 && out[1] == 900, "added to both channels of the game's sound");
+            Require(out[2] == 1500 && out[3] == 1500, "halfway between two samples");
+            Require(out[4] == 2000, "resampled at the output rate");
+            pos = 2.0;
+            Require(!AudioEffectMix::MixMonoIntoStereo(sound, 4, pos, 1.0, 0.5f, out + 6, 2), "ends after the last sample");
+            Require(out[6] == 31500 && out[7] == 31500, "scaled by the volume");
+            Require(out[8] == 7 + 15000, "last sample, then nothing more");
+            int16_t loud[2] = {30000, -30000};
+            double start = 3.0;
+            AudioEffectMix::MixMonoIntoStereo(sound, 4, start, 1.0, 1.0f, loud, 1);
+            Require(loud[0] == 32767 && loud[1] == 0, "saturates instead of wrapping");
+        }
         std::cout << "no100f_unlock_sound_tests: ok\n";
         return 0;
     } catch (const std::exception& e) {

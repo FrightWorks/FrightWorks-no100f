@@ -81,7 +81,8 @@ inline bool FromBootHip(const no100f_hip::Bytes& boot, uint32_t id, Pcm& out, st
 
 // At startup, off the game thread: decode the sound from the disc. Quietly no sound if that fails.
 void Load(const std::filesystem::path& disc);
-// Any thread: play it (once loaded), following mute and the master and sound effects volumes.
+// Any thread: play it (once loaded), mixed into the game's output: follows mute, the master volume and the sound
+// effects slider.
 void Play();
 
 } // namespace no100f_unlock_sound
