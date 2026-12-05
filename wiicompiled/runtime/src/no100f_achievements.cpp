@@ -19,6 +19,12 @@ namespace {
 std::atomic<uint32_t> g_pendingBosses{0};
 std::atomic<bool> g_overlayBlocked{true};
 std::atomic<bool> g_loadedIneligibleSave{false};
+// The load menu's listed slots marked by Developer tools (bit N = slot N), and whether it listed any this visit.
+std::atomic<uint32_t> g_loadMenuMarked{0};
+std::atomic<bool> g_loadMenuListed{false};
+// A marked save was loaded: show the "achievements off" notice once play starts (overlay thread only after this).
+std::atomic<bool> g_loadedNoticePending{false};
+constexpr uint64_t kLoadedNoticeMilliseconds = 6000;
 std::mutex g_notificationMutex;
 NotificationQueue g_notifications;
 AchievementEvents<kCount> g_events;
@@ -92,10 +98,51 @@ std::filesystem::path IneligibleSavesDirectory() {
 }
 
 void SaveRead(const std::string& file) {
-    if (SaveMarked(IneligibleSavesDirectory(), file) && !g_loadedIneligibleSave.exchange(true))
-        RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s was saved with Developer tools on: no unlocks for this run\n",
-                file.c_str());
+    if (SaveMarked(IneligibleSavesDirectory(), file)) {
+        if (!g_loadedIneligibleSave.exchange(true))
+            RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s was saved with Developer tools on: no unlocks for this run\n",
+                    file.c_str());
+        // With Developer tools on, every page already says achievements are off.
+        if (!DevToolsRun()) g_loadedNoticePending.store(true, std::memory_order_relaxed);
+    }
     g_events.SaveRead();
+}
+
+void SaveHeaderRead(const std::string& file) {
+    const int slot = SlotNumber(file);
+    if (slot < 0 || slot >= kLoadMenuSlots) return;
+    if (SaveMarked(IneligibleSavesDirectory(), file))
+        g_loadMenuMarked.fetch_or(1u << slot, std::memory_order_relaxed);
+    else
+        g_loadMenuMarked.fetch_and(~(1u << slot), std::memory_order_relaxed);
+    g_loadMenuListed.store(true, std::memory_order_relaxed);
+}
+
+LoadMenuNote LoadMenuNotice() {
+    namespace gs = no100f_game_state;
+    uint32_t mode = 0, movie = 0;
+    if (!gs::g_diagnosticLayoutVerified.load(std::memory_order_relaxed) ||
+        !Memory::TryRead32(gs::kModeAddress, mode) || mode != gs::kModeLoadGame) {
+        // Left the load menu: the next visit lists the slots again.
+        g_loadMenuListed.store(false, std::memory_order_relaxed);
+        g_loadMenuMarked.store(0, std::memory_order_relaxed);
+        return {};
+    }
+    if (!g_loadMenuListed.load(std::memory_order_relaxed) || !Memory::TryRead32(gs::kMovieAddress, movie) || movie)
+        return {};
+    return DescribeMarkedSaves(g_loadMenuMarked.load(std::memory_order_relaxed));
+}
+
+bool LoadedSaveNotice(bool overlayBlocked) {
+    static uint64_t shownUntil = 0;
+    const uint64_t now = NowMilliseconds();
+    if (now < shownUntil) return !overlayBlocked;
+    g_overlayBlocked.store(overlayBlocked, std::memory_order_relaxed);
+    if (!g_loadedNoticePending.load(std::memory_order_relaxed) || !NotificationReady()) return false;
+    g_loadedNoticePending.store(false, std::memory_order_relaxed);
+    shownUntil = now + kLoadedNoticeMilliseconds;
+    RT_LOGF(RT_TAG_RUNTIME, "[achievements] showing the notice: achievements off for this run\n");
+    return true;
 }
 
 void SaveWritten(const std::string& file) {

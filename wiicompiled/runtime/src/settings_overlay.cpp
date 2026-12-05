@@ -3077,6 +3077,44 @@ void DrawHotkeyGuide() {
     ImGui::End();
 }
 
+// A panel at the bottom centre, over the game: achievement toasts and notices. `icon` may be empty.
+void DrawBottomPanel(const char* name, float bottomMargin, ImTextureID icon, OverlayTheme::Colour titleColour,
+                     const char* title, ImFont* bodyFont, const char* body) {
+    using namespace OverlayTheme;
+    // Bottom centre, clear of the corner overlays (FPS, speedrun timer).
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+                                   viewport->WorkPos.y + viewport->WorkSize.y - bottomMargin),
+                            ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.95f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec(Colour::BoardBottom));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(18), Px(14)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Px(10));
+    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                       ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
+    if (ImGui::Begin(name, nullptr, flags)) {
+        if (icon) {
+            const float iconSize = Px(64);
+            const float textHeight = Heading()->FontSize + bodyFont->FontSize + ImGui::GetStyle().ItemSpacing.y;
+            ImGui::Image(icon, ImVec2(iconSize, iconSize));
+            ImGui::SameLine(0, Px(14));
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (iconSize - textHeight) * 0.5f));
+        }
+        ImGui::BeginGroup();
+        ImGui::PushFont(Heading());
+        ImGui::TextColored(Vec(titleColour), "%s", title);
+        ImGui::PopFont();
+        ImGui::PushFont(bodyFont);
+        ImGui::TextUnformatted(body);
+        ImGui::PopFont();
+        ImGui::EndGroup();
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+}
+
 // The credits pill: while the game's credits movie plays (from the main menu, the title screen's idle loop or the end
 // of the game), "FrightWorks by ..." in the bottom-right corner, over the black bar beside the 4:3 movie.
 float g_creditsPillAlpha = 0.0f;
@@ -3170,40 +3208,21 @@ void Draw() noexcept {
     NetplayUi::Draw();
     DrawFpsOverlay();
     DrawSpeedrunOverlay();
-    if (const auto* achievement = no100f_achievements::NotificationEntry(g_topBarVisible || no100f_devmenu::IsOpen())) {
+    {
         using namespace OverlayTheme;
-        // Bottom centre, clear of the corner overlays (FPS, speedrun timer).
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
-                                       viewport->WorkPos.y + viewport->WorkSize.y - Px(56)),
-                                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::SetNextWindowBgAlpha(0.95f);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec(Colour::BoardBottom));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(18), Px(14)));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Px(10));
-        constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                           ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
-                                           ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
-        if (ImGui::Begin("##AchievementUnlocked", nullptr, flags)) {
-            const float iconSize = Px(64);
-            const float textHeight = Heading()->FontSize + Row()->FontSize + ImGui::GetStyle().ItemSpacing.y;
-            if (const ImTextureID icon = LoadAchievementIcon(achievement->id)) {
-                ImGui::Image(icon, ImVec2(iconSize, iconSize));
-                ImGui::SameLine(0, Px(14));
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (iconSize - textHeight) * 0.5f));
-            }
-            ImGui::BeginGroup();
-            ImGui::PushFont(Heading());
-            ImGui::TextColored(Vec(Colour::Lime), "Achievement unlocked");
-            ImGui::PopFont();
-            ImGui::PushFont(Row());
-            ImGui::TextUnformatted(achievement->label);
-            ImGui::PopFont();
-            ImGui::EndGroup();
+        const bool overlayBlocked = g_topBarVisible || no100f_devmenu::IsOpen();
+        if (const auto* achievement = no100f_achievements::NotificationEntry(overlayBlocked)) {
+            DrawBottomPanel("##AchievementUnlocked", Px(56), LoadAchievementIcon(achievement->id), Colour::Lime,
+                            "Achievement unlocked", Row(), achievement->label);
+        } else if (no100f_achievements::LoadedSaveNotice(overlayBlocked)) {
+            DrawBottomPanel("##AchievementsOff", Px(56), ImTextureID{}, Colour::Gold, "Achievements off for this run",
+                            Row(), "This save was made with Developer tools on.");
         }
-        ImGui::End();
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor();
+        // Below the load menu's Choose / Exit prompts.
+        const auto note = no100f_achievements::LoadMenuNotice();
+        if (!note.title.empty() && !overlayBlocked)
+            DrawBottomPanel("##LoadMenuDevTools", Px(10), ImTextureID{}, Colour::Gold, note.title.c_str(), Body(),
+                            note.body.c_str());
     }
     if (no100f_devmenu::Enabled()) {
         no100f_recorder::Update();

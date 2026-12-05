@@ -169,7 +169,11 @@ void PadButtons(uint16_t buttons) {
 }
 
 void CardRead(const std::string& file, int32_t offset, int32_t length) {
-    if (!IsSaveSlot(file) || !IsSaveLoad(offset, length)) return;
+    if (!IsSaveSlot(file)) return;
+    if (!IsSaveLoad(offset, length)) {
+        if (offset >= 16384) no100f_achievements::SaveHeaderRead(file);  // the load menu listing the slot
+        return;
+    }
     no100f_achievements::SaveRead(file);
     std::lock_guard<std::mutex> lock(g_mutex);
     ReadPlayTimes();

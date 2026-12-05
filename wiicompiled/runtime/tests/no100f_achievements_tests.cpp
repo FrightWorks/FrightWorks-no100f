@@ -46,6 +46,23 @@ int main(int argc, char** argv) {
                     "an eligible write clears the mark");
             Require(MarkSave(saves, "ScoobyDoo02", false, ec), "clearing an unmarked slot is fine");
         }
+        Require(SlotNumber("ScoobyDoo00") == 0 && SlotNumber("ScoobyDoo02") == 2 && SlotNumber("ScoobyDoo12") == 12,
+                "slot numbers from save file names");
+        Require(SlotNumber("ScoobyDoo0") == -1 && SlotNumber("ScoobyDooAB") == -1 && SlotNumber("Other00000") == -1,
+                "other files have no slot");
+        Require(DescribeMarkedSaves(0).title.empty() && DescribeMarkedSaves(1u << 5).title.empty(),
+                "nothing to say without a marked save on the menu");
+        {
+            const auto one = DescribeMarkedSaves(1u << 0);
+            Require(one.title == "Made with Developer tools: top save" &&
+                        one.body == "Playing it turns achievements off for the rest of the run.",
+                    "one marked save, named by its row");
+            Require(DescribeMarkedSaves(0b101).title == "Made with Developer tools: top and bottom saves" &&
+                        DescribeMarkedSaves(0b101).body.rfind("Playing one", 0) == 0,
+                    "two marked saves");
+            Require(DescribeMarkedSaves(0b111).title == "Made with Developer tools: top, middle and bottom saves",
+                    "all three rows");
+        }
         Require(ReadMarker(root, "Map", ec) == Marker::Locked && !ec, "first run is locked");
         bool created = false;
         Require(Unlock(root, "Map", ec, &created) && created, "first unlock creates a marker");

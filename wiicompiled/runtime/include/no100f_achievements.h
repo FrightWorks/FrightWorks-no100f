@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 #include <system_error>
+#include <vector>
 
 namespace no100f_achievements {
 
@@ -129,8 +130,43 @@ bool Observe(Read read, Grant grant) {
     return powersValid && snacksValid && finishedValid && warpsValid;
 }
 
+// The memory card slot of a save file ("ScoobyDoo" and two digits), or -1.
+inline int SlotNumber(std::string_view file) {
+    if (file.size() != 11 || file.substr(0, 9) != "ScoobyDoo" || file[9] < '0' || file[9] > '9' || file[10] < '0' ||
+        file[10] > '9')
+        return -1;
+    return (file[9] - '0') * 10 + (file[10] - '0');
+}
+
+// The game's load menu lists slots 0-2 top to bottom, an empty slot keeping its row "Empty" (seen 2026-12-05).
+inline constexpr int kLoadMenuSlots = 3;
+
+struct LoadMenuNote {
+    std::string title, body;  // both empty: nothing to show
+};
+
+// What the load menu should say about the saves marked by Developer tools (bit N = slot N).
+inline LoadMenuNote DescribeMarkedSaves(uint32_t marked) {
+    static constexpr const char* kRows[kLoadMenuSlots] = {"top", "middle", "bottom"};
+    std::vector<const char*> rows;
+    for (int slot = 0; slot < kLoadMenuSlots; ++slot)
+        if (marked & (1u << slot)) rows.push_back(kRows[slot]);
+    if (rows.empty()) return {};
+    std::string which = rows[0];
+    for (size_t i = 1; i < rows.size(); ++i) which += (i + 1 == rows.size() ? " and " : ", ") + std::string(rows[i]);
+    const bool one = rows.size() == 1;
+    return {"Made with Developer tools: " + which + (one ? " save" : " saves"),
+            std::string(one ? "Playing it" : "Playing one") + " turns achievements off for the rest of the run."};
+}
+
 void Update();
 void SubscribeEvents(EventCallbacks callbacks);
+// The load menu read the header of save slot file `file` to list it (no100f_speedrun.cpp, any thread).
+void SaveHeaderRead(const std::string& file);
+// Overlay, each frame: the note for the game's load menu, while it lists a save marked by Developer tools.
+LoadMenuNote LoadMenuNotice();
+// Overlay, each frame: true while the "achievements are off" notice shows, after a marked save was loaded.
+bool LoadedSaveNotice(bool overlayBlocked);
 // A whole save was loaded from / written to the memory card slot file `file` (no100f_speedrun.cpp, any thread).
 void SaveRead(const std::string& file);
 void SaveWritten(const std::string& file);

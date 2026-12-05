@@ -24,6 +24,7 @@ inline constexpr uint32_t kPlayerControlAddress = 0x80245540;
 inline constexpr uint32_t kCutsceneManagerAddress = 0x802459F0;
 inline constexpr uint32_t kModeInPlay = 11;
 inline constexpr uint32_t kModePause = 7;
+inline constexpr uint32_t kModeLoadGame = 4;
 
 // Set only after the loader verifies a known layout, not merely an arbitrary build's generated hash.
 inline std::atomic<bool> g_diagnosticLayoutVerified{false};
