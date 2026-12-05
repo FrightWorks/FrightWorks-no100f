@@ -109,8 +109,8 @@ LiveSplit splits file to compare your next runs against. speedrun.com still time
 **Achievements.** The launcher lists them in **Extras > Achievements**; select one to see how to unlock it. The game
 also lists them in **F10 > Achievements**.
 Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
-save can recover collected power-ups, all snacks, all warp gates and the finished game. Earlier boss defeats are not
-recovered unless the game can establish them; defeat those bosses again to unlock their achievements. New unlocks show
+save can recover collected power-ups, all snacks, all warp gates and the bosses it has beaten: the Mastermind from the
+finished game, the other three from their defeat movies, which the save remembers once they have played. New unlocks show
 a notification with a game sound when normal play resumes, after any cutscene. Achievement icons are generated locally
 from your extracted game files and cached in the settings folder's `Cache/achievement-icons`; they may take a moment to appear.
 To permanently clear this installation's unlocks, close the game and use **Reset local achievements** in the launcher.
@@ -119,7 +119,8 @@ Nothing unlocks while **Developer tools** is on (launcher **Extras > Game**). Sa
 so playing one of them later doesn't unlock anything for that game run either; saving over that slot in a normal run
 clears the mark. The marks are empty folders in the saves folder's `FrightWorks/achievements-ineligible`.
 
-**Achievements on RecompLauncher.** Only when [RecompLauncher](https://recomplauncher.com) started the game, the game
+**Achievements on RecompLauncher.** Not in a release yet: this comes with the release after v1.2.1, and RecompLauncher
+shows FrightWorks' achievements from then on. Only when [RecompLauncher](https://recomplauncher.com) started the game, the game
 also tells it about your achievements, through a pipe (a local socket on Linux) on your own PC; started any other way,
 it sends nothing. What it sends:
 - each achievement as the game unlocks it (by its name, such as `powerup-map`), and again after loading a save, for the
