@@ -113,6 +113,8 @@ save can recover collected power-ups, all snacks, all warp gates and the finishe
 recovered unless the game can establish them; defeat those bosses again to unlock their achievements. New unlocks show
 a notification with a game sound when normal play resumes, after any cutscene. Achievement icons are generated locally
 from your extracted game files and cached in the settings folder's `Cache/achievement-icons`; they may take a moment to appear.
+To permanently clear this installation's unlocks, close the game and use **Reset local achievements** in the launcher.
+This does not change saves; existing save progress can unlock some achievements again.
 
 ## Controllers and keyboard
 

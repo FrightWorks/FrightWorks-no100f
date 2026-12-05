@@ -588,6 +588,45 @@ static class LauncherLayoutTests
               "Malformed marker did not report an error");
         Check(snacksRow.Details != null && snacksRow.Details.Contains("Collect every Scooby Snack across the game.") &&
               snacksRow.Details.Contains("could not be read"), "Unavailable achievement lost its unlock description or error");
+        var resetRow = Descendants(achievements.Page).OfType<ActionRow>().Single(r => r.Label == "Reset local achievements");
+        var markerRoot = Path.Combine(game, "UserData", "Achievements");
+        Directory.CreateDirectory(Path.Combine(markerRoot, "unrelated"));
+        try
+        {
+            MainWindow.ResetAchievementMarkers(Path.Combine(game, "UserData"), new[] { "Map", "all-snacks" });
+            Check(false, "Reset accepted a malformed marker");
+        }
+        catch (IOException) { }
+        Check(Directory.Exists(Path.Combine(markerRoot, "Map")), "Reset removed a marker before checking for errors");
+        File.Delete(Path.Combine(markerRoot, "all-snacks"));
+
+        void ResetDialog(string buttonText)
+        {
+            resetRow.Activate();
+            Pump();
+            var dialog = window.OwnedWindows.Single();
+            var text = string.Join(" ", Descendants(dialog).OfType<TextBlock>().Select(t => t.Text));
+            Check(text.Contains("permanently") && text.Contains("cannot be undone") &&
+                  text.Contains("saves"), "Reset confirmation does not explain its consequences");
+            var buttons = Descendants(dialog).OfType<PlankButton>().ToArray();
+            Check(buttons.Select(b => b.Text).SequenceEqual(new[] { "Cancel", "Reset achievements" }),
+                  "Reset confirmation choices");
+            Check(dialog.FocusManager?.GetFocusedElement() == buttons[0], "Reset confirmation did not focus Cancel");
+            var button = buttons.Single(b => b.Text == buttonText);
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), dialog)!.Value;
+            dialog.MouseMove(point);
+            dialog.MouseDown(point, MouseButton.Left);
+            dialog.MouseUp(point, MouseButton.Left);
+            Pump();
+        }
+        ResetDialog("Cancel");
+        Check(Directory.Exists(Path.Combine(markerRoot, "Map")), "Cancel removed an achievement");
+        ResetDialog("Reset achievements");
+        Check(!Directory.Exists(Path.Combine(markerRoot, "Map")) && Directory.Exists(Path.Combine(markerRoot, "unrelated")),
+              "Reset did not remove only known achievement markers");
+        window.ShowBoard("extras");
+        Pump();
+        Check(ControlAutomationPeer.CreatePeerForElement(mapRow).GetName() == "Map, Locked", "Reset state did not refresh");
         window.CloseBoards();
 
         // ----- Keys (the menu's own, as F10's) and accessibility -----

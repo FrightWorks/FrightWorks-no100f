@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
         };
         std::set<std::string> awarded;
         auto grant = [&](const char* id) { awarded.insert(id); };
-        Observe(read, grant);
+        Require(!Observe(read, grant), "missing state is not a complete progress snapshot");
         Require(awarded.empty(), "missing memory does not unlock");
         memory[no100f_progress::kProgressFlags] = (1u << 9) | (1u << 7);
         memory[kMapReceived] = 1;
@@ -134,12 +134,12 @@ int main(int argc, char** argv) {
             memory[at + 4] = i == 0 ? 0 : 1;
             memory[at + 8] = no100f_devmenu::kWarpScenes[i];
         }
-        Observe(read, grant);
+        Require(Observe(read, grant), "complete progress snapshot");
         Require(awarded == std::set<std::string>{"Map", "Spring"}, "only real collected power-ups");
         memory[no100f_progress::kSnacksCollected] = no100f_progress::kSnackTotal;
         memory[no100f_progress::kFinished] = 1;
         memory[no100f_devmenu::kWarpTable + 4] = 1;
-        Observe(read, grant);
+        Require(Observe(read, grant), "completed progress snapshot");
         Require(awarded.count("all-snacks") && awarded.count("all-warps") && awarded.count("boss-mastermind"),
                 "all snacks, warps and finished game");
         awarded.clear();
@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
         memory[no100f_progress::kSnacksCollected]++;
         memory[kMapReceived] = 2;
         memory[no100f_progress::kFinished] = 2;
-        Observe(read, grant);
+        Require(!Observe(read, grant), "invalid state is not a complete progress snapshot");
         Require(awarded.empty(), "invalid state does not grant achievements");
 
         std::filesystem::remove(root / "all-snacks", ec);

@@ -687,6 +687,8 @@ sealed class MainWindow : Window
         board.AddTab("Achievements", achievementPage);
 
         achievementPage.Children.Add(Indent(Hint("Achievements are kept locally for this installation, across saves.")));
+        achievementPage.Children.Add(new ActionRow("Reset local achievements", () => ResetAchievements().Watch(), "Reset",
+            "Permanently remove this installation's achievement unlocks. Your saves are not changed."));
         using (var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")
                ?? throw new InvalidOperationException("Achievement catalog is missing."))
         using (var reader = new StreamReader(stream))
@@ -824,6 +826,55 @@ sealed class MainWindow : Window
             catch (UnauthorizedAccessException) { status = "Unavailable"; }
             row.SetStatus(status);
             row.RefreshIcon(Path.Combine(IconCache, id + ".rgba"));
+        }
+    }
+
+    internal static void ResetAchievementMarkers(string userData, IEnumerable<string> ids)
+    {
+        var root = Path.Combine(userData, "Achievements");
+        FileAttributes rootAttributes;
+        try { rootAttributes = File.GetAttributes(root); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        if ((rootAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            throw new IOException("The achievements folder is not a normal folder.");
+        var markers = new List<string>();
+        foreach (var id in ids)
+        {
+            var path = Path.Combine(root, id);
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); }
+            catch (FileNotFoundException) { continue; }
+            catch (DirectoryNotFoundException) { continue; }
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                throw new IOException($"The achievement marker for {id} is not a normal folder.");
+            if (Directory.EnumerateFileSystemEntries(path).Any())
+                throw new IOException($"The achievement marker for {id} is not empty.");
+            markers.Add(path);
+        }
+        foreach (var marker in markers) Directory.Delete(marker);
+    }
+
+    async Task ResetAchievements()
+    {
+        if (GameRunning()) { await Dialogs.Message(this, "Close the game before resetting achievements."); return; }
+        int answer = await Dialogs.Choose(this, "Reset local achievements?", new[]
+        {
+            "This permanently removes all achievement unlocks stored by this installation. This cannot be undone.",
+            "Your saves are not changed. Achievements may unlock again from existing save progress."
+        }, ("Cancel", true), ("Reset achievements", false));
+        if (answer != 1) return;
+        if (GameRunning()) { await Dialogs.Message(this, "Close the game before resetting achievements."); return; }
+        try
+        {
+            ResetAchievementMarkers(userData, achievements.Select(a => a.Id));
+            RefreshAchievements();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RefreshAchievements();
+            await Dialogs.Message(this, "Could not reset all local achievements: " + e.Message +
+                                        "\n\nSome unlocks may already have been removed.");
         }
     }
 

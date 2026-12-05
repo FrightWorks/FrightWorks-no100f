@@ -61,23 +61,28 @@ inline bool Unlock(const std::filesystem::path& root, const char* id, std::error
 }
 
 template <typename Read, typename Grant>
-void Observe(Read read, Grant grant) {
+bool Observe(Read read, Grant grant) {
     uint32_t flags = 0, map = 0;
-    if (read(no100f_progress::kProgressFlags, flags) && read(kMapReceived, map) && map <= 1) {
+    const bool powersValid = read(no100f_progress::kProgressFlags, flags) && read(kMapReceived, map) && map <= 1;
+    if (powersValid) {
         for (const auto& power : no100f_devmenu::kPowerupList)
             if (!power.unused && no100f_devmenu::PowerupEnabled(power, power.bit ? flags : map)) grant(power.key);
     }
     uint32_t snacks = 0;
-    if (read(no100f_progress::kSnacksCollected, snacks) && snacks == no100f_progress::kSnackTotal)
+    const bool snacksValid = read(no100f_progress::kSnacksCollected, snacks);
+    if (snacksValid && snacks == no100f_progress::kSnackTotal)
         grant("all-snacks");
     uint32_t finished = 0;
-    if (read(no100f_progress::kFinished, finished) && finished == 1) grant("boss-mastermind");
+    const bool finishedValid = read(no100f_progress::kFinished, finished) && finished <= 1;
+    if (finishedValid && finished == 1) grant("boss-mastermind");
     std::array<uint32_t, 26> warps{};
-    if (no100f_devmenu::ReadWarps(read, warps)) {
+    const bool warpsValid = no100f_devmenu::ReadWarps(read, warps);
+    if (warpsValid) {
         bool all = true;
         for (const uint32_t flag : warps) all = all && flag == 1;
         if (all) grant("all-warps");
     }
+    return powersValid && snacksValid && finishedValid && warpsValid;
 }
 
 void Update();
