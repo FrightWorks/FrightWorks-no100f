@@ -2015,21 +2015,33 @@ void DrawSpeedrunPage() {
 
 void DrawAchievementsPage() {
     namespace ach = no100f_achievements;
-    const auto directory = ach::Directory();
+    // The markers are folders on disk: read them about once a second, not every frame.
+    static std::array<ach::Marker, ach::kCount> markers{};
+    static std::chrono::steady_clock::time_point nextRead{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= nextRead) {
+        nextRead = now + std::chrono::seconds(1);
+        const auto directory = ach::Directory();
+        for (size_t i = 0; i < ach::kCount; ++i) {
+            std::error_code ec;
+            markers[i] = ach::ReadMarker(directory, ach::kEntries[i].id, ec);
+        }
+    }
+    MenuRows::Note("Achievements are kept locally for this installation, across saves.");
     const char* group = nullptr;
-    for (const auto& entry : ach::kEntries) {
+    for (size_t i = 0; i < ach::kCount; ++i) {
+        const auto& entry = ach::kEntries[i];
         if (!group || std::string_view(group) != entry.group) {
             group = entry.group;
             MenuRows::Section(group);
         }
-        std::error_code ec;
-        const auto marker = ach::ReadMarker(directory, entry.id, ec);
+        const auto marker = markers[i];
         MenuRows::Status(entry.label, marker == ach::Marker::Unlocked ? "Unlocked" :
                                      marker == ach::Marker::Locked ? "Locked" : "Unavailable",
                          LoadAchievementIcon(entry.id));
-        MenuRows::Describe(marker == ach::Marker::Error
-            ? "Achievement data could not be read. Check access to the settings and mods folder."
-            : "Achievements are kept locally for this installation, across saves.");
+        MenuRows::Describe(entry.description);
+        if (marker == ach::Marker::Error)
+            MenuRows::Describe("Achievement data could not be read. Check access to the settings and mods folder.");
     }
 }
 
