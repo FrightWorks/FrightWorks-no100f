@@ -146,7 +146,7 @@ Install it from [RecompLauncher](https://recomplauncher.com): it sets up your di
 
 ## Need help?
 
-| | |
+| Question | Where to look |
 | --- | --- |
 | Which disc version do I have? | [Disc versions](docs/disc.md) |
 | Where are my saves, settings and screenshots? | [Where your files are](docs/playing.md#where-your-files-are) |
@@ -178,7 +178,7 @@ Install it from [RecompLauncher](https://recomplauncher.com): it sets up your di
 
 ## Credits
 
-| | |
+| Who | For |
 | --- | --- |
 | [Loneranger419](https://github.com/Loneranger419) | FrightWorks |
 | [BitsofBitsofBits](https://github.com/BitsofBitsofBitsofBits) | Fright Wrangler, Master of Mysteries, and Scooby Snack Technician |
