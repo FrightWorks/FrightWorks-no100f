@@ -36,7 +36,7 @@
 
 ### 1. What you need
 
-| | |
+| You need | Details |
 | --- | --- |
 | **A PC** | Windows 10 or 11 (64-bit), or Linux x86_64 with glibc 2.34+ and Vulkan (beta) |
 | **Your own disc** | Night of 100 Frights for GameCube, **USA v1.01**: Game ID `GIHE78`, revision 1 |
