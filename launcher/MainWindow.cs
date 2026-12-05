@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -58,6 +59,8 @@ sealed class MainWindow : Window
     internal ToggleRow autoLayout = null!;
     readonly DispatcherTimer padTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DiscordPresence discord = new();
+    readonly List<(string Id, AchievementRow Row)> achievements = new();
+    string IconCache => Path.Combine(userData, "Cache", "achievement-icons", "v2");
 
     public MainWindow(string? shotDir = null, DataPaths? dataPaths = null, bool enableServices = true)
     {
@@ -118,7 +121,7 @@ sealed class MainWindow : Window
             }
         };
         // Connected controllers: shown on Settings > Controls; an Xbox pad asks for the layout once.
-        padTimer.Tick += (_, _) => RefreshGamepads().Watch();
+        padTimer.Tick += (_, _) => { RefreshGamepads().Watch(); if (boards["extras"].IsVisible) RefreshAchievements(); };
         Closed += (_, _) => { padTimer.Stop(); navigation.Dispose(); gamepads.Dispose(); ffmpegCancel?.Cancel(); packCancel?.Cancel(); discord.Dispose(); };
         Opened += (_, _) =>
         {
@@ -188,7 +191,7 @@ sealed class MainWindow : Window
         scene.Showcase(false);
         foreach (var (id, tab, name) in new[] { ("settings", 0, "Settings"), ("settings", 1, "Settings-Graphics"), ("settings", 2, "Settings-Controls"),
                      ("mods", 0, "Mods"), ("extras", 0, "Extras"), ("extras", 1, "Extras-Textures"), ("extras", 2, "Extras-Game"),
-                     ("extras", 3, "Extras-Folders"), ("extras", 4, "Extras-About") })
+                     ("extras", 3, "Extras-Folders"), ("extras", 4, "Extras-About"), ("extras", 5, "Extras-Achievements") })
         {
             boards[id].SelectTab(tab);
             ShowBoard(id);
@@ -244,7 +247,7 @@ sealed class MainWindow : Window
     internal void ShowBoard(string id)
     {
         RefreshDisc();
-        if (id == "extras") refreshPacks?.Invoke();  // packs added or removed by hand in the folder meanwhile
+        if (id == "extras") { refreshPacks?.Invoke(); RefreshAchievements(); }  // packs added or removed by hand meanwhile
         foreach (var (key, b) in boards) b.IsVisible = key == id;
         mainPrompts.IsVisible = false;
         scene.ActiveSign = id;
@@ -668,16 +671,41 @@ sealed class MainWindow : Window
     // ----- Extras: discs, game options, folders, about -----
     void BuildExtras(MenuScreen board)
     {
+        achievements.Clear();
         var discs = MenuScreen.NewPage();
         var textures = MenuScreen.NewPage();
         var game = MenuScreen.NewPage();
         var folders = MenuScreen.NewPage();
         var about = MenuScreen.NewPage();
+        var achievementPage = MenuScreen.NewPage();
         board.AddTab("Discs", discs);
         board.AddTab("Textures", textures);
         board.AddTab("Game", game);
         board.AddTab("Folders", folders);
         board.AddTab("About", about);
+        board.AddTab("Achievements", achievementPage);
+
+        achievementPage.Children.Add(Indent(Hint("Achievements are kept locally for this installation, across saves.")));
+        achievementPage.Children.Add(Indent(Hint("Nothing unlocks while Developer tools is on, or in a save made with them on.")));
+        achievementPage.Children.Add(new ActionRow("Reset local achievements", () => ResetAchievements().Watch(), "Reset",
+            "Permanently remove this installation's achievement unlocks. Your saves are not changed."));
+        using (var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("FrightWorks.achievement_catalog")
+               ?? throw new InvalidOperationException("Achievement catalog is missing."))
+        using (var reader = new StreamReader(stream))
+        {
+            string? line, group = null;
+            while ((line = reader.ReadLine()) != null)
+            {
+                var match = Regex.Match(line, "^ACHIEVEMENT\\(\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\)$");
+                if (!match.Success) throw new InvalidDataException("Invalid achievement catalog.");
+                var nextGroup = match.Groups[3].Value;
+                if (group != nextGroup) { Section(achievementPage, nextGroup); group = nextGroup; }
+                var row = new AchievementRow(match.Groups[2].Value, match.Groups[4].Value);
+                achievementPage.Children.Add(row);
+                achievements.Add((match.Groups[1].Value, row));
+            }
+        }
+        RefreshAchievements();
 
         // Discs
         const string discHelp = "Your own USA disc (GIHE78, version 1.01), dumped as .iso or .ciso, for example with CleanRip on a Wii. " +
@@ -779,6 +807,75 @@ sealed class MainWindow : Window
             "; the launcher bundles Inter by Rasmus Andersson (SIL Open Font License), which it uses for text on Linux. " +
             "Scooby-Doo is a trademark of Hanna-Barbera / Warner Bros.; this is an unofficial fan project.")));
         card.Children.Add(new ActionRow("Project page", () => Launcher.LaunchUriAsync(new Uri(ProjectUrl)).Watch(), "Open", ProjectUrl));
+    }
+
+    void RefreshAchievements()
+    {
+        foreach (var (id, row) in achievements)
+        {
+            string status;
+            try
+            {
+                var attributes = File.GetAttributes(Path.Combine(userData, "Achievements", id));
+                status = (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory
+                    ? "Unlocked" : "Unavailable";
+            }
+            catch (FileNotFoundException) { status = "Locked"; }
+            catch (DirectoryNotFoundException) { status = "Locked"; }
+            catch (IOException) { status = "Unavailable"; }
+            catch (UnauthorizedAccessException) { status = "Unavailable"; }
+            row.SetStatus(status);
+            row.RefreshIcon(Path.Combine(IconCache, id + ".rgba"));
+        }
+    }
+
+    internal static void ResetAchievementMarkers(string userData, IEnumerable<string> ids)
+    {
+        var root = Path.Combine(userData, "Achievements");
+        FileAttributes rootAttributes;
+        try { rootAttributes = File.GetAttributes(root); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        if ((rootAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+            throw new IOException("The achievements folder is not a normal folder.");
+        var markers = new List<string>();
+        foreach (var id in ids)
+        {
+            var path = Path.Combine(root, id);
+            FileAttributes attributes;
+            try { attributes = File.GetAttributes(path); }
+            catch (FileNotFoundException) { continue; }
+            catch (DirectoryNotFoundException) { continue; }
+            if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
+                throw new IOException($"The achievement marker for {id} is not a normal folder.");
+            if (Directory.EnumerateFileSystemEntries(path).Any())
+                throw new IOException($"The achievement marker for {id} is not empty.");
+            markers.Add(path);
+        }
+        foreach (var marker in markers) Directory.Delete(marker);
+    }
+
+    async Task ResetAchievements()
+    {
+        if (GameRunning()) { await Dialogs.Message(this, "Close the game before resetting achievements."); return; }
+        int answer = await Dialogs.Choose(this, "Reset local achievements?", new[]
+        {
+            "This permanently removes all achievement unlocks stored by this installation. This cannot be undone.",
+            "Your saves are not changed. Achievements may unlock again from existing save progress."
+        }, ("Cancel", true), ("Reset achievements", false));
+        if (answer != 1) return;
+        if (GameRunning()) { await Dialogs.Message(this, "Close the game before resetting achievements."); return; }
+        try
+        {
+            ResetAchievementMarkers(userData, achievements.Select(a => a.Id));
+            RefreshAchievements();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RefreshAchievements();
+            await Dialogs.Message(this, "Could not reset all local achievements: " + e.Message +
+                                        "\n\nSome unlocks may already have been removed.");
+        }
     }
 
     // ----- The saves folder ([paths] saves_dir) -----
@@ -1024,7 +1121,8 @@ sealed class MainWindow : Window
     // [game] dev_tools: the F8 dev menu and the DEV build mark (the game reads it at startup).
     Control DevToolsBox()
     {
-        var box = new ToggleRow("Developer tools", "The F8 dev menu, F3 video recording and a DEV mark on the screen. From the next game start.")
+        var box = new ToggleRow("Developer tools", "The F8 dev menu, F3 video recording and a DEV mark on the screen. From the next game start. " +
+            "Achievements are off while this is on, and saves made with it on can't unlock them.")
         {
             IsChecked = new GameConfig(configPath).Get("game", "dev_tools") == "true",
         };

@@ -11,6 +11,8 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "menu_rows.h"
 #include "build_info.h"
 #include "no100f_credits.h"
+#include "no100f_achievements.h"
+#include "no100f_achievement_icons.h"
 #include "no100f_devmenu.h"
 #include "no100f_game_state.h"
 #include "no100f_recorder.h"
@@ -1879,6 +1881,24 @@ const ButtonIcon& LoadButtonIcon(const std::string& folder, const char* button) 
     return cache.emplace(path, icon).first->second;
 }
 
+ImTextureID LoadAchievementIcon(const char* id) {
+    struct Cached {
+        ImTextureID texture{};
+        std::chrono::steady_clock::time_point nextTry{};
+    };
+    static std::unordered_map<std::string, Cached> cache;
+    auto& cached = cache[id];
+    if (cached.texture) return cached.texture;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < cached.nextTry) return {};
+    cached.nextTry = now + std::chrono::seconds(1);
+    no100f_achievement_icons::Image image;
+    const auto path = no100f_achievement_icons::CacheDirectory() / (std::string(id) + ".rgba");
+    if (no100f_achievement_icons::ReadCached(path, image))
+        cached.texture = aurora_imgui_add_texture(image.width, image.height, image.rgba.data());
+    return cached.texture;
+}
+
 // The pad's Back button and left bumper by family (the pack folder ends in xbox, playstation or nintendo), for when
 // the pack has no picture of them.
 bool FolderIs(const std::string& folder, std::string_view family) {
@@ -1898,19 +1918,19 @@ const char* LeftBumperLabel(const std::string& folder) {
 // The settings menu (F10), made for a controller: the page tabs across the top (LB / RB, Q / E, Page Up / Down or a
 // click change the page), the page's rows on the left (menu_rows.h), the selected row's details on the right, and the
 // buttons that do something at the bottom. It fills the window over the dimmed, paused game.
-enum class Page { Video, Audio, Controller, Keyboard, LanPlay, Speedrun, About };
+enum class Page { Video, Audio, Controller, Keyboard, LanPlay, Speedrun, Achievements, About };
 struct PageItem {
     Page page;
     const char* label;
 };
 // LAN Play ({Page::LanPlay, "LAN Play"}) is hidden until network play is worked on; its page code stays.
-constexpr std::array<PageItem, 6> kPages = {{
+constexpr std::array<PageItem, 7> kPages = {{
     {Page::Video, "Video"}, {Page::Audio, "Audio"}, {Page::Controller, "Controller"}, {Page::Keyboard, "Keyboard"},
-    {Page::Speedrun, "Speedrun"}, {Page::About, "About"},
+    {Page::Speedrun, "Speedrun"}, {Page::Achievements, "Achievements"}, {Page::About, "About"},
 }};
 Page g_page = Page::Video;
 // Each page's selected row, so coming back to a page finds it where it was.
-std::array<int, 7> g_pageRows{};
+std::array<int, 8> g_pageRows{};
 
 void SetPage(Page page) {
     if (page == g_page && !g_hdrCalibrationOpen) return;
@@ -1993,6 +2013,42 @@ void DrawSpeedrunPage() {
                    "this version start at 0. Your Discord status shows it too.");
 }
 
+void DrawAchievementsPage() {
+    namespace ach = no100f_achievements;
+    // The markers are folders on disk: read them about once a second, not every frame.
+    static std::array<ach::Marker, ach::kCount> markers{};
+    static std::chrono::steady_clock::time_point nextRead{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= nextRead) {
+        nextRead = now + std::chrono::seconds(1);
+        const auto directory = ach::Directory();
+        for (size_t i = 0; i < ach::kCount; ++i) {
+            std::error_code ec;
+            markers[i] = ach::ReadMarker(directory, ach::kEntries[i].id, ec);
+        }
+    }
+    MenuRows::Note("Achievements are kept locally for this installation, across saves.");
+    if (ach::DevToolsRun())
+        MenuRows::Note("Achievements are off while Developer tools is on, and saves made in this run can't unlock them.");
+    else if (ach::Ineligible())
+        MenuRows::Note("This save was made with Developer tools on, so this run can't unlock achievements.");
+    const char* group = nullptr;
+    for (size_t i = 0; i < ach::kCount; ++i) {
+        const auto& entry = ach::kEntries[i];
+        if (!group || std::string_view(group) != entry.group) {
+            group = entry.group;
+            MenuRows::Section(group);
+        }
+        const auto marker = markers[i];
+        MenuRows::Status(entry.label, marker == ach::Marker::Unlocked ? "Unlocked" :
+                                     marker == ach::Marker::Locked ? "Locked" : "Unavailable",
+                         LoadAchievementIcon(entry.id));
+        MenuRows::Describe(entry.description);
+        if (marker == ach::Marker::Error)
+            MenuRows::Describe("Achievement data could not be read. Check access to the settings and mods folder.");
+    }
+}
+
 void DrawAboutPage() {
     MenuRows::Section("FrightWorks: Night of 100 Frights");
     MenuRows::Note(no100f_credits::Line().c_str());
@@ -2052,6 +2108,7 @@ void DrawPage(Page page) {
     case Page::Keyboard: DrawKeyboardSettings(); break;
     case Page::LanPlay: DrawLanPlaySettings(); break;
     case Page::Speedrun: DrawSpeedrunPage(); break;
+    case Page::Achievements: DrawAchievementsPage(); break;
     case Page::About: DrawAboutPage(); break;
     }
 }
@@ -2328,7 +2385,18 @@ void DrawTopBar() {
         Prompt next = sources.pad ? PadPrompt(sources, {"right_shoulder"}, "", PromptAction::Page)
                                   : KeyPrompt(sources, {"e"}, "E", "", PromptAction::Page);
         const float shoulderGap = Px(22);
-        const float stripWidth = PromptWidth(previous, shoulderHeight) + PromptWidth(next, shoulderHeight) + shoulderGap * 2 + tabsWidth;
+        const float promptWidth = PromptWidth(previous, shoulderHeight) + PromptWidth(next, shoulderHeight) + shoulderGap * 2;
+        const bool compactTabs = promptWidth + tabsWidth > bodyWidth;
+        if (compactTabs) {
+            for (const auto& item : kPages) {
+                if (item.page != g_page) continue;
+                std::string label = item.label;
+                std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
+                tabsWidth = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
+                break;
+            }
+        }
+        const float stripWidth = promptWidth + tabsWidth;
         float stripX = std::round(p0.x + (ImGui::GetWindowWidth() - stripWidth) * 0.5f);
         float stripY = std::round(origin.y + (titleSize.y - tabFont->FontSize) * 0.5f);
         if (stripX < left + titleSize.x + Px(28)) {
@@ -2344,6 +2412,7 @@ void DrawTopBar() {
         }
         x += PromptWidth(previous, shoulderHeight) + shoulderGap;
         for (const auto& item : kPages) {
+            if (compactTabs && item.page != g_page) continue;
             std::string label = item.label;
             std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
             const ImVec2 size = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str());
@@ -3008,6 +3077,44 @@ void DrawHotkeyGuide() {
     ImGui::End();
 }
 
+// A panel at the bottom centre, over the game: achievement toasts and notices. `icon` may be empty.
+void DrawBottomPanel(const char* name, float bottomMargin, ImTextureID icon, OverlayTheme::Colour titleColour,
+                     const char* title, ImFont* bodyFont, const char* body) {
+    using namespace OverlayTheme;
+    // Bottom centre, clear of the corner overlays (FPS, speedrun timer).
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+                                   viewport->WorkPos.y + viewport->WorkSize.y - bottomMargin),
+                            ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+    ImGui::SetNextWindowBgAlpha(0.95f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec(Colour::BoardBottom));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(18), Px(14)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Px(10));
+    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                       ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
+    if (ImGui::Begin(name, nullptr, flags)) {
+        if (icon) {
+            const float iconSize = Px(64);
+            const float textHeight = Heading()->FontSize + bodyFont->FontSize + ImGui::GetStyle().ItemSpacing.y;
+            ImGui::Image(icon, ImVec2(iconSize, iconSize));
+            ImGui::SameLine(0, Px(14));
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (iconSize - textHeight) * 0.5f));
+        }
+        ImGui::BeginGroup();
+        ImGui::PushFont(Heading());
+        ImGui::TextColored(Vec(titleColour), "%s", title);
+        ImGui::PopFont();
+        ImGui::PushFont(bodyFont);
+        ImGui::TextUnformatted(body);
+        ImGui::PopFont();
+        ImGui::EndGroup();
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+}
+
 // The credits pill: while the game's credits movie plays (from the main menu, the title screen's idle loop or the end
 // of the game), "FrightWorks by ..." in the bottom-right corner, over the black bar beside the 4:3 movie.
 float g_creditsPillAlpha = 0.0f;
@@ -3101,6 +3208,22 @@ void Draw() noexcept {
     NetplayUi::Draw();
     DrawFpsOverlay();
     DrawSpeedrunOverlay();
+    {
+        using namespace OverlayTheme;
+        const bool overlayBlocked = g_topBarVisible || no100f_devmenu::IsOpen();
+        if (const auto* achievement = no100f_achievements::NotificationEntry(overlayBlocked)) {
+            DrawBottomPanel("##AchievementUnlocked", Px(56), LoadAchievementIcon(achievement->id), Colour::Lime,
+                            "Achievement unlocked", Row(), achievement->label);
+        } else if (no100f_achievements::LoadedSaveNotice(overlayBlocked)) {
+            DrawBottomPanel("##AchievementsOff", Px(56), ImTextureID{}, Colour::Gold, "Achievements off for this run",
+                            Row(), "This save was made with Developer tools on.");
+        }
+        // Below the load menu's Choose / Exit prompts.
+        const auto note = no100f_achievements::LoadMenuNotice();
+        if (!note.title.empty() && !overlayBlocked)
+            DrawBottomPanel("##LoadMenuDevTools", Px(10), ImTextureID{}, Colour::Gold, note.title.c_str(), Body(),
+                            note.body.c_str());
+    }
     if (no100f_devmenu::Enabled()) {
         no100f_recorder::Update();
     }

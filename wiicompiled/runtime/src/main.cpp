@@ -12,6 +12,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <iostream>
 #include <array>
@@ -69,6 +70,8 @@
 
 #include "netplay_ui.h"
 #include "no100f_light_textures.h"
+#include "no100f_achievement_icons.h"
+#include "no100f_unlock_sound.h"
 #include "netplay_start.h"
 #include "netplay_session.h"
 #include "frame_input.h"
@@ -1535,6 +1538,19 @@ int RuntimeMain(int argc, char** argv) {
             return GameFolder::kNoGameExitCode;
 #endif
         }
+        const auto achievementDisc = RuntimeConfigFile::ResolvedDvdRoot();
+        const auto achievementCache = no100f_achievement_icons::CacheDirectory();
+        auto achievementIcons = std::async(std::launch::async, [achievementDisc, achievementCache] {
+            const auto start = std::chrono::steady_clock::now();
+            no100f_unlock_sound::Load(achievementDisc);
+            std::string error;
+            if (!no100f_achievement_icons::Generate(achievementDisc, achievementCache, error))
+                RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s\n", error.c_str());
+            // Quitting waits for this job, so its time is worth knowing.
+            RT_LOGF(RT_TAG_RUNTIME, "[achievements] unlock sound and icons ready in %lld ms\n",
+                    static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - start).count()));
+        });
 #if defined(__ANDROID__)
         // Determinism testing on a phone: debug.no100f.det=1 turns the lockstep timing on,
         // debug.no100f.dethash / detdump set NO100F_DET_HASH / NO100F_DET_DUMP (det_hash.h) and

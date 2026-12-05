@@ -1,5 +1,6 @@
 #include "audio_backend.h"
 
+#include "audio_effect_mix.h"
 #include "runtime_log.h"
 
 #include <algorithm>
@@ -23,6 +24,24 @@ void AudioBackend::ApplyGainLocked() {
     if (m_stream && !SDL_SetAudioStreamGain(m_stream, EffectiveGainLocked())) {
         RT_LOG(RT_TAG_AUDIO) << "SDL_SetAudioStreamGain failed: " << SDL_GetError() << std::endl;
     }
+}
+
+void AudioBackend::PlayEffect(std::shared_ptr<const std::vector<int16_t>> samples, uint32_t sampleRate,
+                              float volume) {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!samples || samples->empty() || sampleRate == 0) return;
+    m_effect = std::move(samples);
+    m_effectRate = sampleRate;
+    m_effectPos = 0.0;
+    m_effectVolume = std::clamp(volume, 0.0f, 1.0f);
+}
+
+void AudioBackend::MixEffectLocked(int16_t* stereo, size_t frames) {
+    if (!m_effect || m_sampleRate == 0) return;
+    const double step = static_cast<double>(m_effectRate) / static_cast<double>(m_sampleRate);
+    if (!AudioEffectMix::MixMonoIntoStereo(m_effect->data(), m_effect->size(), m_effectPos, step, m_effectVolume,
+                                           stereo, frames))
+        m_effect.reset();
 }
 
 void AudioBackend::SetMasterVolume(float volume) {
@@ -118,6 +137,7 @@ bool AudioBackend::Init(uint32_t sampleRate, uint32_t channels) {
 
 void AudioBackend::Shutdown() {
     std::lock_guard<std::mutex> lock(m_mutex);
+    m_effect.reset();
     if (m_stream) {
         SDL_DestroyAudioStream(m_stream);
         m_stream = nullptr;
@@ -196,6 +216,7 @@ bool AudioBackend::PushWiiAiSamplesBE16(const uint8_t* data, size_t bytes) {
         m_convertBuffer[frame * 2] = static_cast<int16_t>(left);
         m_convertBuffer[frame * 2 + 1] = static_cast<int16_t>(right);
     }
+    MixEffectLocked(m_convertBuffer.data(), frameCount);
 
     if (m_capture) {
         m_capture(m_convertBuffer.data(), frameCount, 2, m_sampleRate);
@@ -221,6 +242,13 @@ bool AudioBackend::PushSamplesLE16(const int16_t* samples, size_t sampleCount) {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_initialized || !m_stream) {
         return false;
+    }
+
+    if (m_effect && m_channels == 2) {  // mix into a copy: the caller's samples are const
+        if (m_convertBuffer.size() < sampleCount) m_convertBuffer.resize(sampleCount);
+        std::copy(samples, samples + sampleCount, m_convertBuffer.begin());
+        MixEffectLocked(m_convertBuffer.data(), sampleCount / 2);
+        samples = m_convertBuffer.data();
     }
 
     if (m_capture && m_channels != 0) {
