@@ -490,10 +490,23 @@ Its tests, all in CTest, need no launcher:
   `netplay` once, with events still sent; presence only on change), and that the list's events, titles and descriptions are the catalog's (`no100f_achievement_catalog.inc`).
 - `no100f_achievements_tests`: the local toast waits up to 2 s for the launcher's quiet, and after quiet shows none.
 
-Without RecompLauncher, a stand-in is the test's own launcher side; a real session needs RecompLauncher with
-achievements on (alpha access): set up a build as in step 3, play, and check its Achievements tab and dev log (hello
-with `game` `frightworks-no100f`, `save_loaded` before a loaded save's achievements, no game toast after quiet, casual
-with Developer tools). The game's log says `RecompLauncher channel: connected` when it got in.
+Without RecompLauncher, a stand-in is the test's own launcher side. A real session needs RecompLauncher signed in to an
+account (achievements are an open beta) and a list to test against:
+1. Package the branch (`tools\package-scooby.ps1 -Build`), copy `Disc\DATA` into `dist\FrightWorks\data\Disc\DATA` once
+   (later builds keep `data\Disc` and `data\UserData`), and add it as a build as in step 3. RecompLauncher matches it to
+   the `frightworks-no100f` listing, so it uses that listing's achievements.
+2. In the developer hub (PC recomps, Achievements), paste `recomplauncher-achievements.json` as a draft without its
+   `"versions"` line, and press Start Testing. A local build has no release tag, so RecompLauncher reads its version as
+   0 and would leave the list out of the session.
+3. Play from RecompLauncher and check its Achievements tab and dev log: hello with `game` `frightworks-no100f`; a live
+   unlock shows RecompLauncher's notification and no game toast; `save_loaded` comes right before a loaded save's
+   achievements, which count as Casual; with Developer tools on, casual and nothing else. The game's log says
+   `RecompLauncher channel: connected` when it got in.
+
+To clear the test unlocks, use the dev tools' "Reset This Game's Unlocks" on a regular FrightWorks install, not on the
+added build: on an added build it doesn't find them (seen 2026-12-05), while the unlocks are kept under the listing's id,
+so a reset there clears both. Loading a save sends what it already has again: use a new game, or a save from before,
+to see unlocks arrive live.
 
 The local achievement code's `SubscribeEvents` is the integration point: register on the game thread before gameplay,
 and dispatch callbacks without throwing. It reports stable catalog IDs, progress observations (with a callback right
