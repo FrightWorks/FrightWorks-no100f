@@ -152,6 +152,6 @@ void Update() {
 
 namespace no100f_achievement_icons {
 std::filesystem::path CacheDirectory() {
-    return RuntimeConfigFile::ApplicationDataDirectory() / "Cache" / "achievement-icons" / "v1";
+    return RuntimeConfigFile::ApplicationDataDirectory() / "Cache" / "achievement-icons" / "v2";
 }
 } // namespace no100f_achievement_icons
