@@ -209,8 +209,27 @@ int main(int argc, char** argv) {
             memory[at + 4] = i == 0 ? 0 : 1;
             memory[at + 8] = no100f_devmenu::kWarpScenes[i];
         }
+        for (const BossMovie& boss : kBossMovies) {
+            const uint32_t entry = kMovieTable + boss.movie * kMovieEntrySize;
+            memory[entry] = 0;
+            memory[entry + 8] = 0x63696E30u | boss.movie;  // "cinN"
+            memory[entry + 12] = 0;
+        }
         Require(Observe(read, grant), "complete progress snapshot");
         Require(awarded == std::set<std::string>{"powerup-map", "powerup-springs"}, "only real collected power-ups");
+        memory[kMovieTable + 3 * kMovieEntrySize] = 1;
+        memory[kMovieTable + 7 * kMovieEntrySize] = 1;
+        Require(Observe(read, grant), "progress snapshot with defeat movies played");
+        Require(awarded.count("boss-black-knight") && awarded.count("boss-redbeard") &&
+                    !awarded.count("boss-green-ghost"),
+                "a played defeat movie shows its boss beaten");
+        awarded.clear();
+        memory[kMovieTable + 7 * kMovieEntrySize + 8] = 0x63696E38;  // "cin8": not the table we know
+        Require(!Observe(read, grant), "a renamed movie entry is not a complete progress snapshot");
+        Require(!awarded.count("boss-redbeard") && awarded.count("boss-black-knight"),
+                "a renamed movie entry grants nothing, the others still count");
+        memory[kMovieTable + 7 * kMovieEntrySize + 8] = 0x63696E37;
+        awarded.erase("boss-black-knight");
         memory[no100f_progress::kSnacksCollected] = no100f_progress::kSnackTotal;
         memory[no100f_progress::kFinished] = 1;
         memory[no100f_devmenu::kWarpTable + 4] = 1;
@@ -222,6 +241,7 @@ int main(int argc, char** argv) {
         memory[no100f_progress::kSnacksCollected]++;
         memory[kMapReceived] = 2;
         memory[no100f_progress::kFinished] = 2;
+        for (const BossMovie& boss : kBossMovies) memory[kMovieTable + boss.movie * kMovieEntrySize + 12] = 0x31000000;
         Require(!Observe(read, grant), "invalid state is not a complete progress snapshot");
         Require(awarded.empty(), "invalid state does not grant achievements");
 

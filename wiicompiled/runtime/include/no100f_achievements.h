@@ -49,6 +49,22 @@ inline constexpr std::pair<const char*, const char*> kPowerupAchievements[] = {
     {"SoapBar", "powerup-soap-bubbles"},
 };
 
+// The game's movie table (main.dol 0x801C5EB8, 136 bytes an entry, entry N plays cinN.bik, its name at +8): +0 is
+// nonzero once the movie has played, kept in the save. The Monster Gallery's "Cinematic N Unlocked" variables read
+// it (getters 0x800D50A8, 0x800D5038, 0x800D4FC8 through 0x80045EE8). The first three bosses' defeat movies play
+// right after each win (o008 cin3, g009 cin5, w028 cin7), so a loaded save shows those bosses beaten through them;
+// the live unlock still comes from the boss's death (BossDied).
+inline constexpr uint32_t kMovieTable = 0x801C5EB8, kMovieEntrySize = 136;
+struct BossMovie {
+    const char* id;
+    uint32_t movie;  // N in cinN.bik
+};
+inline constexpr BossMovie kBossMovies[] = {
+    {"boss-black-knight", 3},
+    {"boss-green-ghost", 5},
+    {"boss-redbeard", 7},
+};
+
 inline const char* PowerupAchievement(const char* key) {
     for (const auto& [power, id] : kPowerupAchievements)
         if (std::string_view(power) == key) return id;
@@ -120,6 +136,18 @@ bool Observe(Read read, Grant grant) {
     uint32_t finished = 0;
     const bool finishedValid = read(no100f_progress::kFinished, finished) && finished <= 1;
     if (finishedValid && finished == 1) grant("boss-mastermind");
+    bool moviesValid = true;
+    for (const BossMovie& boss : kBossMovies) {
+        // The entry must still name its movie ("cinN" and the end of the string), or this isn't the table we know.
+        const uint32_t entry = kMovieTable + boss.movie * kMovieEntrySize;
+        uint32_t played = 0, name = 0, after = 0;
+        if (!read(entry, played) || !read(entry + 8, name) || !read(entry + 12, after) ||
+            name != (0x63696E30u | boss.movie) || after >> 24 != 0) {
+            moviesValid = false;
+            continue;
+        }
+        if (played != 0) grant(boss.id);
+    }
     std::array<uint32_t, 26> warps{};
     const bool warpsValid = no100f_devmenu::ReadWarps(read, warps);
     if (warpsValid) {
@@ -127,7 +155,7 @@ bool Observe(Read read, Grant grant) {
         for (const uint32_t flag : warps) all = all && flag == 1;
         if (all) grant("all-warps");
     }
-    return powersValid && snacksValid && finishedValid && warpsValid;
+    return powersValid && snacksValid && finishedValid && moviesValid && warpsValid;
 }
 
 // The memory card slot of a save file ("ScoobyDoo" and two digits), or -1.
