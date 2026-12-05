@@ -3172,35 +3172,37 @@ void Draw() noexcept {
     DrawSpeedrunOverlay();
     if (const auto* achievement = no100f_achievements::NotificationEntry(g_topBarVisible || no100f_devmenu::IsOpen())) {
         using namespace OverlayTheme;
+        // Bottom centre, clear of the corner overlays (FPS, speedrun timer).
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        float top = viewport->WorkPos.y + Px(16);
-        const auto clearOverlay = [&](const char* name) {
-            const ImGuiWindow* window = ImGui::FindWindowByName(name);
-            if (window && window->Active) top = std::max(top, window->Pos.y + window->Size.y + Px(8));
-        };
-        if (g_showFps || g_frameGraph) clearOverlay("FPS Overlay");
-        if (g_speedrunOverlay && g_speedrunCorner == 1) clearOverlay("Speedrun Overlay");
-        top = std::min(top, viewport->WorkPos.y + std::max(0.0f, viewport->WorkSize.y - Px(80)));
-        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - Px(16), top),
-                                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
+                                       viewport->WorkPos.y + viewport->WorkSize.y - Px(56)),
+                                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
         ImGui::SetNextWindowBgAlpha(0.95f);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, Vec(Colour::BoardBottom));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(18), Px(14)));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Px(10));
         constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                            ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
                                            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings;
         if (ImGui::Begin("##AchievementUnlocked", nullptr, flags)) {
+            const float iconSize = Px(64);
+            const float textHeight = Heading()->FontSize + Row()->FontSize + ImGui::GetStyle().ItemSpacing.y;
             if (const ImTextureID icon = LoadAchievementIcon(achievement->id)) {
-                ImGui::Image(icon, ImVec2(Px(46), Px(46)));
-                ImGui::SameLine(0, Px(10));
+                ImGui::Image(icon, ImVec2(iconSize, iconSize));
+                ImGui::SameLine(0, Px(14));
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (iconSize - textHeight) * 0.5f));
             }
             ImGui::BeginGroup();
             ImGui::PushFont(Heading());
             ImGui::TextColored(Vec(Colour::Lime), "Achievement unlocked");
             ImGui::PopFont();
+            ImGui::PushFont(Row());
             ImGui::TextUnformatted(achievement->label);
+            ImGui::PopFont();
             ImGui::EndGroup();
         }
         ImGui::End();
+        ImGui::PopStyleVar(2);
         ImGui::PopStyleColor();
     }
     if (no100f_devmenu::Enabled()) {
