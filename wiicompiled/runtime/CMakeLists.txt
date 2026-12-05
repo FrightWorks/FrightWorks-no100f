@@ -548,6 +548,24 @@ if(WIN32)
     add_test(NAME discord_presence_ipc_tests COMMAND discord_presence_ipc_tests)
 endif()
 
+# RecompLauncher achievements channel: the wire format, then the client against a pipe/socket server the test hosts.
+add_executable(launcher_channel_protocol_tests "${CMAKE_CURRENT_LIST_DIR}/tests/launcher_channel_protocol_tests.cpp")
+target_include_directories(launcher_channel_protocol_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(launcher_channel_protocol_tests PRIVATE cxx_std_17)
+add_test(NAME launcher_channel_protocol_tests COMMAND launcher_channel_protocol_tests)
+if(NOT ANDROID)
+    add_executable(launcher_channel_tests
+        "${CMAKE_CURRENT_LIST_DIR}/tests/launcher_channel_tests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/launcher_channel.cpp")
+    target_include_directories(launcher_channel_tests PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/tests/discord_test_support" "${CMAKE_CURRENT_LIST_DIR}/include")
+    target_compile_features(launcher_channel_tests PRIVATE cxx_std_17)
+    find_package(Threads REQUIRED)
+    target_link_libraries(launcher_channel_tests PRIVATE Threads::Threads)
+    add_test(NAME launcher_channel_tests COMMAND launcher_channel_tests)
+    set_tests_properties(launcher_channel_tests PROPERTIES TIMEOUT 120)
+endif()
+
 add_executable(no100f_progress_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_progress_tests.cpp")
 target_include_directories(no100f_progress_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
 target_compile_features(no100f_progress_tests PRIVATE cxx_std_17)
