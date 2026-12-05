@@ -239,5 +239,14 @@ inline Status Describe(const Snapshot& s) {
 // Game thread, once per retrace (vi.cpp): samples the game about once a second and hands a changed status to
 // DiscordPresence (src/no100f_discord_presence.cpp).
 void SampleGame();
+// Game thread: the game's state now, for Describe (reads guest memory, never writes it). RecompLauncher's presence
+// line uses it too (no100f_recomplauncher.cpp).
+Snapshot TakeSnapshot();
+
+// One line for RecompLauncher's presence: "On Edge in the Hedge! | 30% complete | 1,240 Snacks". Empty: nothing to say.
+inline std::string OneLine(const Status& status) {
+    if (status.details.empty()) return {};
+    return status.state.empty() ? status.details : status.details + " | " + status.state;
+}
 
 }  // namespace no100f_discord_status

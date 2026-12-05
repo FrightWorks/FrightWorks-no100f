@@ -429,6 +429,8 @@ To build old source there, set only the paths that differ with `git restore --so
 - The game reads `RECOMPLAUNCHER=1` and `RECOMPLAUNCHER_MODE` (`runtime_config.h`): under RecompLauncher it doesn't read pads in the background (its overlay uses them), and from its Big Picture mode a saved window opens borderless for that run only.
 - Its crash report takes the newest `.log` in `UserData/Logs`: the game mirrors the run's `console.log` to `Logs/latest.log`.
 - The settings it shows are listed in `recomplauncher.json` with the values F10 writes: a new or renamed setting changes it too.
+- Achievements: started by RecompLauncher (`RL_SESSION`), the game reports them on a local pipe (`include/no100f_recomplauncher.h`; the client `launcher_channel.h` is written from RecompLauncher's public `docs/SPEC.md` v1 only: never copy code from the RecompAchievements SDK, whose licence doesn't allow it here).
+  The list it hosts is `recomplauncher-achievements.json` at the repo root, pasted into its developer hub by a maintainer; `no100f_recomplauncher_tests` checks it against the catalog. A new achievement gets the next free `id`; never change or reuse a published one.
 
 **Patch mods** (format and error handling: `docs/mod-patches.md`)
 - A mod's `patch.json` adds models and objects to a level with no game data in the mod: the launcher (`launcher/ModPatches/`) builds the level from the player's own disc into `UserData/mods/!patched`, and the game reads that like any other mod.

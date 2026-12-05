@@ -88,6 +88,7 @@
 #include "graphics_info.h"
 #include "wii_remote_input.h"
 #include "discord_presence.h"
+#include "no100f_recomplauncher.h"
 #include "fiber_manager.h"
 #include "hle_stubs.h"
 #include "runtime_config.h"
@@ -1608,6 +1609,8 @@ int RuntimeMain(int argc, char** argv) {
         if (RuntimeConfigFile::DiscordPresenceEnabled() && !RuntimeConfigFile::DiscordClientId().empty()) {
             DiscordPresence::Initialize(RuntimeConfigFile::DiscordClientId(), "FrightWorks: Night of 100 Frights");
         }
+        // RecompLauncher's achievements channel: only when it started the game (RL_SESSION).
+        no100f_recomplauncher::Start();
         SystemBridge::Initialize();
         TranslatedFunctionRegistry::Finalize();
 
@@ -1844,6 +1847,7 @@ int RuntimeMain(int argc, char** argv) {
         if (aurora::window_owner::enabled()) AudioBackend::Instance().Shutdown();
         aurora_shutdown();
         DiscordPresence::Shutdown();
+        no100f_recomplauncher::Shutdown();
         SetRuntimeExitCodeImpl(0);
         ShutdownProcessTranscript("quit (the game loop returned)");
         return 0;
@@ -1856,6 +1860,7 @@ int RuntimeMain(int argc, char** argv) {
         AudioBackend::Instance().Shutdown();
         aurora_shutdown();
         DiscordPresence::Shutdown();
+        no100f_recomplauncher::Shutdown();
         SetRuntimeExitCodeImpl(0);
         ShutdownProcessTranscript("quit (window closed)");
         return 0;
@@ -1876,6 +1881,7 @@ int RuntimeMain(int argc, char** argv) {
         if (aurora::window_owner::enabled()) AudioBackend::Instance().Shutdown();
         aurora_shutdown();
         DiscordPresence::Shutdown();
+        no100f_recomplauncher::Shutdown();
         ShutdownProcessTranscript("stopped by a guest memory error (exit code 1)");
         return 1;
     } catch (const std::exception& ex) {
@@ -1890,6 +1896,7 @@ int RuntimeMain(int argc, char** argv) {
         if (aurora::window_owner::enabled()) AudioBackend::Instance().Shutdown();
         aurora_shutdown();
         DiscordPresence::Shutdown();
+        no100f_recomplauncher::Shutdown();
         ShutdownProcessTranscript("stopped by a runtime error (exit code 1)");
         return 1;
     }
