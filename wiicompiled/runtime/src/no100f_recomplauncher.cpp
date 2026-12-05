@@ -2,6 +2,7 @@
 
 #include "build_info.h"
 #include "launcher_channel.h"
+#include "netplay_session.h"
 #include "no100f_achievements.h"
 #include "no100f_discord_status.h"
 
@@ -30,7 +31,11 @@ void Start() {
     callbacks.saveRead = [](void*) { g_launcherRelay.SaveRead(); };
     callbacks.progressScan = [](void*) { g_launcherRelay.ProgressScan(); };
     callbacks.frame = [](void*) {
-        g_launcherRelay.Frame(no100f_achievements::DevToolsRun(), no100f_achievements::Ineligible());
+        Relay<LauncherSink>::Run run;
+        run.devToolsRun = no100f_achievements::DevToolsRun();
+        run.ineligible = no100f_achievements::Ineligible();
+        run.netplay = NetplaySession::Active();
+        g_launcherRelay.Frame(run);
         if (g_launcherRelay.PresenceDue()) {
             namespace ds = no100f_discord_status;
             g_launcherRelay.Presence(ds::OneLine(ds::Describe(ds::TakeSnapshot())));

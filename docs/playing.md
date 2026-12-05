@@ -127,6 +127,9 @@ it sends nothing. What it sends:
 - that a save was loaded, right before those;
 - that the run can't count, when Developer tools is on or a save marked by them was loaded (then it sends no
   achievements);
+- that the run is in network play: once a network play session has run, the rest of that RecompLauncher session's
+  unlocks are Casual there, not Ranked. They still reach RecompLauncher, and the game's own (local) unlocks are the
+  same as ever;
 - a line on what you're doing, the same as the Discord status ("On Edge in the Hedge! | 30% complete | 1,240 Snacks"),
   when it changes, at most every 5 seconds.
 

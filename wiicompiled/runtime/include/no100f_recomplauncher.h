@@ -12,6 +12,8 @@
 //   an event it gets again later can move an unlock up to Ranked, so earlier progress must never come later;
 // - "casual" once a run can't unlock achievements: kCasualDevTools for a run with Developer tools on,
 //   kCasualDevToolsSave after loading a save marked by them; such a run sends no events (the local code grants none);
+//   kCasualNetplay once a network play session runs (human's call, 2026-12-05): its events still go, as Casual
+//   unlocks, and local unlocks are unchanged;
 // - "presence": the Discord status in one line (no100f_discord_status.h), when it changes; the channel sends it at
 //   most every 5 s.
 // "frame" is the 60 Hz VI retrace count since the game started. The list RecompLauncher hosts is
@@ -26,6 +28,7 @@ namespace no100f_recomplauncher {
 inline constexpr const char* kGameId = "frightworks-no100f";  // RecompLauncher's id: hello "game", the list's "game"
 inline constexpr const char* kCasualDevTools = "dev_tools";
 inline constexpr const char* kCasualDevToolsSave = "dev_tools_save";
+inline constexpr const char* kCasualNetplay = "netplay";
 inline constexpr uint64_t kPresenceEveryFrames = 60;  // sample the status about once a second
 
 // What the game's events become on the channel. Pure (tests/no100f_recomplauncher_tests.cpp); Sink has the channel's
@@ -35,17 +38,28 @@ class Relay {
 public:
     explicit Relay(Sink& sink) : sink_(sink) {}
 
-    // Each retrace, after the frame's save loads (SaveRead) and before its unlocks.
-    void Frame(bool devToolsRun, bool ineligible) {
+    struct Run {
+        bool devToolsRun = false;  // Developer tools were on at start (no100f_achievements::DevToolsRun)
+        bool ineligible = false;   // nothing unlocks locally (no100f_achievements::Ineligible)
+        bool netplay = false;      // a network play session runs (NetplaySession::Active, host side)
+    };
+
+    // Each retrace, after the frame's save loads (SaveRead) and before its unlocks. Each casual reason goes once; the
+    // channel sends it again after a reconnect, so a session that was casual stays casual.
+    void Frame(const Run& run) {
         ++frame_;
-        if (devToolsRun && !devToolsSent_) {
+        if (run.devToolsRun && !devToolsSent_) {
             devToolsSent_ = true;
             sink_.Casual(kCasualDevTools);
-        } else if (ineligible && !devToolsRun && !markedSaveSent_) {
+        } else if (run.ineligible && !run.devToolsRun && !markedSaveSent_) {
             markedSaveSent_ = true;
             sink_.Casual(kCasualDevToolsSave);
         }
-        ineligible_ = ineligible;
+        if (run.netplay && !netplaySent_) {
+            netplaySent_ = true;
+            sink_.Casual(kCasualNetplay);
+        }
+        ineligible_ = run.ineligible;
     }
     bool PresenceDue() const { return frame_ % kPresenceEveryFrames == 0; }
 
@@ -72,7 +86,8 @@ public:
 private:
     Sink& sink_;
     uint64_t frame_ = 0;
-    bool ineligible_ = false, devToolsSent_ = false, markedSaveSent_ = false, loadPending_ = false;
+    bool ineligible_ = false, devToolsSent_ = false, markedSaveSent_ = false, netplaySent_ = false;
+    bool loadPending_ = false;
     std::string presence_;
 };
 

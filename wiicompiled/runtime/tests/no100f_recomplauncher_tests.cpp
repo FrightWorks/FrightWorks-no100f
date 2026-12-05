@@ -178,22 +178,59 @@ std::string Joined(const std::vector<std::string>& lines) {
 
 void RelayTests() {
     using no100f_recomplauncher::Relay;
+    using Run = Relay<Recorder>::Run;
+    const Run kClean{};
+    const Run kDevTools{true, true, false};
+    const Run kMarkedSave{false, true, false};
+    const Run kNetplay{false, false, true};
+    {
+        // Netplay (human's call, 2026-12-05): casual once, from the first netplay frame on; events still go (the
+        // launcher keeps them as Casual), save_loaded too.
+        Recorder r;
+        Relay<Recorder> relay(r);
+        relay.Frame(kClean);
+        relay.Achievement("powerup-map");
+        relay.Frame(kNetplay);
+        relay.Achievement("powerup-shovel");
+        relay.SaveRead();
+        relay.Frame(kNetplay);
+        relay.ProgressScan();
+        relay.Achievement("powerup-springs");
+        relay.Frame(kClean);  // the session ended: the run stays casual, nothing sent again
+        relay.Frame(kNetplay);
+        relay.Achievement("boss-black-knight");
+        Require(Joined(r.lines) ==
+                    "event powerup-map 1\n"
+                    "casual netplay\n"
+                    "event powerup-shovel 2\n"
+                    "save_loaded 3\n"
+                    "event powerup-springs 3\n"
+                    "event boss-black-knight 5\n",
+                "netplay: casual once, events still sent:\n" + Joined(r.lines));
+        // Netplay with Developer tools: both reasons, no events.
+        Recorder both;
+        Relay<Recorder> relay2(both);
+        relay2.Frame(Run{true, true, true});
+        relay2.Achievement("powerup-map");
+        Require(Joined(both.lines) == "casual dev_tools\ncasual netplay\n",
+                "netplay with Developer tools: both reasons, no events:\n" + Joined(both.lines));
+    }
     {
         // A clean run: a save read from the card; save_loaded waits for the first progress scan (the level's intro can
         // take longer than RecompLauncher's 10 s window), then the save's earlier progress follows at once.
         Recorder r;
         Relay<Recorder> relay(r);
-        relay.Frame(false, false);
+        relay.Frame(kClean);
         relay.SaveRead();
-        relay.Frame(false, false);
-        for (int i = 0; i < 900; ++i) relay.Frame(false, false);  // 15 s of intro: scans wait for player control
+        relay.Frame(kClean);
+        for (int i = 0; i < 900; ++i) relay.Frame(kClean);  // 15 s of intro: scans wait for player control
         Require(r.lines.empty(), "nothing sent between the card read and the first scan");
         relay.ProgressScan();
         relay.Achievement("powerup-map");
         relay.Achievement("powerup-shovel");
-        relay.Frame(false, false);
+        relay.Frame(kClean);
         relay.ProgressScan();
-        relay.Frame(false, false);
+        relay.Frame(kClean);
         relay.Achievement("boss-black-knight");
         Require(Joined(r.lines) ==
                     "save_loaded 902\n"
@@ -203,7 +240,7 @@ void RelayTests() {
                 "clean run: save_loaded right before the first scan's events:\n" + Joined(r.lines));
         // A second load: save_loaded again before its first scan; the same achievements may be sent again.
         relay.SaveRead();
-        relay.Frame(false, false);
+        relay.Frame(kClean);
         relay.ProgressScan();
         relay.Achievement("powerup-map");
         Require(r.lines.size() == 6 && r.lines[4] == "save_loaded 905" && r.lines[5] == "event powerup-map 905",
@@ -220,12 +257,12 @@ void RelayTests() {
         // Developer tools on for the run: one casual, no events.
         Recorder r;
         Relay<Recorder> relay(r);
-        relay.Frame(true, true);
+        relay.Frame(kDevTools);
         relay.Achievement("powerup-map");
         relay.SaveRead();
-        relay.Frame(true, true);
+        relay.Frame(kDevTools);
         relay.ProgressScan();
-        relay.Frame(true, true);
+        relay.Frame(kDevTools);
         relay.Achievement("all-snacks");
         Require(Joined(r.lines) == "casual dev_tools\nsave_loaded 2\n",
                 "Developer tools: casual dev_tools once, no events:\n" + Joined(r.lines));
@@ -234,14 +271,14 @@ void RelayTests() {
         // A save marked by Developer tools loaded into a clean run: save_loaded, its own casual reason, no more events.
         Recorder r;
         Relay<Recorder> relay(r);
-        relay.Frame(false, false);
+        relay.Frame(kClean);
         relay.Achievement("powerup-map");
         relay.SaveRead();
-        relay.Frame(false, true);
+        relay.Frame(kMarkedSave);
         relay.ProgressScan();
         relay.Achievement("powerup-shovel");
         relay.SaveRead();
-        relay.Frame(false, true);
+        relay.Frame(kMarkedSave);
         relay.ProgressScan();
         Require(Joined(r.lines) ==
                     "event powerup-map 1\n"
@@ -256,7 +293,7 @@ void RelayTests() {
         Relay<Recorder> relay(r);
         relay.SaveRead();
         for (int i = 0; i < 10; ++i) {
-            relay.Frame(false, false);
+            relay.Frame(kClean);
             relay.ProgressScan();
         }
         for (const auto& line : r.lines) Require(line.rfind("casual", 0) != 0, "no casual for a save with progress");
@@ -267,7 +304,7 @@ void RelayTests() {
         Relay<Recorder> relay(r);
         int due = 0;
         for (int i = 0; i < 180; ++i) {
-            relay.Frame(false, false);
+            relay.Frame(kClean);
             due += relay.PresenceDue();
         }
         Require(due == 3, "presence sampled once a second at 60 Hz");

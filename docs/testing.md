@@ -486,8 +486,8 @@ Its tests, all in CTest, need no launcher:
   quiet, a busy pipe, reconnecting with hello again, a launcher that stops reading (the 250 ms write timeout), shutdown
   with a stalled launcher (at most half a second) and refused addresses.
 - `no100f_recomplauncher_tests`: what the game's events become (save_loaded right before the first progress scan after
-  a load, then that save's achievements; casual `dev_tools` or `dev_tools_save` and no events after it; presence only on
-  change), and that the list's events, titles and descriptions are the catalog's (`no100f_achievement_catalog.inc`).
+  a load, then that save's achievements; casual `dev_tools` or `dev_tools_save` and no events after it; casual
+  `netplay` once, with events still sent; presence only on change), and that the list's events, titles and descriptions are the catalog's (`no100f_achievement_catalog.inc`).
 - `no100f_achievements_tests`: the local toast waits up to 2 s for the launcher's quiet, and after quiet shows none.
 
 Without RecompLauncher, a stand-in is the test's own launcher side; a real session needs RecompLauncher with
