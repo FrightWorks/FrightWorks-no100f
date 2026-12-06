@@ -1,13 +1,12 @@
 #include "texture_packs.h"
 
+#include "launcher_helper.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
 
 #include <aurora/aurora.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_process.h>
-#include <SDL3/SDL_properties.h>
-#include <SDL3/SDL_timer.h>
 
 #include <algorithm>
 #include <atomic>
@@ -45,24 +44,6 @@ Shared& S() {
 
 std::atomic<bool> g_live{false};
 
-std::filesystem::path FindHelper() {
-#if defined(_WIN32)
-    constexpr const char* kName = "FrightWorks-No100F-Launcher.exe";
-#else
-    constexpr const char* kName = "FrightWorks-No100F-Launcher";
-#endif
-    const auto exeDir = RuntimeConfigFile::ExecutableDirectory();
-    if (!exeDir) return {};
-    // A release (zip, installer, RecompLauncher, Linux package): the launcher on top, the game in data/. A source
-    // checkout: the game in Play/, the launcher built into launcher/publish/.
-    for (const std::filesystem::path& candidate : {exeDir->parent_path() / kName, *exeDir / kName,
-                                                   exeDir->parent_path() / "launcher" / "publish" / kName}) {
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(candidate, ec)) return candidate;
-    }
-    return {};
-}
-
 std::vector<std::string> Split(const std::string& line, char separator) {
     std::vector<std::string> fields;
     size_t start = 0;
@@ -74,60 +55,20 @@ std::vector<std::string> Split(const std::string& line, char separator) {
     }
 }
 
-// Runs the launcher program; every line it prints goes to `line`. Its exit code, or -1 when it didn't start.
+// Runs the launcher program's texture pack job; every line it prints goes to `line`. Its exit code, or -1 when it didn't
+// start.
 int Run(const std::string& job, const std::vector<std::string>& args, bool download,
         const std::function<void(const std::string&)>& line) {
-    std::vector<std::string> words{RuntimeConfigFile::PathToUtf8(Helper()), "--packs", job,
-                                   RuntimeConfigFile::PathToUtf8(RuntimeConfigFile::ApplicationDataDirectory())};
+    std::vector<std::string> words{"--packs", job, RuntimeConfigFile::PathToUtf8(RuntimeConfigFile::ApplicationDataDirectory())};
     words.insert(words.end(), args.begin(), args.end());
     if (download) words.push_back("--watch-stdin");
-    std::vector<const char*> argv;
-    for (const std::string& word : words) argv.push_back(word.c_str());
-    argv.push_back(nullptr);
-
-    const SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, download ? SDL_PROCESS_STDIO_APP : SDL_PROCESS_STDIO_NULL);
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
-    SDL_Process* process = SDL_CreateProcessWithProperties(props);
-    SDL_DestroyProperties(props);
-    if (process == nullptr) {
-        RT_LOG(RT_TAG_RUNTIME) << "texture packs: couldn't start " << words[0] << ": " << SDL_GetError() << std::endl;
-        return -1;
-    }
-    if (download) {
+    const auto process = [&](SDL_Process* running) {
+        if (!download) return;
         std::lock_guard lock(S().mutex);
-        S().download = process;
-        if (S().cancel) SDL_CloseIO(SDL_GetProcessInput(process));
-    }
-    // The pipe doesn't block: wait a moment when nothing has come yet.
-    SDL_IOStream* output = SDL_GetProcessOutput(process);
-    std::string pending;
-    char buffer[4096];
-    for (;;) {
-        const size_t read = SDL_ReadIO(output, buffer, sizeof(buffer));
-        if (read > 0) {
-            pending.append(buffer, read);
-            for (size_t end; (end = pending.find('\n')) != std::string::npos; pending.erase(0, end + 1)) {
-                std::string text = pending.substr(0, end);
-                if (!text.empty() && text.back() == '\r') text.pop_back();
-                line(text);
-            }
-            continue;
-        }
-        if (SDL_GetIOStatus(output) != SDL_IO_STATUS_NOT_READY) break;  // the end, or the pipe broke
-        SDL_Delay(20);
-    }
-    if (!pending.empty()) line(pending);
-    int code = -1;
-    SDL_WaitProcess(process, true, &code);
-    if (download) {
-        std::lock_guard lock(S().mutex);
-        S().download = nullptr;
-    }
-    SDL_DestroyProcess(process);
-    return code;
+        S().download = running;
+        if (running != nullptr && S().cancel) SDL_CloseIO(SDL_GetProcessInput(running));
+    };
+    return LauncherHelper::Run(words, download, process, line);
 }
 
 void Reload() {
@@ -241,10 +182,7 @@ bool Live() noexcept { return g_live.load(); }
 
 std::filesystem::path Folder() { return RuntimeConfigFile::ApplicationDataDirectory() / "texture_packs"; }
 
-const std::filesystem::path& Helper() {
-    static const std::filesystem::path helper = FindHelper();
-    return helper;
-}
+const std::filesystem::path& Helper() { return LauncherHelper::Path(); }
 
 State Get() {
     std::lock_guard lock(S().mutex);
