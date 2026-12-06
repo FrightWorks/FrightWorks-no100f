@@ -172,6 +172,8 @@ starts. Where a row says Windows or Linux, it is only used there.
 | MicroCom.Runtime | 0.11.6 | MIT, Copyright 2021 Nikita Tsukanov | <https://github.com/kekekeks/MicroCom> |
 | Tmds.DBus.Protocol (used on Linux; the DLL is in both builds) | 0.94.1 | MIT, Copyright Tom Deseyn | <https://github.com/tmds/Tmds.DBus> |
 | Inter (the launcher's text font on Linux; bundled in `Avalonia.Fonts.Inter`, so also inside the Windows `FrightWorks-No100F-Launcher.exe`) | 3.019 | SIL Open Font License 1.1, Copyright 2020 The Inter Project Authors ("Inter" is a trademark of Rasmus Andersson); the package `Avalonia.Fonts.Inter` 12.1.5 itself is MIT | <https://github.com/rsms/inter> |
+| Velopack (the installer and updates: the library in the launcher, and the installed copy's `Update.exe` and the `Setup.exe` that `vpk pack` builds) | 1.2.161 | MIT, Copyright © Velopack Ltd. | <https://github.com/velopack/velopack> |
+| .NET runtime (the launcher is published self-contained, so the runtime and base libraries are inside the exe) | 10.0 (the patch release that comes with the SDK that builds it: `toolchain\dotnet` on Windows) | MIT, Copyright (c) .NET Foundation and Contributors | <https://github.com/dotnet/runtime> |
 
 `Avalonia.BuildServices` (a build-time package from Avalonia that reports usage) is not used: the
 launcher and layout-test projects pin it with every asset excluded and the repository's
