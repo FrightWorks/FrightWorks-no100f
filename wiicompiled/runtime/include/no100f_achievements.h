@@ -120,6 +120,45 @@ inline bool MarkSave(const std::filesystem::path& root, const std::string& file,
     return !ec && !SaveMarked(root, file);
 }
 
+// Takes out the unlock markers of `ids` (the launcher's "Reset local achievements", MainWindow.ResetAchievementMarkers):
+// all or nothing. A missing folder or marker is fine; a marker that isn't an empty folder, or a folder that isn't a
+// normal one, stops it before anything is removed.
+template <typename Ids>
+bool ResetMarkers(const std::filesystem::path& root, const Ids& ids, std::string& problem) {
+    namespace fs = std::filesystem;
+    problem.clear();
+    std::error_code ec;
+    const auto rootStatus = fs::symlink_status(root, ec);
+    if (ec == std::errc::no_such_file_or_directory || (!ec && !fs::exists(rootStatus))) return true;
+    if (ec || !fs::is_directory(rootStatus)) {
+        problem = "The achievements folder is not a normal folder.";
+        return false;
+    }
+    std::vector<fs::path> markers;
+    for (const auto& id : ids) {
+        const fs::path marker = root / id;
+        const auto status = fs::symlink_status(marker, ec);
+        if (ec == std::errc::no_such_file_or_directory || (!ec && !fs::exists(status))) continue;
+        if (ec || !fs::is_directory(status)) {
+            problem = std::string("The achievement marker for ") + id + " is not a normal folder.";
+            return false;
+        }
+        if (fs::directory_iterator(marker, ec) != fs::directory_iterator() || ec) {
+            problem = std::string("The achievement marker for ") + id + " is not empty.";
+            return false;
+        }
+        markers.push_back(marker);
+    }
+    for (const auto& marker : markers) {
+        fs::remove(marker, ec);
+        if (ec) {
+            problem = "Couldn't remove " + marker.filename().string() + ": " + ec.message();
+            return false;
+        }
+    }
+    return true;
+}
+
 template <typename Read, typename Grant>
 bool Observe(Read read, Grant grant) {
     uint32_t flags = 0, map = 0;
@@ -188,6 +227,9 @@ inline LoadMenuNote DescribeMarkedSaves(uint32_t marked) {
 }
 
 void Update();
+// F10's "Reset local achievements": removes every unlock marker, and lets this run unlock them again (from the
+// loaded save too). False with `problem` when nothing was removed.
+bool ResetAll(std::string& problem);
 void SubscribeEvents(EventCallbacks callbacks);
 // The load menu read the header of save slot file `file` to list it (no100f_speedrun.cpp, any thread).
 void SaveHeaderRead(const std::string& file);
