@@ -3,8 +3,9 @@
 FrightWorks needs the **GameCube USA disc, version 1.01**: Game ID **GIHE78**, revision **1** (Redump: "Scooby-Doo!
 Night of 100 Frights (USA) (Rev 1)").
 
-- **The launcher checks it.** When you choose a disc image, it tells you if the file isn't a GameCube image, is another
-  game or region (another Game ID, such as the European `GIHP78`), or is version 1.00 (revision 0).
+- **The launcher checks it**, and so does the game's setup screen. When you choose a disc image, it tells you if the
+  file isn't a GameCube image, is another game or region (another Game ID, such as the European `GIHP78`), or is
+  version 1.00 (revision 0).
 - **Check it yourself:** in [Dolphin](https://dolphin-emu.org), right-click the game > **Properties** > **Info** shows
   the **Game ID** (`GIHE78`) and **Revision** (`1`).
 - **Formats:** plain `.iso` or `.gcm`, or `.ciso`. Not `.rvz`, `.gcz`, `.wia`, NKit images (`.nkit.iso`,

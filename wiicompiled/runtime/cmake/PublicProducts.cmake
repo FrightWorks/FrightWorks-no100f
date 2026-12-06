@@ -104,7 +104,7 @@ target_link_libraries(recomp_runtime_common PRIVATE
     aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx aurora::card)
 target_link_libraries(recomp_runtime_common PRIVATE recomp_platform recomp::pugixml recomp::toml11 recomp::cryptopp recomp::mbedtls)
 if(RECOMP_PLATFORM_WINDOWS)
-    # ole32/uuid: the first-start game folder picker (game_folder.cpp).
+    # ole32/uuid: SHGetKnownFolderPath's CoTaskMemFree and FOLDERID values (runtime_config.h, host_platform.cpp).
     target_link_libraries(recomp_runtime_common PRIVATE shell32 windowsapp ole32 uuid)
 elseif(RECOMP_PLATFORM_LINUX)
     # ${CMAKE_DL_LIBS} for music_attenuation.cpp's dlopen of libdbus-1 (MPRIS

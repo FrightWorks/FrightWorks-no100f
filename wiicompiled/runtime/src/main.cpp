@@ -77,6 +77,7 @@
 #include "frame_input.h"
 #include "det_clock.h"
 #include "game_folder.h"
+#include "game_setup.h"
 #include "game_restart.h"
 #include "texture_packs.h"
 #include "abi_bridge.h"
@@ -1525,35 +1526,34 @@ int RuntimeMain(int argc, char** argv) {
             throw std::invalid_argument("The game runtime does not accept command-line options; use Config.toml through the installed host.");
         }
         RuntimeConfigFile::LogLoadedConfig();
-        // The player's own extracted game (game_folder.h); on Windows it is asked for at first start.
-        if (!GameFolder::EnsureConfigured()) {
-#if defined(_WIN32)
-            // The player was asked for the folder and gave up.
-            SetRuntimeExitCodeImpl(0);
-            ShutdownProcessTranscript("quit (no game folder chosen)");
-            return 0;
-#else
-            // Already explained (a message box, or RecompLauncher's message for the code): not a crash, so no fatal
-            // popup or crash file from the exit handler.
+        // The player's own extracted game (game_folder.h). Without one the window opens on the setup screen
+        // (game_setup.h) instead of the game, which then starts again with the disc.
+        std::string gameProblem;
+        const bool haveGame = GameFolder::Check(gameProblem);
+        if (!haveGame && RuntimeConfigFile::StartedByRecompLauncher()) {
+            // RecompLauncher's setup step chose the disc and shows its own message for this code: not a crash, so no
+            // fatal popup or crash file from the exit handler.
             g_fatalErrorReported.store(true, std::memory_order_release);
             SetRuntimeExitCodeImpl(GameFolder::kNoGameExitCode);
             ShutdownProcessTranscript("stopped: no game folder (exit code 3)");
             return GameFolder::kNoGameExitCode;
-#endif
         }
-        const auto achievementDisc = RuntimeConfigFile::ResolvedDvdRoot();
-        const auto achievementCache = no100f_achievement_icons::CacheDirectory();
-        auto achievementIcons = std::async(std::launch::async, [achievementDisc, achievementCache] {
-            const auto start = std::chrono::steady_clock::now();
-            no100f_unlock_sound::Load(achievementDisc);
-            std::string error;
-            if (!no100f_achievement_icons::Generate(achievementDisc, achievementCache, error))
-                RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s\n", error.c_str());
-            // Quitting waits for this job, so its time is worth knowing.
-            RT_LOGF(RT_TAG_RUNTIME, "[achievements] unlock sound and icons ready in %lld ms\n",
-                    static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::steady_clock::now() - start).count()));
-        });
+        std::future<void> achievementIcons;
+        if (haveGame) {
+            const auto achievementDisc = RuntimeConfigFile::ResolvedDvdRoot();
+            const auto achievementCache = no100f_achievement_icons::CacheDirectory();
+            achievementIcons = std::async(std::launch::async, [achievementDisc, achievementCache] {
+                const auto start = std::chrono::steady_clock::now();
+                no100f_unlock_sound::Load(achievementDisc);
+                std::string error;
+                if (!no100f_achievement_icons::Generate(achievementDisc, achievementCache, error))
+                    RT_LOGF(RT_TAG_RUNTIME, "[achievements] %s\n", error.c_str());
+                // Quitting waits for this job, so its time is worth knowing.
+                RT_LOGF(RT_TAG_RUNTIME, "[achievements] unlock sound and icons ready in %lld ms\n",
+                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - start).count()));
+            });
+        }
 #if defined(__ANDROID__)
         // Determinism testing on a phone: debug.no100f.det=1 turns the lockstep timing on,
         // debug.no100f.dethash / detdump set NO100F_DET_HASH / NO100F_DET_DUMP (det_hash.h) and
@@ -1608,12 +1608,13 @@ int RuntimeMain(int argc, char** argv) {
             }
             NetplaySession::SetStallHandler(&NetplayUi::OnSessionStall);
         }
-        if (RuntimeConfigFile::DiscordPresenceEnabled() && !RuntimeConfigFile::DiscordClientId().empty()) {
+        if (haveGame && RuntimeConfigFile::DiscordPresenceEnabled() && !RuntimeConfigFile::DiscordClientId().empty()) {
             DiscordPresence::Initialize(RuntimeConfigFile::DiscordClientId(), "FrightWorks: Night of 100 Frights");
         }
         // RecompLauncher's achievements channel: only when it started the game (RL_SESSION).
         no100f_recomplauncher::Start();
-        SystemBridge::Initialize();
+        // Loads the game's code and data from the disc: the setup screen runs without them.
+        if (haveGame) SystemBridge::Initialize();
         TranslatedFunctionRegistry::Finalize();
 
         // Initialize Aurora (graphics backend)
@@ -1802,8 +1803,10 @@ int RuntimeMain(int argc, char** argv) {
         RT_LOG(RT_TAG_RUNTIME) << "graphics adapter: " << GraphicsInfo::Name() << ", compatibility fixes "
                   << (auroraInfo.gpuCompatActive ? "on" : "off") << std::endl;
         SystemReport::LogVideoDriver();
-        aurora_set_frame_worker_wait_callback(ServiceGuestTimingDuringAuroraFrameWait);
-        GxGuestWrite::InstallAuroraHooks();
+        if (haveGame) {
+            aurora_set_frame_worker_wait_callback(ServiceGuestTimingDuringAuroraFrameWait);
+            GxGuestWrite::InstallAuroraHooks();
+        }
         DisplaySettings::OnFrameBoundary(auroraInfo.windowSize.native_fb_width,
                                          auroraInfo.windowSize.native_fb_height);
         settings_overlay::InitializeRuntimeSettings();
@@ -1816,6 +1819,19 @@ int RuntimeMain(int argc, char** argv) {
                   << " native=" << auroraInfo.windowSize.native_fb_width << "x"
                   << auroraInfo.windowSize.native_fb_height << std::endl;
         g_auroraInitialized.store(true, std::memory_order_release);
+
+        if (!haveGame) {
+            // Returns once the disc is set up (quitting leaves through CloseRequested); the game then starts again,
+            // reading the new Config.toml from the start (main(), GameRestart).
+            if (GameSetup::Run(gameProblem)) GameRestart::Request();
+            WindowPlacementPersistence::Flush(true);
+            if (aurora::window_owner::enabled()) AudioBackend::Instance().Shutdown();
+            aurora_shutdown();
+            no100f_recomplauncher::Shutdown();
+            SetRuntimeExitCodeImpl(0);
+            ShutdownProcessTranscript("starting again (the disc is set up)");
+            return 0;
+        }
 
         auto entry = ResolveEntry();
         InitializePersistentCpuContext();
