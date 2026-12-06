@@ -3,7 +3,8 @@
 The PS2 and Xbox versions of the game have a few things the GameCube disc lacks or stores at lower quality. If you own
 one of them, FrightWorks can take those from your own disc image. On the launcher's **Extras** page, press **Choose PS2
 or Xbox disc image** and pick a plain `.iso` dump of the disc (Xbox: a trimmed "xiso" or a full dump). **Remove** takes
-it all out again.
+it all out again. In game, **F10 > Extras > Discs** does the same: the game restarts on its disc page, where the extras
+change before the game reads them, and **Back to the game** starts it again.
 
 | | PS2 disc | Xbox disc |
 | --- | --- | --- |
