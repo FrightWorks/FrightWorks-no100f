@@ -2721,14 +2721,13 @@ void DrawTopBar() {
         const ImVec2 titleSize = title->CalcTextSizeA(title->FontSize, FLT_MAX, 0.0f, kTitle);
         OutlinedText(list, title, ImVec2(left, origin.y), UiCol(Colour::Lime), UiCol(Colour::Ink), Px(3), kTitle);
         ImFont* tabFont = Tab();
-        const float tabGap = Px(30);
-        float tabsWidth = 0.0f;
+        float labelsWidth = 0.0f;
         for (const auto& item : kPages) {
             std::string label = item.label;
             std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
-            tabsWidth += tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
+            labelsWidth += tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
         }
-        tabsWidth += tabGap * static_cast<float>(kPages.size() - 1);
+        const float gaps = static_cast<float>(kPages.size() - 1);
         const float shoulderHeight = std::round(tabFont->FontSize + Px(2));
         Prompt previous = sources.pad ? PadPrompt(sources, {"left_shoulder"}, "", PromptAction::Page)
                                       : KeyPrompt(sources, {"q"}, "Q", "", PromptAction::Page);
@@ -2736,7 +2735,18 @@ void DrawTopBar() {
                                   : KeyPrompt(sources, {"e"}, "E", "", PromptAction::Page);
         const float shoulderGap = Px(22);
         const float promptWidth = PromptWidth(previous, shoulderHeight) + PromptWidth(next, shoulderHeight) + shoulderGap * 2;
-        const bool compactTabs = promptWidth + tabsWidth > bodyWidth;
+        // Every page name, with the widest gap that fits beside the title, else under it (a 4:3 window); only the
+        // current page's name when none fits (a small window).
+        const float besideTitle = bodyWidth - titleSize.x - Px(28);
+        float tabGap = 0.0f;
+        for (const float room : {besideTitle, bodyWidth}) {
+            for (const float gap : {Px(30), Px(22), Px(16)}) {
+                if (tabGap == 0.0f && promptWidth + labelsWidth + gap * gaps <= room) tabGap = gap;
+            }
+        }
+        const bool compactTabs = tabGap == 0.0f;
+        if (compactTabs) tabGap = Px(30);
+        float tabsWidth = labelsWidth + tabGap * gaps;
         if (compactTabs) {
             for (const auto& item : kPages) {
                 if (item.page != g_page) continue;
@@ -2860,33 +2870,51 @@ void DrawTopBar() {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
 
-        // Details of the selected row.
+        // Details of the selected row. Under the list (a narrow window) the row is right above, so its name isn't
+        // repeated; text too long for the space there takes the small font, and stops at a whole line.
         Card(list, detailsRect.Min, detailsRect.Max, Px(14), 0.85f);
         if (!MenuRows::DetailTitle().empty()) {
             const ImVec2 pad(Px(20), Px(16));
+            const std::string& detail = MenuRows::DetailText();
+            const bool showTitle = sideDetails || detail.empty();
+            // Text wraps at the padding, and the panel's clip reaches a little into it: a letter's ink can go past
+            // its advance (the r of "trigger" was cut).
+            const float wrapWidth = detailsRect.GetWidth() - pad.x * 2;
+            const float slack = Px(6);
+            float height = detailsRect.GetHeight() - pad.y * 2;
+            ImFont* textFont = Body();
+            if (!showTitle) {
+                const auto textHeight = [&](ImFont* font) {
+                    return font->CalcTextSizeA(font->FontSize, FLT_MAX, wrapWidth, detail.c_str()).y;
+                };
+                if (textHeight(textFont) > height) textFont = Small();
+                height = std::max(textFont->FontSize, std::floor(height / textFont->FontSize) * textFont->FontSize);
+            }
             ImGui::SetCursorScreenPos(ImVec2(detailsRect.Min.x + pad.x, detailsRect.Min.y + pad.y));
-            const ImVec2 size(detailsRect.GetWidth() - pad.x * 2, detailsRect.GetHeight() - pad.y * 2);
-            if (size.x > 0.0f && size.y > 0.0f &&
+            const ImVec2 size(wrapWidth + slack, height);
+            if (wrapWidth > 0.0f && size.y > 0.0f &&
                 ImGui::BeginChild("##details", size, ImGuiChildFlags_None,
                                   ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar |
                                       ImGuiWindowFlags_NoBackground)) {
-                ImGui::PushFont(Heading());
-                ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Lime));
-                ImGui::PushTextWrapPos(0.0f);
-                ImGui::TextUnformatted(MenuRows::DetailTitle().c_str());
-                ImGui::PopTextWrapPos();
-                ImGui::PopStyleColor();
-                ImGui::PopFont();
-                if (!MenuRows::DetailText().empty()) {
-                    ImGui::Dummy(ImVec2(0, Px(4)));
-                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Cream, 0.88f));
-                    ImGui::PushTextWrapPos(0.0f);
-                    ImGui::TextUnformatted(MenuRows::DetailText().c_str());
-                    ImGui::PopTextWrapPos();
+                ImGui::PushTextWrapPos(wrapWidth);
+                if (showTitle) {
+                    ImGui::PushFont(Heading());
+                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Lime));
+                    ImGui::TextUnformatted(MenuRows::DetailTitle().c_str());
                     ImGui::PopStyleColor();
+                    ImGui::PopFont();
+                    if (!detail.empty()) ImGui::Dummy(ImVec2(0, Px(4)));
                 }
+                if (!detail.empty()) {
+                    ImGui::PushFont(textFont);
+                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Cream, 0.88f));
+                    ImGui::TextUnformatted(detail.c_str());
+                    ImGui::PopStyleColor();
+                    ImGui::PopFont();
+                }
+                ImGui::PopTextWrapPos();
             }
-            if (size.x > 0.0f && size.y > 0.0f) ImGui::EndChild();
+            if (wrapWidth > 0.0f && size.y > 0.0f) ImGui::EndChild();
         }
 
         // Footer prompts, left to right, as many as fit beside the build.

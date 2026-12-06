@@ -319,7 +319,8 @@ To build old source there, set only the paths that differ with `git restore --so
 - F10 opens a folder with `OpenFolder` (`settings_overlay.cpp`), which on Windows starts `explorer.exe` with the path.
   `SDL_OpenURL` with a folder's `file://` address never returns on the game's thread there (ShellExecute waits for a shell thread) and the game freezes; a web address is fine.
 - The list brings the selected row back into view when its height changes (the restart strip, a resized window), and in a list too short for a section's heading and notes the row itself wins (`menu_rows.cpp`).
-  Under 820 px of width the details go below the list; at 640x480 that leaves two or three rows and the details text is cut after two lines.
+  Under 820 px of width the details go below the list without their title (the row is right above); text too long for that space takes the small font and stops at a whole line.
+  The page names take the widest gap that fits beside the title, else go under it (a 4:3 window); only a window too narrow for them all shows just the current page's name.
   Rebind capture takes every button, and game input stays blocked until the closing button is released.
 - SDL's window and events run on the native main thread and the guest on a worker (`aurora-main/lib/window_owner.cpp`), so dragging or resizing the window doesn't stall the game or audio.
   F10 Quit is a deferred flag; the event queue holds 2048.
