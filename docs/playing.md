@@ -20,6 +20,10 @@ packs are in the game's F10 menu too).
 
 Open **FrightWorks** and press **Play**. The first time, it asks for your disc image ([which one](disc.md)).
 
+The game also starts on its own, without the launcher (`data\FrightWorks-No100F-Game.exe`). With no disc set up yet it
+opens on a setup screen in the style of F10: **Choose disc image** sets your image up as the launcher does, and **Choose
+an extracted folder** takes a folder Dolphin extracted the disc to. Then the game starts.
+
 ## Updates
 
 The installed game (and the AppImage) looks for a new version when the launcher starts and asks before updating;
