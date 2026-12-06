@@ -50,7 +50,8 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 | `wiicompiled/translator` | C#: `main.dol` to C++ |
 | `wiicompiled/runtime` | Native runtime and game overrides (C++) |
 | `wiicompiled/aurora-main` | Graphics, window, input (SDL3, WebGPU through Dawn) |
-| `launcher/` | Launcher (C#, Avalonia 12, Windows and Linux): the submodule [FrightWorks-launcher](https://github.com/FrightWorks/FrightWorks-launcher) |
+| `launcher/` | Launcher (C#, Avalonia 12, Windows and Linux): the submodule [FrightWorks-launcher](https://github.com/FrightWorks/FrightWorks-launcher), shared with FrightWorks-unmasked |
+| `launcher-game/game.json` | This game's launcher profile: exe and folder names, disc, package id, update repo, Discord, texture packs, achievement list, game-only pages (the launcher's `docs/game-profile.md`) |
 | `tools/`, `tools/debug/` | Build scripts; debug kit, listed in `tools/debug/README.md` |
 | `docs/testing.md` | How to build, test and debug |
 | `docs/playing.md`, `disc.md`, `ps2-xbox-extras.md`, `building.md`, `launcher-art.md` | Player and builder pages linked from the README (keep the README short: details go here) |
@@ -76,6 +77,8 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 - A launcher change is two PRs: one in FrightWorks-launcher, then, once it's merged, one here that moves the `launcher/` submodule to it (`git -C launcher fetch` and `git -C launcher checkout <commit>`, then commit `launcher`).
   This repo only ever points at a commit on the launcher's `main`, so a release builds from pushed, reviewed code.
   Its tests are in its own `tests/` (run from this repo's root); its build scripts and packaging stay here. While both PRs are open, test from the launcher branch checked out in `launcher/`.
+- The launcher serves every FrightWorks game: what is no100f's comes from `launcher-game/game.json`, not the launcher's code. Keep it in step with what it names: the folder names with `runtime_config.h` (`kInstalledDataDirectoryName`, `kInstalledUserFolderName`, `kApplicationDirectoryName`), the package id with `package-scooby.ps1`'s `--packId`, the disc with `recomplauncher.json`, the exe names with the build and package scripts, the Discord app with `no100f_discord_status.h`, the credits with the README and the other places that list the helpers (below).
+  Installed players already have no100f's names (`FrightWorks-No100F-*`, `FrightWorks-Data`, Saved Games `FrightWorks`, Linux `WiiCompiled`, package id `FrightWorks`): changing one moves or loses their files.
   The debug kit changes in its own PRs.
 - Before opening a PR, run `python tools/check-assets.py` (`docs/testing.md`, section 4c): it fails if the branch or the staged files add anything under "Never commit" below.
   It is run by hand, not a hook.
@@ -145,7 +148,7 @@ Pin a version and hash where the source allows it, and say so in the PR.
 A new download that runs an installer or changes security settings needs the maintainer's OK.
 
 **Credits:** in game "Made by Loneranger419 with the help of BitsofBitsofBits and Junkaholic55" (`no100f_credits.h`; later helpers are appended to `kHelpers`).
-The helpers and JosiahG are also in the README, launcher Extras > About and `tools/package-README.txt`: a new helper goes in all four.
+The helpers and JosiahG are also in the README, launcher Extras > About (`launcher-game/game.json` credits) and `tools/package-README.txt`: a new helper goes in all four.
 ScoobyHD by dogerki in the README.
 
 ## Testing
