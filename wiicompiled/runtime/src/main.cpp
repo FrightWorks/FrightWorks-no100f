@@ -77,6 +77,7 @@
 #include "frame_input.h"
 #include "det_clock.h"
 #include "game_folder.h"
+#include "game_restart.h"
 #include "abi_bridge.h"
 #include "guest_flat_memory.h"
 #include "gx_guest_write.h"
@@ -1909,9 +1910,11 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 }
 #else
 int main(int argc, char** argv) {
+    GameRestart::WaitForPreviousRun();
+    int code = 0;
 #if defined(_WIN32)
     try {
-        return aurora::window_owner::run([=] { return RuntimeMain(argc, argv); });
+        code = aurora::window_owner::run([=] { return RuntimeMain(argc, argv); });
     } catch (const std::exception& error) {
         std::cerr << "[runtime] window owner failed: " << error.what() << '\n';
         ShowRuntimeFatalPopup("the window owner failed", error.what());
@@ -1919,8 +1922,12 @@ int main(int argc, char** argv) {
         SetRuntimeExitCodeImpl(1);
         return 1;
     }
+#else
+    code = RuntimeMain(argc, argv);
 #endif
-    return RuntimeMain(argc, argv);
+    // F10's "Restart now": the game has shut down as for Quit, so it can start again (game_restart.h).
+    if (code == 0 && GameRestart::Requested()) GameRestart::StartAgain();
+    return code;
 }
 #endif
 extern "C" bool g_dynamicAspectRatioEnabled = false;
