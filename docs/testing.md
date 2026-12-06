@@ -489,6 +489,9 @@ Its tests, all in CTest, need no launcher:
   a load, then that save's achievements; casual `dev_tools` or `dev_tools_save` and no events after it; casual
   `netplay` once, with events still sent; presence only on change), and that the list's events, titles and descriptions are the catalog's (`no100f_achievement_catalog.inc`).
 - `no100f_achievements_tests`: the local toast waits up to 2 s for the launcher's quiet, and after quiet shows none.
+- `no100f_settings_table_tests`: every setting in `runtime/include/settings_table.h` (the list F10 draws) has values the
+  game's reader takes, and `recomplauncher.json` offers the same setting with the same label, choices, values and
+  default; a setting in one and not the other fails.
 
 Without RecompLauncher, a stand-in is the test's own launcher side. A real session needs RecompLauncher signed in to an
 account (achievements are an open beta) and a list to test against:

@@ -380,7 +380,7 @@ sealed class MainWindow : Window
     internal static bool MonitorChoice => OperatingSystem.IsWindows();
 
     // Display: the screen and picture shape. Graphics: textures, anti-aliasing and the experimental effects, in the same
-    // order as F10 > Video > Experimental.
+    // order as F10 > Graphics > Experimental.
     void BuildDisplay(StackPanel display, StackPanel graphics)
     {
         var cfg = new GameConfig(configPath);
@@ -1520,13 +1520,34 @@ sealed class MainWindow : Window
         // The status says so too: some window managers (tiling ones) don't minimise, and the launcher stays in view.
         scene.SetStatus("The game is running", true);
         discord.SetPaused(true);  // the game shows its own Discord status
-        var started = game;
-        started.EnableRaisingEvents = true;
-        started.Exited += (_, _) => Dispatcher.UIThread.Post(() => GameExited(started).Watch());
+        Follow(game);
         WindowState = WindowState.Minimized;
     }
 
     Process? game;  // the game this launcher started, while it runs
+
+    // The launcher hears when this game ends (GameExited).
+    void Follow(Process started)
+    {
+        game = started;
+        started.Exited += (_, _) => Dispatcher.UIThread.Post(() => GameExited(started).Watch());
+        started.EnableRaisingEvents = true;  // after the handler: a game that has already ended still raises it
+    }
+
+    // F10's "Restart now" (the game's game_restart.cpp): the game ends with 0 like any quit, and has started itself again
+    // by then. Windows only: on Linux the restarted game is still the process the launcher started.
+    Process? RestartedGame()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var exe = Path.GetFullPath(Path.Combine(play, GameExe));
+        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameExe)))
+        {
+            try { if (!p.HasExited && string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) return p; }
+            catch (Exception) { }  // can't tell whose it is, or it just ended: not followed
+            p.Dispose();
+        }
+        return null;
+    }
 
     // Back from the game: controllers to the launcher again, and when the game ended with an error (it writes 0 when the
     // player quits), the launcher comes back to say so instead of looking as if Play did nothing.
@@ -1536,6 +1557,12 @@ sealed class MainWindow : Window
         try { code = exited.ExitCode; } catch (InvalidOperationException) { code = 0; }
         exited.Dispose();
         if (game == exited) game = null;
+        // The game restarted itself: it still has the screen and the controllers, so the launcher stays out of the way.
+        if (code == 0 && game == null && RestartedGame() is { } restarted)
+        {
+            Follow(restarted);
+            return;
+        }
         UpdateControllerOwnership();
         discord.SetPaused(GameRunning());
         RefreshDisc();
@@ -1559,7 +1586,7 @@ sealed class MainWindow : Window
     // Gamepad buttons: the [controller] keys F10 > Controls edits too (PadMapping). The game reads them at start.
     void BuildPadMapping(StackPanel page)
     {
-        var card = Section(page, "Gamepad buttons", "F10 > Controller edits the same mapping.");
+        var card = Section(page, "Gamepad buttons", "F10 > Controls > Gamepad buttons edits the same mapping.");
         var config = new GameConfig(configPath);
         foreach (var row in PadMapping.Rows)
         {

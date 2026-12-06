@@ -53,11 +53,11 @@
     {
       "id": "display_mode",
       "group": "Screen",
-      "label": "Window",
+      "label": "Display mode",
       "help": "F11 switches in the game. Big Picture mode always starts full screen.",
       "choices": [
-        { "label": "Borderless fullscreen", "set": { "video/display_mode": "\"borderless\"" } },
         { "label": "Window", "set": { "video/display_mode": "\"windowed\"" } },
+        { "label": "Borderless fullscreen", "set": { "video/display_mode": "\"borderless\"" } },
         { "label": "Exclusive fullscreen", "set": { "video/display_mode": "\"exclusive\"" } }
       ],
       "defaults": { "video/display_mode": "\"borderless\"" }
@@ -90,8 +90,8 @@
       "help": "The console's own is 4:3; the others show more of the world, not a stretched picture.",
       "choices": [
         { "label": "Original 4:3", "set": { "video/aspect_mode": "0" } },
-        { "label": "Widescreen 16:9", "set": { "video/aspect_mode": "1" } },
-        { "label": "Fill the screen", "set": { "video/aspect_mode": "2" } },
+        { "label": "16:9", "set": { "video/aspect_mode": "1" } },
+        { "label": "Fill Window", "set": { "video/aspect_mode": "2" } },
         { "label": "Cinematic 2.39:1", "set": { "video/aspect_mode": "3" } }
       ],
       "defaults": { "video/aspect_mode": "2" }
@@ -156,7 +156,7 @@
       "id": "hdr",
       "group": "Picture",
       "label": "HDR",
-      "help": "For an HDR screen with Windows HDR on. Set the brightness in F10 > Video or the FrightWorks launcher.",
+      "help": "For an HDR screen with Windows HDR on. Set the brightness in F10 > Display or the FrightWorks launcher.",
       "choices": [
         { "label": "Off", "set": { "video/hdr": "false" } },
         { "label": "On", "set": { "video/hdr": "true" } }
@@ -347,6 +347,17 @@
         { "label": "Confetti fireworks", "set": { "game/holiday": "\"confetti\"" } }
       ],
       "defaults": { "game/holiday": "\"auto\"" }
+    },
+    {
+      "id": "discord",
+      "group": "Game",
+      "label": "Discord status",
+      "help": "With the Discord app running, your status shows the level you're on and your progress.",
+      "choices": [
+        { "label": "On", "set": { "discord/enabled": "true" } },
+        { "label": "Off", "set": { "discord/enabled": "false" } }
+      ],
+      "defaults": { "discord/enabled": "true" }
     },
     {
       "id": "show_fps",

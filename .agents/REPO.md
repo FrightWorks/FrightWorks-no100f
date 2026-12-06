@@ -125,7 +125,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
   The site links to the README's `#features`: keep that heading.
 - Released builds load from the website by exact URL: the Discord status pictures (`https://frightworks.dev/discord/no100f/<file>.jpg`, listed in `runtime/include/no100f_discord_status.h`) and the game page `https://frightworks.dev/games/no100f/` (the game's and the launcher's Discord status).
   A new picture goes on the site (`public/discord/no100f/` there) before the release that names it; the site never renames or deletes one.
-- A new F10 video setting with a lasting effect belongs in the launcher too, and in `recomplauncher.json`.
+- A new setting with a lasting effect goes in `runtime/include/settings_table.h` first, then in F10, the launcher and `recomplauncher.json`.
 
 **No bypassing security warnings:** do not bypass antivirus or OS warnings, add exclusions or restore quarantined files.
 
@@ -304,6 +304,23 @@ To build old source there, set only the paths that differ with `git restore --so
   F2 with dev tools off is the bare game frame at render size, with no DEV stamp.
 - A Bink movie is open while the handle at `0x80271050` is set; the credits pill shows when the last opened movie is `Credits*.bik`.
 - F10 (`settings_overlay.cpp`) draws its rows with `menu_rows.h`, which reads the pad and keys itself instead of ImGui navigation: it owns the D-pad, left stick, face buttons, shoulders, Start, arrows, Enter, Space, Q/E and Page Up/Down while the list has input (its window has `NoNavInputs`), and hands them back (`MenuRows::Release`) when a prompt, popup or text field takes over or F10 closes. One row per setting, left/right changes it, A activates, X adds a second binding; LB/RB (Q/E) change page, B/Start resume, Y quits. `Describe` after a row fills the details panel.
+  Aurora keeps the pad's X from ImGui (`aurora-main/lib/imgui_sdl_owner.cpp`: ImGui's own use of it leaves child windows in the other menus), so the list reads it from the pads itself (`PadXDown` in `menu_rows.cpp`, the button labelled X).
+- F10's pages are Display, Graphics, Audio, Controls, Game, Extras and About (LAN Play is hidden).
+  Anything bigger than a row is a sub-page a row opens (`SubPage` in `settings_overlay.cpp`: HDR calibration, Graphics > Advanced, the four Controls pages, Game > Speedrun timer and Achievements); B or Esc goes back to the row that opened it.
+  The launcher's game settings are in F10 too, except Match my controller; texture packs, mods, the extras, the achievements reset and updates are still launcher-only.
+- `runtime/include/settings_table.h` lists the settings F10 and RecompLauncher share: id, `Config.toml` key, label, help, choices with their raw values, default, and whether a change applies live or at the next start.
+  F10 draws its next-start rows from it (`DrawNextStartSetting`), and `no100f_settings_table_tests` checks the game's reader and `recomplauncher.json` against it.
+  A next-start setting is only written to `Config.toml` (`RuntimeConfigFile::WriteSetting`), never to the running config, and also needs its line in `StartedRaw` in `settings_overlay.cpp`.
+- A next-start setting that differs from what the game started with gets a Restart tag (`MenuRows::Tag`) and counts in the strip under the page names.
+  R, or a click on the strip, asks to restart; on a pad Y's prompt offers Restart beside Quit.
+  `game_restart.h`: the game quits normally (exit code 0), then `main()` starts the same program again; the new one waits for the old process (`NO100F_RESTART_AFTER` holds its id) so two never share the saves.
+  Linux replaces the process (`execv`); under RecompLauncher there is no restart (it starts the game itself), and F10 says the changes wait for the next start.
+  The launcher follows the restarted game (`MainWindow.Follow`) instead of coming back.
+- F10 opens a folder with `OpenFolder` (`settings_overlay.cpp`), which on Windows starts `explorer.exe` with the path.
+  `SDL_OpenURL` with a folder's `file://` address never returns on the game's thread there (ShellExecute waits for a shell thread) and the game freezes; a web address is fine.
+- The list brings the selected row back into view when its height changes (the restart strip, a resized window), and in a list too short for a section's heading and notes the row itself wins (`menu_rows.cpp`).
+  Under 820 px of width the details go below the list without their title (the row is right above); text too long for that space takes the small font and stops at a whole line.
+  The page names take the widest gap that fits beside the title, else go under it (a 4:3 window); only a window too narrow for them all shows just the current page's name.
   Rebind capture takes every button, and game input stays blocked until the closing button is released.
 - SDL's window and events run on the native main thread and the guest on a worker (`aurora-main/lib/window_owner.cpp`), so dragging or resizing the window doesn't stall the game or audio.
   F10 Quit is a deferred flag; the event queue holds 2048.
@@ -356,16 +373,16 @@ To build old source there, set only the paths that differ with `git restore --so
   With nothing using it, nothing is split or recorded.
   It records the solid scene's camera (projection and viewport of the last perspective draw that wrote depth) to turn depth back into positions.
   `stageview 1` (or F8 > Scene stage view) tints what is drawn before it, `2` shows the solid scene's depth, `3` the ambient occlusion alone, `4` the ink outlines alone.
-- Ambient occlusion (`[video] ambient_occlusion`, percent; experimental; F10 > Video > Experimental and the launcher's Experimental section: Off, Low 35, Medium 65; any other value up to 100, set by hand, shows as its percentage) runs at the scene stage: at half resolution from the depth alone, blurred keeping edges, then multiplied into the solid scene's colour (never its alpha).
+- Ambient occlusion (`[video] ambient_occlusion`, percent; experimental; F10 > Graphics > Experimental and the launcher's Experimental section: Off, Low 35, Medium 65; any other value up to 100, set by hand, shows as its percentage) runs at the scene stage: at half resolution from the depth alone, blurred keeping edges, then multiplied into the solid scene's colour (never its alpha).
   Its tuning is at the top of `scene_stage.cpp`; the angle bias keeps the game's low-poly walls and rocks from darkening at every polygon edge.
   `ao PERCENT` in `devmenu.txt` sets it for one run without changing the setting.
   Its targets exist only while it is on or the occlusion view is showing, and are freed at the next frame.
-- Ink outlines (`[video] ink_outlines`: 0 off, 1 thin, 2 bold; experimental; F10 > Video > Experimental and the launcher's Experimental section) run at the scene stage after the ambient occlusion, from the depth alone: a silhouette is a kink in the inverse depth (flat surfaces have none, even at grazing angles), inked on the nearer side only; Bold is the same test with a wider line, with no creases (inking them tore up small and curved things).
+- Ink outlines (`[video] ink_outlines`: 0 off, 1 thin, 2 bold; experimental; F10 > Graphics > Experimental and the launcher's Experimental section) run at the scene stage after the ambient occlusion, from the depth alone: a silhouette is a kink in the inverse depth (flat surfaces have none, even at grazing angles), inked on the nearer side only; Bold is the same test with a wider line, with no creases (inking them tore up small and curved things).
   A pixel inks only when one side drops away, so things thinner than one line keep their colour; those between one and two lines are mostly black.
   Line width follows the picture's height, and lines fade out from 35 to 80 units.
   Tuning is at the top of `scene_stage.cpp`.
   `ink LEVEL` in `devmenu.txt` sets it for one run without changing the setting.
-- Bloom (`[video] bloom`, percent; experimental; F10 > Video > Experimental and the launcher's Experimental section: Off, Low 40, Medium 70, High 100) makes the game's lights glow: lit windows, lamps and their light cones, fire, the moon, sparkles.
+- Bloom (`[video] bloom`, percent; experimental; F10 > Graphics > Experimental and the launcher's Experimental section: Off, Low 40, Medium 70, High 100) makes the game's lights glow: lit windows, lamps and their light cones, fire, the moon, sparkles.
   Nothing in how the game draws marks its lights (its lit windows are painted textures no brighter than its moonlit paths, its fire and light cones are blended like its fog, its chimney smoke adds light), so brightness or blending would make the wrong things glow.
   They are listed by texture pack name in `no100f_light_textures.cpp`; a draw that samples one is a light.
   With bloom on, the frame also splits after the see-through tail, which marks where the tail ends (`gfx/bloom.cpp`, the scene stage's frames only).
@@ -376,12 +393,12 @@ To build old source there, set only the paths that differ with `git restore --so
   Other platforms (Windows ARM64, macOS) use the stock package and play 2x and 8x as 4x on Vulkan, with a log line.
   A new Dawn version quietly goes back to stock (2x and 8x then play as 4x on Vulkan) until the pins are updated (`docs/testing.md`).
   Pipelines cached for another MSAA setting are skipped, not failed.
-- A launcher Display setting mirrors F10 Video (#91): a new F10 video setting with a lasting effect belongs in both, and in `recomplauncher.json` (RecompLauncher's settings).
+- The launcher's Display and Graphics settings mirror F10's (#91): a new setting with a lasting effect belongs in `settings_table.h`, F10, the launcher and `recomplauncher.json` (RecompLauncher's settings).
 - HDR output (`[video] hdr`, `hdr_paper_white_nits`, `hdr_peak_nits`) is chosen once at startup: a float16 scRGB swapchain that only the final copy writes.
   Only Windows with Direct3D has been checked; Vulkan and Metal have no colour-space chain yet.
   The game stays SDR when `window::hdr_display_state()` says Windows HDR is off for its display (the F10 hint says so); an unknown state changes nothing.
   Moving the window to another monitor or switching Windows HDR while it runs changes nothing until the next start.
-  F10 > Video > HDR calibration (Windows) shows the state, changes the brightness live and draws real scRGB patches.
+  F10 > Display > HDR calibration (Windows) shows the state, changes the brightness live and draws real scRGB patches.
   F2 and F3 captures are the SDR picture whatever HDR is doing.
   `gx_readback_tests` runs the HDR present shader on the real device.
 - On Windows the launcher fills missing HDR keys once, at start after the data import, from the game's display (Windows HDR state, SDR white level, display peak).
@@ -420,7 +437,7 @@ To build old source there, set only the paths that differ with `git restore --so
 - A lower `Avalonia.BuildServices` pin fails restore with NU1605.
 - `Fault` in `launcher/App.cs` is the Continue/Quit dialog; put `.Watch()` on a fire-and-forget `_ = Task()`.
 - The launcher's Settings, Mods and Extras are full-window menus like F10 (`launcher/GameMenu.cs`): a `MenuScreen` with pages (LB/RB, Q/E), one row per setting (`ChoiceRow`, `ToggleRow`, `ActionRow`), a details panel and a prompt bar with the game's `Play/button_icons` (text chips when they're missing). A visible menu takes the pad actions itself (`ControllerNavigation.Dispatch`); dialogs keep the generic focus walk. Only the open page is in the visual tree: reach rows on other pages through `MenuScreen.Pages` (logical tree), and test "on the open page" with `IsAttachedToVisualTree`, not `IsEffectivelyVisible`.
-- Display mirrors F10 Video: the same 12 `resolution_multiplier` values (compared as numbers), and 120/180 fps caps resolution at 4x.
+- Display mirrors F10's Display page: the same 12 `resolution_multiplier` values (compared as numbers), and 120/180 fps caps resolution at 4x.
   Missing keys fall back as the game does: resolution 2.25, aspect Fill unless `widescreen=false` or `force_16_9`.
 
 **RecompLauncher** (https://recomplauncher.com; its developer docs are in the launcher and the site's developer hub)

@@ -588,6 +588,15 @@ target_compile_features(no100f_recomplauncher_tests PRIVATE cxx_std_17)
 add_test(NAME no100f_recomplauncher_tests COMMAND no100f_recomplauncher_tests
     "${CMAKE_CURRENT_LIST_DIR}/../../recomplauncher-achievements.json")
 
+# F10's settings table against RecompLauncher's settings screen and the config reader.
+add_executable(no100f_settings_table_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_settings_table_tests.cpp")
+target_include_directories(no100f_settings_table_tests PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/include"
+    "${CMAKE_CURRENT_LIST_DIR}/third_party/toml11")
+target_compile_features(no100f_settings_table_tests PRIVATE cxx_std_20)
+add_test(NAME no100f_settings_table_tests COMMAND no100f_settings_table_tests
+    "${CMAKE_CURRENT_LIST_DIR}/../../recomplauncher.json")
+
 add_executable(no100f_achievement_icons_tests
     "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_achievement_icons_tests.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/src/no100f_achievement_icons.cpp")

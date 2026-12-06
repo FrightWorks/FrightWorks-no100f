@@ -2,6 +2,9 @@
 
 #include "overlay_theme.h"
 
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_stdinc.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -26,6 +29,8 @@ struct State {
     bool activate = false;
     bool second = false;
     bool scroll = false;  // bring the selected row into view
+    float listHeight = 0.0f;  // the list's height last frame: when it changes, the selected row comes back into view
+    bool padX = true;  // the pad's X was down last frame (true at first: a held X isn't a press)
     bool pad = false;
     bool lastRowSelected = false;
     Kind selectedKind = Kind::None;
@@ -34,6 +39,7 @@ struct State {
     // A section title right above the next row: scrolled into view with it.
     float sectionTop = 0.0f;
     int sectionRow = -1;
+    std::string tag;  // for the next row (Tag)
 } s;
 
 // Keys the list reads itself while it has input (ImGui's navigation must not act on them too).
@@ -43,7 +49,8 @@ constexpr ImGuiKey kOwnedKeys[] = {
     ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceRight, ImGuiKey_GamepadFaceLeft, ImGuiKey_GamepadFaceUp,
     ImGuiKey_GamepadL1, ImGuiKey_GamepadR1, ImGuiKey_GamepadStart,
     ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow,
-    ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_Q, ImGuiKey_E, ImGuiKey_PageUp, ImGuiKey_PageDown,
+    ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_Q, ImGuiKey_E, ImGuiKey_R, ImGuiKey_PageUp,
+    ImGuiKey_PageDown,
 };
 
 constexpr ImGuiInputFlags kMoveRepeat = ImGuiInputFlags_Repeat | ImGuiInputFlags_RepeatRateNavMove;
@@ -95,6 +102,8 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const int index = s.next++;
+    const std::string tag = std::move(s.tag);
+    s.tag.clear();
     r.selected = index == s.selected;
     r.disabled = (g.CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
     s.lastRowSelected = r.selected;
@@ -110,6 +119,9 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
         ImRect target = r.bb;
         if (s.sectionRow == index) target.Min.y = std::min(target.Min.y, s.sectionTop);
         if (index == 0) target.Min.y = window->DC.CursorStartPos.y - window->WindowPadding.y;  // the first row: the very top
+        // In a list too short for all of that (a small window), the row itself comes first.
+        const float room = window->InnerRect.GetHeight() - g.Style.ItemSpacing.y * 2.0f;
+        target.Min.y = std::min(r.bb.Min.y, std::max(target.Min.y, target.Max.y - room));
         ImGui::ScrollToRectEx(window, target, ImGuiScrollFlags_KeepVisibleEdgeY);
         s.scroll = false;
     }
@@ -157,13 +169,26 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
         list->AddImage(icon, top, ImVec2(top.x + side, top.y + side));
         labelX += side + Px(10);
     }
+    // A tag sits right after the name, which gives way to it when the two don't fit.
+    ImFont* tagFont = Small();
+    const float tagWidth =
+        tag.empty() ? 0.0f : tagFont->CalcTextSizeA(tagFont->FontSize, FLT_MAX, 0.0f, tag.c_str()).x + Px(16);
     const ImVec2 textMin(labelX, textY);
-    const ImVec2 textMax(r.value.Min.x - Px(12), textY + font->FontSize);
+    const ImVec2 textMax(r.value.Min.x - Px(12) - (tag.empty() ? 0.0f : tagWidth + Px(10)), textY + font->FontSize);
     ImGui::PushFont(font);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(Col(r.selected ? Colour::Cream : Colour::CreamDim)));
     ImGui::RenderTextEllipsis(list, textMin, textMax, textMax.x, textMax.x, name.c_str(), nullptr, nullptr);
     ImGui::PopStyleColor();
     ImGui::PopFont();
+    if (!tag.empty()) {
+        const float nameWidth = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, name.c_str()).x;
+        const float x = std::round(std::min(labelX + nameWidth, textMax.x) + Px(10));
+        const float h = std::round(tagFont->FontSize + Px(6));
+        const float y = std::round((r.bb.Min.y + r.bb.Max.y - h) * 0.5f);
+        list->AddRect(ImVec2(x, y), ImVec2(x + tagWidth, y + h), UiCol(Colour::Gold, 0.9f), h * 0.5f, 0, Px(1.2f));
+        list->AddText(tagFont, tagFont->FontSize, ImVec2(x + Px(8), std::round(y + (h - tagFont->FontSize) * 0.5f)),
+                      UiCol(Colour::Gold), tag.c_str());
+    }
     return true;
 }
 
@@ -212,6 +237,28 @@ ImRect Pill(ImDrawList* list, ImVec2 min, ImVec2 max, const char* text, bool lit
 
 } // namespace
 
+// The pad's X (the button printed X: west on most pads, the top one on Nintendo's). Aurora keeps it from ImGui
+// (imgui_sdl_owner.cpp: ImGui's own use of it leaves child windows in the other menus), so the list reads it from the
+// pads itself, as the rebind prompt does. Not while another window has the keyboard focus.
+static bool PadXDown() {
+    if (SDL_GetKeyboardFocus() == nullptr) return false;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    bool down = false;
+    for (int i = 0; ids != nullptr && i < count && !down; ++i) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);  // only pads already open (aurora opens them)
+        if (pad == nullptr) continue;
+        SDL_GamepadButton x = SDL_GAMEPAD_BUTTON_WEST;
+        for (const SDL_GamepadButton face : {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
+                                             SDL_GAMEPAD_BUTTON_NORTH}) {
+            if (SDL_GetGamepadButtonLabel(pad, face) == SDL_GAMEPAD_BUTTON_LABEL_X) x = face;
+        }
+        down = SDL_GetGamepadButton(pad, x);
+    }
+    SDL_free(ids);
+    return down;
+}
+
 void Begin(bool input) {
     ImGuiContext& g = *GImGui;
     s.input = input;
@@ -223,8 +270,15 @@ void Begin(bool input) {
     s.title.clear();
     s.text.clear();
     s.sectionRow = -1;
+    s.tag.clear();
+    // The list got shorter or taller (a strip above it came or went, the window was resized).
+    if (const float height = ImGui::GetWindowHeight(); height != s.listHeight) {
+        s.listHeight = height;
+        s.scroll = true;
+    }
     if (!input) {
         ReleaseKeys();
+        s.padX = true;  // an X held while a prompt or popup had the input isn't a press when the list gets it back
         return;
     }
     for (const ImGuiKey key : kOwnedKeys) {
@@ -241,12 +295,17 @@ void Begin(bool input) {
     s.activate = KeyPressed(ImGuiKey_NavGamepadActivate, ImGuiInputFlags_None) || KeyPressed(ImGuiKey_Enter, ImGuiInputFlags_None) ||
                  KeyPressed(ImGuiKey_KeypadEnter, ImGuiInputFlags_None) || KeyPressed(ImGuiKey_Space, ImGuiInputFlags_None);
     s.second = KeyPressed(ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_None);
+    const bool padX = PadXDown();
+    const bool padXPressed = padX && !s.padX;
+    s.padX = padX;
+    if (padXPressed) s.second = true;
 
     // Which prompts to show: the last thing used.
     for (int key = ImGuiKey_Gamepad_BEGIN; key < ImGuiKey_Gamepad_END; ++key) {
         if (key >= ImGuiKey_GamepadLStickLeft && key <= ImGuiKey_GamepadRStickDown) continue;  // a drifting stick isn't a use
         if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) s.pad = true;
     }
+    if (padXPressed) s.pad = true;
     if (ImGui::GetKeyData(ImGuiKey_GamepadLStickUp)->Down || ImGui::GetKeyData(ImGuiKey_GamepadLStickDown)->Down ||
         ImGui::GetKeyData(ImGuiKey_GamepadLStickLeft)->Down || ImGui::GetKeyData(ImGuiKey_GamepadLStickRight)->Down) {
         s.pad = true;
@@ -595,6 +654,8 @@ bool TextField(const char* label, std::string& text) {
     window->DC.CursorPos = after;
     return committed;
 }
+
+void Tag(const char* text) { s.tag = text != nullptr ? text : ""; }
 
 void Describe(const char* text) {
     if (!s.lastRowSelected || text == nullptr || text[0] == '\0') return;

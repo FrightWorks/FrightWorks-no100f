@@ -59,7 +59,7 @@ sealed class HdrWindow : Window
                                "temporarily until its detail returns; high targets may be clipped by the display.", 680));
         body.Children.Add(illustration);
         body.Children.Add(Note("These are SDR illustrations, not HDR test patterns or measured nit levels. For live scRGB " +
-                               "patterns, use Windows HDR and the game's Direct3D output, then F10 > Video > HDR calibration.", 680));
+                               "patterns, use Windows HDR and the game's Direct3D output, then F10 > Display > HDR calibration.", 680));
         body.Children.Add(Note(status, 680));
         body.Children.Add(Note("Windows/desktop settings are never changed.", 680));
         body.Children.Add(new PlankButton("Done", (_, _) => Close(), primary: true));

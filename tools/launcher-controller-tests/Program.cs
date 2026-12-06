@@ -337,19 +337,19 @@ static class LauncherControllerTests
         Check(settings.SelectedTab == 0, "LB did not go back to Display.");
         Press(w, LauncherButtons.Previous);
         Check(settings.SelectedTab == 0, "LB on the first page wrapped or left it.");
-        // Extras has pages too: Discs, Textures, Game, Folders, About.
+        // Extras has pages too: Discs, Textures, Game, Folders, About, Achievements.
         Press(w, LauncherButtons.Back);
         Check(!settings.IsVisible && w.OpenMenu == null, "Back did not close Settings.");
         w.ShowBoard("extras"); Pump();
         var extras = w.boards["extras"];
         Check(extras.SelectedTab == 0 && extras.Selected != null, "Extras did not open on Discs with a row selected.");
-        foreach (int tab in new[] { 1, 2, 3, 4, 4 })
+        foreach (int tab in new[] { 1, 2, 3, 4, 5, 5 })
         {
             Press(w, LauncherButtons.Next);
             Check(extras.SelectedTab == tab && extras.Selected != null && extras.Selected.IsFocused, $"RB in Extras did not reach page {tab} (or wrapped).");
         }
         Press(w, LauncherButtons.Previous);
-        Check(extras.SelectedTab == 3, "LB in Extras did not go back to Folders.");
+        Check(extras.SelectedTab == 4, "LB in Extras did not go back to About.");
         Shot(w, "Extras-focus");
         extras.SelectTab(0);
         Press(w, LauncherButtons.Back);

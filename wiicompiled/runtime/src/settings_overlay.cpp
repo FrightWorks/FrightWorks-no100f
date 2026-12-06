@@ -25,6 +25,8 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "input_bindings.h"
 #include "music_attenuation.h"
 #include "runtime_config.h"
+#include "settings_table.h"
+#include "game_restart.h"
 #include "display_settings.h"
 #include <dolphin/gx/GXAurora.h>
 #include "runtime_log.h"
@@ -102,9 +104,23 @@ const char* GraphicsApiDisplayName() {
 }
 
 bool g_topBarVisible = false;
-bool g_hdrCalibrationOpen = false;
+// A page inside a page (HDR calibration in Display, the button list in Controls...): B, Esc or Back go back to the
+// page, on the row that opened it.
+enum class SubPage {
+    None, HdrCalibration, GraphicsAdvanced, GamepadButtons, Keyboard, WiiRemotes, Expressions, Speedrun, Achievements,
+};
+SubPage g_subPage = SubPage::None;
+int g_subPageReturnRow = 0;
 AuroraHdrCalibration g_hdrCalibrationFrame{};
 bool g_exitPromptOpen = false;
+// The quit prompt asks about a restart only ("Restart now", for the settings that wait for one).
+bool g_exitPromptRestart = false;
+// HDR is read once, at start: the row is tagged while the saved value differs.
+const bool g_hdrAtStart = RuntimeConfigFile::Hdr();
+// The tag on a row whose change waits for a restart (MenuRows::Tag).
+constexpr const char* kRestartTag = "Restart";
+// The notice line (F2's "Screenshot saved"), defined with the screenshot code.
+void ShowNotice(std::string text, std::filesystem::path file = {});
 bool g_rumbleEnabled = RuntimeConfigFile::RumbleEnabled(true);
 int g_controllerPort = 0;
 float g_resolutionScale = RuntimeConfigFile::ResolutionMultiplier(2.25f);  // main.cpp's default (1080p)
@@ -142,7 +158,7 @@ std::string g_fullscreenMonitor = RuntimeConfigFile::FullscreenDisplay();
 bool g_skipUnreadyPipelines = RuntimeConfigFile::SkipUnreadyPipelines(true);
 bool g_disableCopyFilter = RuntimeConfigFile::DisableCopyFilter(true);
 bool g_showFps = RuntimeConfigFile::ShowFps(false);  // off unless turned on
-// F10 > Speedrun (no100f_speedrun.h).
+// F10 > Game > Speedrun timer (no100f_speedrun.h).
 bool g_speedrunOverlay = RuntimeConfigFile::SpeedrunOverlay();
 int g_speedrunCategory = no100f_speedrun::CategoryIndex(RuntimeConfigFile::SpeedrunCategory());
 int g_speedrunSplits = RuntimeConfigFile::SpeedrunSplits();
@@ -204,29 +220,87 @@ constexpr auto kCursorAutoHideDelay = std::chrono::seconds(5);
 Clock::time_point g_lastMouseActivity{Clock::now()};
 bool g_cursorHidden = false;
 
+// The names, values and details of the settings with a fixed list of values come from the settings table
+// (settings_table.h), which RecompLauncher's settings screen is checked against too.
+constexpr const SettingsTable::Setting& TableSetting(std::string_view id) {
+    const SettingsTable::Setting* setting = SettingsTable::Find(id);
+    if (setting == nullptr) throw "settings_table.h has no such setting";  // a compile error where the id is fixed
+    return *setting;
+}
+
+// A raw value without its quotes ("\"auto\"" is auto).
+constexpr std::string_view Unquoted(std::string_view raw) {
+    return raw.size() >= 2 && raw.front() == '"' && raw.back() == '"' ? raw.substr(1, raw.size() - 2) : raw;
+}
+
+// A raw value that is a plain number ("2.25"): its digits over a power of ten, the float the literal would be.
+constexpr float RawNumber(std::string_view raw) {
+    float digits = 0.0f;
+    float scale = 1.0f;
+    bool fraction = false;
+    for (const char c : raw) {
+        if (c == '.' && !fraction) {
+            fraction = true;
+            continue;
+        }
+        if (c < '0' || c > '9') throw "not a number";
+        digits = digits * 10.0f + static_cast<float>(c - '0');
+        if (fraction) scale *= 10.0f;
+    }
+    return digits / scale;
+}
+
+constexpr const SettingsTable::Setting& kDisplayModeSetting = TableSetting("display_mode");
+constexpr const SettingsTable::Setting& kResolutionSetting = TableSetting("resolution");
+constexpr const SettingsTable::Setting& kAspectSetting = TableSetting("aspect");
+constexpr const SettingsTable::Setting& kFrameInterpolationSetting = TableSetting("frame_interpolation");
+
+// By AuroraDisplayMode: the Display mode row's index is the mode.
 constexpr std::array<std::string_view, 3> kDisplayModeConfigNames = {
-    "windowed", "borderless", "exclusive",
+    Unquoted(kDisplayModeSetting.choices[0].raw), Unquoted(kDisplayModeSetting.choices[1].raw),
+    Unquoted(kDisplayModeSetting.choices[2].raw),
 };
+static_assert(kDisplayModeSetting.count == kDisplayModeConfigNames.size() &&
+                  kDisplayModeConfigNames[AURORA_DISPLAY_MODE_WINDOWED] == "windowed" &&
+                  kDisplayModeConfigNames[AURORA_DISPLAY_MODE_BORDERLESS] == "borderless" &&
+                  kDisplayModeConfigNames[AURORA_DISPLAY_MODE_EXCLUSIVE] == "exclusive",
+              "settings_table.h lists the display modes in AuroraDisplayMode's order");
 
 // Render heights: 1x is 480 lines in every aspect (DisplaySettings), the width follows the aspect.
-constexpr std::array<ResolutionItem, 12> kResolutions = {{
-    {"Auto (screen size)", 0.0f}, {"0.5x (240p)", 0.5f}, {"0.75x (360p)", 0.75f}, {"1x (480p)", 1.0f},
-    {"1.5x (720p)", 1.5f}, {"2x (960p)", 2.0f}, {"2.25x (1080p)", 2.25f}, {"3x (1440p)", 3.0f},
-    {"4x (1920p)", 4.0f}, {"4.5x (4K)", 4.5f}, {"6x (2880p)", 6.0f}, {"8x (3840p)", 8.0f},
-}};
+constexpr std::array<ResolutionItem, 12> kResolutions = [] {
+    std::array<ResolutionItem, 12> items{};
+    for (size_t i = 0; i < items.size(); ++i) {
+        items[i] = {kResolutionSetting.choices[i].label, RawNumber(kResolutionSetting.choices[i].raw)};
+    }
+    return items;
+}();
+static_assert(kResolutionSetting.count == kResolutions.size());
 
 struct AspectItem {
     const char* label;
     int32_t mode;
 };
-constexpr std::array<AspectItem, 4> kAspects = {{
-    {"Original 4:3", DisplaySettings::kAspect4x3},
-    {"16:9", DisplaySettings::kAspect16x9},
-    {"Fill Window", DisplaySettings::kAspectFill},
-    {"Cinematic 2.39:1", DisplaySettings::kAspectCinematic},
-}};
+constexpr std::array<AspectItem, 4> kAspects = [] {
+    std::array<AspectItem, 4> items{};
+    for (size_t i = 0; i < items.size(); ++i) {
+        items[i] = {kAspectSetting.choices[i].label, static_cast<int32_t>(RawNumber(kAspectSetting.choices[i].raw))};
+    }
+    return items;
+}();
+static_assert(kAspectSetting.count == kAspects.size() && kAspects[0].mode == DisplaySettings::kAspect4x3 &&
+                  kAspects[1].mode == DisplaySettings::kAspect16x9 && kAspects[2].mode == DisplaySettings::kAspectFill &&
+                  kAspects[3].mode == DisplaySettings::kAspectCinematic,
+              "settings_table.h's picture shapes are DisplaySettings' aspects");
 
-constexpr std::array<uint32_t, 3> kFrameInterpolationTargetFps{0, 120, 180};
+constexpr std::array<uint32_t, 3> kFrameInterpolationTargetFps = [] {
+    std::array<uint32_t, 3> rates{};
+    for (size_t i = 0; i < rates.size(); ++i) {
+        rates[i] = static_cast<uint32_t>(RawNumber(kFrameInterpolationSetting.choices[i].raw));
+    }
+    return rates;
+}();
+static_assert(kFrameInterpolationSetting.count == kFrameInterpolationTargetFps.size() &&
+              kFrameInterpolationTargetFps[0] == 0);
 
 bool IsHighResolutionScale(float scale) {
     return std::fabs(scale - 6.0f) < 0.001f || std::fabs(scale - 8.0f) < 0.001f;
@@ -300,16 +374,20 @@ std::string NativeBindingConfig(uint32_t binding) {
 Clock::time_point g_panelOpenedAt{};
 bool g_panelFocusPending = false;
 bool g_panelOpenedByPad = false;
-// HDR calibration is a page inside the Video page: the row that opened it gets the selection back when it closes.
-int g_hdrCalibrationReturnRow = 0;
 // The controller button that closed the board is still down: the game mustn't take it for a press (B = dig).
 bool g_gameInputHeldBack = false;
 
-void CloseHdrCalibration() {
-    if (!g_hdrCalibrationOpen) return;
-    g_hdrCalibrationOpen = false;
+void OpenSubPage(SubPage page) {
+    g_subPageReturnRow = MenuRows::Selected();
+    g_subPage = page;
+    MenuRows::Select(0);
+}
+
+void CloseSubPage() {
+    if (g_subPage == SubPage::None) return;
+    g_subPage = SubPage::None;
     g_hdrCalibrationFrame = {};
-    MenuRows::Select(g_hdrCalibrationReturnRow);
+    MenuRows::Select(g_subPageReturnRow);
 }
 
 void SetTopBarVisible(bool visible) {
@@ -317,7 +395,7 @@ void SetTopBarVisible(bool visible) {
         return;
     }
     g_topBarVisible = visible;
-    if (!visible) CloseHdrCalibration();
+    if (!visible) CloseSubPage();
     if (visible) {
         g_panelOpenedAt = Clock::now();
         g_panelFocusPending = true;
@@ -435,6 +513,7 @@ void ApplyConfiguredMappings() {
 }
 
 bool g_wiiRemotesEnabled = RuntimeConfigFile::WiiRemotesEnabled(true);
+const bool g_wiiRemotesAtStart = g_wiiRemotesEnabled;  // the driver switch is read once, at start
 bool g_wiiContinuousScan = RuntimeConfigFile::WiiContinuousScanEnabled(false);
 
 // Accelerometer readout and zero-point calibration for a bare remote / remote + Nunchuk.
@@ -481,10 +560,11 @@ void DrawWiiRemoteAccelerometer(uint32_t port) {
 // Wii Remotes (Bluetooth): driver switch, pairing help, continuous scanning and the port's controller kind.
 void DrawWiiRemoteSettings(uint32_t selectedGamePort) {
     MenuRows::Section("Wii Remotes (Bluetooth)");
+    if (g_wiiRemotesEnabled != g_wiiRemotesAtStart) MenuRows::Tag(kRestartTag);
     if (MenuRows::Toggle("Use Wii Remotes and Wii U Pro Controllers", &g_wiiRemotesEnabled)) {
         RuntimeConfigFile::SetWiiRemotesEnabled(g_wiiRemotesEnabled);
     }
-    MenuRows::Describe("Takes effect on the next launch. Turn this off if you use a Mayflash DolphinBar.\n\nPairing: Windows "
+    MenuRows::Describe("Takes effect when the game restarts. Turn this off if you use a Mayflash DolphinBar.\n\nPairing: Windows "
                        "Settings > Bluetooth > Add device, then press 1+2 (or the red SYNC button) on the remote. Leave the "
                        "PIN empty. A remote that was paired before also needs to be turned on with 1+2 or SYNC.");
     if (MenuRows::Toggle("Keep scanning for Wii Remotes", &g_wiiContinuousScan)) {
@@ -553,7 +633,7 @@ void DrawWiiRemoteSettings(uint32_t selectedGamePort) {
             MenuRows::Info("Raw ZL / ZR", text);
             MenuRows::Note("Capitals = held. A button that never turns to capitals while held isn't reaching SDL at all (a "
                            "driver problem, not a mapping one). This pad uses Nintendo's own layout (a/b/x/y as labelled); "
-                           "the button mapping above doesn't apply to it.");
+                           "the button mapping (Gamepad buttons) doesn't apply to it.");
         }
     }
     if (kind == WiiRemoteInput::Kind::Remote || kind == WiiRemoteInput::Kind::RemoteWithNunchuk ||
@@ -838,6 +918,7 @@ void DrawKeyboardSettings() {
 // Expressions in Dolphin's syntax, combined with the button mapping.
 void DrawExpressionSettings() {
     MenuRows::Section("Expressions (Dolphin syntax)");
+    DrawPortChoice("The expressions on this page are for the port chosen here.");
     MenuRows::Note("Optional. An expression's result is combined with the button mapping: the operators ! & | ^ and the "
                    "functions if, min, max, clamp, timer, toggle, hold, tap, pulse, smooth and deadzone work as in Dolphin.");
 
@@ -941,12 +1022,29 @@ void DrawXboxButtonSettings() {
 
 void DrawGamepadSettings(uint32_t selectedGamePort);
 
-// Controller page: the port, its controller and its buttons.
+// Controls page: the port and its controller. The buttons, the keyboard, Wii Remotes and expressions have their own
+// pages, opened from the rows at the end.
 void DrawControllerSettings() {
     MenuRows::Section("Controller");
     DrawPortChoice("Every connected gamepad controls Scooby (player 1), mapped for its type. The settings on this page "
-                   "are for the port chosen here.");
-    DrawGamepadSettings(static_cast<uint32_t>(g_controllerPort));
+                   "and the pages under it are for the port chosen here.");
+    const auto port = static_cast<uint32_t>(g_controllerPort);
+    DrawGamepadSettings(port);
+
+    MenuRows::Section("Buttons and devices");
+    if (MenuRows::Action("Gamepad buttons")) OpenSubPage(SubPage::GamepadButtons);
+    MenuRows::Describe("Button presets (GameCube, Original Xbox, Classic Controller Pro, PlayStation), each button of this "
+                       "port's controller, and how far a trigger or stick has to go.");
+    uint32_t keyCount = 0;
+    if (MenuRows::Action("Keyboard and mouse", PADGetKeyButtonBindings(port, &keyCount) != nullptr ? "On" : "Off")) {
+        OpenSubPage(SubPage::Keyboard);
+    }
+    MenuRows::Describe("Play with the keyboard and mouse, together with a gamepad, and choose the keys.");
+    if (g_wiiRemotesEnabled != g_wiiRemotesAtStart) MenuRows::Tag(kRestartTag);
+    if (MenuRows::Action("Wii Remotes")) OpenSubPage(SubPage::WiiRemotes);
+    MenuRows::Describe("Wii Remotes and Wii U Pro Controllers over Bluetooth: pairing, scanning and calibration.");
+    if (MenuRows::Action("Expressions")) OpenSubPage(SubPage::Expressions);
+    MenuRows::Describe("For advanced mappings: Dolphin's input expressions, combined with the button mapping.");
 }
 
 void DrawGamepadSettings(uint32_t selectedGamePort) {
@@ -980,23 +1078,27 @@ void DrawGamepadSettings(uint32_t selectedGamePort) {
     MenuRows::Describe("On: A jump, X head smash, B dig / enter / talk and back in menus, Y on-screen display, LT gum, RT run, "
                        "White soap bubble (LB), Black sneak (RB), Start pause; Black and White work together with the "
                        "triggers. The hints say so too from the next level load.\n\nOff (GameCube): B head smash and back, X "
-                       "dig, Z + L bubble, Z + R sneak.\n\nGamepads only; the buttons below stay in GameCube buttons either way.");
+                       "dig, Z + L bubble, Z + R sneak.\n\nGamepads only; Gamepad buttons stays in GameCube buttons either way.");
     if (RuntimeConfigFile::XboxOriginalLayout()) {
         DrawXboxButtonSettings();
     }
     DrawRumbleSettings();  // shown with no controller connected too
     controller_mapping_wizard::DrawSetupList();
-    if (controllerCount == 0) {
+}
+
+// Controls > Gamepad buttons: the presets, and each button of the port's controller.
+void DrawGamepadButtonSettings(uint32_t selectedGamePort) {
+    MenuRows::Section("Gamepad buttons");
+    DrawPortChoice("The buttons on this page are for the port chosen here.");
+    if (PADCount() == 0) {
         MenuRows::Note("Connect a controller to change its buttons.");
-        DrawWiiRemoteSettings(selectedGamePort);
         return;
     }
 
     uint32_t mappingCount = 0;
     PADButtonMapping* mappings = PADGetButtonMappings(selectedGamePort, &mappingCount);
     if (mappings == nullptr || mappingCount != PAD_BUTTON_COUNT) {
-        MenuRows::Note("Choose a controller for this port to change its buttons.");
-        DrawWiiRemoteSettings(selectedGamePort);
+        MenuRows::Note("Choose a controller for this port (on the Controls page) to change its buttons.");
         return;
     }
 
@@ -1106,8 +1208,6 @@ void DrawGamepadSettings(uint32_t selectedGamePort) {
         if (altBound) drawThreshold(altIt, true);
         ImGui::PopID();
     }
-    DrawWiiRemoteSettings(selectedGamePort);
-    DrawExpressionSettings();
 }
 
 void DrawAudioSettings() {
@@ -1229,8 +1329,139 @@ void DrawLanPlaySettings() {
     }
 }
 
+// The settings the game reads once, when it starts (settings_table.h, Apply::NextStart): their rows change Config.toml
+// only, and say so until the game has restarted with the new value. `started` is what this run goes by.
+struct NextStartSetting {
+    const SettingsTable::Setting* setting;
+    std::string started;
+    std::string saved;
+};
+
+// What the game started with, as Config.toml would say it. Every NextStart setting of the table has its line here.
+std::string StartedRaw(const SettingsTable::Setting& setting) {
+    const std::string_view id = setting.id;
+    const auto flag = [](bool value) { return std::string(value ? "true" : "false"); };
+    const auto text = [](const std::string& value) { return '"' + value + '"'; };
+    if (id == "fps60") return flag(RuntimeConfigFile::Fps60());
+    if (id == "hd_textures") return flag(RuntimeConfigFile::TextureReplacements());
+    if (id == "msaa") return std::to_string(RuntimeConfigFile::Msaa());
+    if (id == "sharp_font") return flag(RuntimeConfigFile::SharpFont());
+    if (id == "sharp_icons") return flag(RuntimeConfigFile::SharpIcons());
+    if (id == "graphics_api") return text(RuntimeConfigFile::GraphicsApi());
+    if (id == "holiday") return text(RuntimeConfigFile::Holiday());
+    if (id == "discord") return flag(RuntimeConfigFile::DiscordPresenceEnabled());
+    // The file's value: NO100F_DEV_TOOLS can decide it for one run (RuntimeConfigFile::DevTools).
+    if (id == "dev_tools") return flag(RuntimeConfigFile::Get().devTools.value_or(false));
+    return setting.fallback;
+}
+
+std::vector<NextStartSetting>& NextStartSettings() {
+    // Nothing changes these in the loaded settings while the game runs, so the first look is still the start's.
+    static std::vector<NextStartSetting> list = [] {
+        std::vector<NextStartSetting> found;
+        for (const SettingsTable::Setting& setting : SettingsTable::kSettings) {
+            if (setting.apply != SettingsTable::Apply::NextStart) continue;
+            const std::string started = StartedRaw(setting);
+            found.push_back({&setting, started, started});
+        }
+        return found;
+    }();
+    return list;
+}
+
+bool NextStartPending(std::string_view id) {
+    for (const NextStartSetting& entry : NextStartSettings()) {
+        if (id == entry.setting->id) return entry.saved != entry.started;
+    }
+    return false;
+}
+
+// A setting whose two values are a plain On and Off is drawn as a switch. `on`: On's place.
+bool IsSwitch(const SettingsTable::Setting& setting, int& on) {
+    if (setting.count != 2) return false;
+    for (int i = 0; i < 2; ++i) {
+        if (std::string_view(setting.choices[i].label) == "On" && std::string_view(setting.choices[1 - i].label) == "Off") {
+            on = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+// The row of a start-only setting. True when it changed.
+bool DrawNextStartSetting(std::string_view id) {
+    for (NextStartSetting& entry : NextStartSettings()) {
+        const SettingsTable::Setting& setting = *entry.setting;
+        if (id != setting.id) continue;
+        if (entry.saved != entry.started) MenuRows::Tag(kRestartTag);
+        int index = SettingsTable::IndexOf(setting, entry.saved);
+        const int before = index;
+        int on = 0;
+        if (index >= 0 && IsSwitch(setting, on)) {
+            bool value = index == on;
+            if (MenuRows::Toggle(setting.label, &value)) index = value ? on : 1 - on;
+        } else {
+            // A value set by hand in Config.toml that is none of the choices shows as it is written.
+            const std::string custom(Unquoted(entry.saved));
+            MenuRows::Choice(setting.label, &index, static_cast<int>(setting.count), [&](int i) {
+                return i >= 0 ? setting.choices[static_cast<size_t>(i)].label : custom.c_str();
+            });
+        }
+        const bool changed = index >= 0 && index != before;
+        if (changed) {
+            const char* raw = setting.choices[static_cast<size_t>(index)].raw;
+            if (RuntimeConfigFile::WriteSetting(setting.section, setting.key, raw)) entry.saved = raw;
+            else ShowNotice("Couldn't save the setting (see the log)");
+        }
+        MenuRows::Describe(setting.help);
+        MenuRows::Describe(entry.saved != entry.started ? "Changed: the game uses it after a restart."
+                                                        : "A change here takes effect when the game restarts.");
+        return changed;
+    }
+    return false;
+}
+
+// The game reads 4:3 versus widescreen once, at boot.
+bool AspectRestartPending() {
+    return (DisplaySettings::Latest().aspect != DisplaySettings::kAspect4x3) != DisplaySettings::GameWidescreen();
+}
+
+// How many changed settings wait for a restart: the strip under F10's tabs counts them.
+int PendingRestartCount() {
+    int count = 0;
+    for (const NextStartSetting& entry : NextStartSettings()) {
+        if (entry.saved != entry.started) ++count;
+    }
+    if (RuntimeConfigFile::Hdr() != g_hdrAtStart) ++count;
+    if (g_wiiRemotesEnabled != g_wiiRemotesAtStart) ++count;
+    if (AspectRestartPending()) ++count;
+    return count;
+}
+
+// Shows a folder in the system's file manager. On Windows Explorer is started as a program (as ShowInExplorer does):
+// asking the shell to open the folder itself (SDL_OpenURL) never comes back on the game's thread, and the game freezes.
+void OpenFolder(const std::filesystem::path& folder) {
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const std::string text = RuntimeConfigFile::PathToUtf8(folder);
 #if defined(_WIN32)
-// HDR calibration: a page inside the Video page (B, Esc or Back go back to it), with live test patches the renderer
+    std::wstring path = folder.wstring();
+    for (wchar_t& c : path) {
+        if (c == L'/') c = L'\\';
+    }
+    // No separator at the end: before the closing quote it would count as an escape.
+    while (path.size() > 3 && path.back() == L'\\') path.pop_back();
+    const std::wstring args = L"\"" + path + L"\"";
+    const bool opened = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(), nullptr,
+                                                               SW_SHOWNORMAL)) > 32;
+#else
+    const bool opened = SDL_OpenURL(no100f_speedrun::FileUrl(text).c_str());
+#endif
+    if (!opened) ShowNotice("Couldn't open " + text);
+}
+
+#if defined(_WIN32)
+// HDR calibration: a page inside the Display page (B, Esc or Back go back to it), with live test patches the renderer
 // fills in HDR (g_hdrCalibrationFrame).
 void DrawHdrCalibration() {
     using namespace OverlayTheme;
@@ -1241,6 +1472,7 @@ void DrawHdrCalibration() {
     float peak = RuntimeConfigFile::HdrPeakNits();
     static bool saveFailed = false;
     bool brightnessChanged = false;
+    if (hdr != g_hdrAtStart) MenuRows::Tag(kRestartTag);
     if (MenuRows::Toggle("HDR on next start", &hdr)) saveFailed = !RuntimeConfigFile::SetHdr(hdr);
     MenuRows::Describe("Turning HDR on or off takes effect after a restart. Windows HDR settings are not changed.");
     MenuRows::Info("Display", aurora_get_hdr_display_name());
@@ -1295,7 +1527,7 @@ void DrawHdrCalibration() {
         const auto max = ImGui::GetItemRectMax();
         auto* list = ImGui::GetWindowDrawList();
         list->AddRectFilled(min, max, IM_COL32(0, 0, 0, 255), Px(6));
-        if (ready && g_hdrCalibrationOpen && ImGui::IsItemVisible()) {
+        if (ready && g_subPage == SubPage::HdrCalibration && ImGui::IsItemVisible()) {
             const auto clipMin = list->GetClipRectMin();
             const auto clipMax = list->GetClipRectMax();
             rect[0] = (std::max(min.x, clipMin.x) - viewport->Pos.x) / viewport->Size.x;
@@ -1319,54 +1551,13 @@ void DrawHdrCalibration() {
 }
 #endif
 
-void DrawVideoSettings() {
+// Display: the window or screen, the picture's size and shape, and how often it is drawn.
+void DrawDisplayPage() {
     g_displayMode = static_cast<int>(aurora_get_display_mode());
 
-    MenuRows::Section("Picture");
-    int resolution = -1;
-    for (size_t i = 0; i < kResolutions.size(); ++i) {
-        if (std::fabs(kResolutions[i].scale - g_resolutionScale) < 0.001f) resolution = static_cast<int>(i);
-    }
-    if (MenuRows::Choice(
-            "Resolution", &resolution, static_cast<int>(kResolutions.size()),
-            [](int i) { return i >= 0 ? kResolutions[static_cast<size_t>(i)].label : "Custom"; },
-            [](int i) { return !(IsHighFrameRateMode() && IsHighResolutionScale(kResolutions[static_cast<size_t>(i)].scale)); })) {
-        SetResolutionScale(kResolutions[static_cast<size_t>(resolution)].scale);
-    }
-    if (MenuRows::RowSelected()) {
-        uint32_t pictureWidth = 0;
-        uint32_t pictureHeight = 0;
-        AuroraGetPictureSize(&pictureWidth, &pictureHeight);
-        char text[200];
-        std::snprintf(text, sizeof(text),
-                      "How sharply the game is drawn: higher is sharper and harder on the graphics card. Auto matches the "
-                      "window or screen.\n\nDrawing at %ux%u now.", pictureWidth, pictureHeight);
-        MenuRows::Describe(text);
-        if (IsHighFrameRateMode()) MenuRows::Describe("6x and 8x aren't available with frame interpolation on.");
-    }
-
-    const DisplaySettings::Settings display = DisplaySettings::Current();
-    int aspect = -1;
-    for (size_t i = 0; i < kAspects.size(); ++i) {
-        if (kAspects[i].mode == display.aspect) aspect = static_cast<int>(i);
-    }
-    if (MenuRows::Choice("Picture shape", &aspect, static_cast<int>(kAspects.size()),
-                         [](int i) { return i >= 0 ? kAspects[static_cast<size_t>(i)].label : "Custom"; })) {
-        SetAspectMode(kAspects[static_cast<size_t>(aspect)].mode);
-    }
-    MenuRows::Describe("Original 4:3 is the picture the game was made for. 16:9 is widescreen, Fill Window stretches to the "
-                       "window, and Cinematic is a 2.39:1 letterbox.");
-    // The game reads 4:3 versus widescreen once, at boot.
-    if ((display.aspect != DisplaySettings::kAspect4x3) != DisplaySettings::GameWidescreen()) {
-        MenuRows::Note("Switching between 4:3 and widescreen takes effect after a restart.");
-    }
-
-    static constexpr const char* kDisplayModes[] = {
-        "Window",
-        "Borderless fullscreen",
-        "Exclusive fullscreen",
-    };
-    if (MenuRows::Choice("Display mode", &g_displayMode, kDisplayModes, static_cast<int>(std::size(kDisplayModes)))) {
+    MenuRows::Section("Screen");
+    if (MenuRows::Choice(kDisplayModeSetting.label, &g_displayMode, static_cast<int>(kDisplayModeSetting.count),
+                         [](int i) { return i >= 0 ? kDisplayModeSetting.choices[static_cast<size_t>(i)].label : "?"; })) {
         const auto mode = static_cast<AuroraDisplayMode>(g_displayMode);
         aurora_set_display_mode(mode);
         const AuroraDisplayMode activeMode = aurora_get_display_mode();
@@ -1376,8 +1567,7 @@ void DrawVideoSettings() {
             g_displayMode = static_cast<int>(activeMode);
         }
     }
-    MenuRows::Describe("A window, borderless fullscreen (F11 switches), or exclusive fullscreen, which asks the display for "
-                       "the closest mode at the game's frame rate (60 Hz, or the frame interpolation target).");
+    MenuRows::Describe(kDisplayModeSetting.help);
 #if defined(_WIN32)
     // Same row as the launcher's Settings > Display. The list is read each time F10 opens.
     static std::vector<AuroraMonitor> monitors;
@@ -1407,13 +1597,53 @@ void DrawVideoSettings() {
         readMonitors();
     }
     MenuRows::Describe("The screen fullscreen uses (F11 or Display mode). Automatic uses the one the game window is on.");
-
-    MenuRows::Section("HDR");
-    if (MenuRows::Action("HDR calibration")) {
-        g_hdrCalibrationReturnRow = MenuRows::Selected();
-        g_hdrCalibrationOpen = true;
-        MenuRows::Select(0);
+#endif
+    {
+        static constexpr const SettingsTable::Setting& vsync = TableSetting("vsync");
+        if (bool on = g_vsync.load(); MenuRows::Toggle(vsync.label, &on)) SetVSync(on);
+        MenuRows::Describe(vsync.help);
     }
+
+    MenuRows::Section("Picture");
+    int resolution = -1;
+    for (size_t i = 0; i < kResolutions.size(); ++i) {
+        if (std::fabs(kResolutions[i].scale - g_resolutionScale) < 0.001f) resolution = static_cast<int>(i);
+    }
+    if (MenuRows::Choice(
+            kResolutionSetting.label, &resolution, static_cast<int>(kResolutions.size()),
+            [](int i) { return i >= 0 ? kResolutions[static_cast<size_t>(i)].label : "Custom"; },
+            [](int i) { return !(IsHighFrameRateMode() && IsHighResolutionScale(kResolutions[static_cast<size_t>(i)].scale)); })) {
+        SetResolutionScale(kResolutions[static_cast<size_t>(resolution)].scale);
+    }
+    if (MenuRows::RowSelected()) {
+        uint32_t pictureWidth = 0;
+        uint32_t pictureHeight = 0;
+        AuroraGetPictureSize(&pictureWidth, &pictureHeight);
+        char text[80];
+        std::snprintf(text, sizeof(text), "Drawing at %ux%u now.", pictureWidth, pictureHeight);
+        MenuRows::Describe(kResolutionSetting.help);
+        MenuRows::Describe(text);
+        if (IsHighFrameRateMode()) MenuRows::Describe("6x and 8x aren't available with frame interpolation on.");
+    }
+
+    const DisplaySettings::Settings display = DisplaySettings::Current();
+    int aspect = -1;
+    for (size_t i = 0; i < kAspects.size(); ++i) {
+        if (kAspects[i].mode == display.aspect) aspect = static_cast<int>(i);
+    }
+    if (AspectRestartPending()) MenuRows::Tag(kRestartTag);
+    if (MenuRows::Choice(kAspectSetting.label, &aspect, static_cast<int>(kAspects.size()),
+                         [](int i) { return i >= 0 ? kAspects[static_cast<size_t>(i)].label : "Custom"; })) {
+        SetAspectMode(kAspects[static_cast<size_t>(aspect)].mode);
+    }
+    MenuRows::Describe(kAspectSetting.help);
+    MenuRows::Describe(AspectRestartPending()
+                           ? "Changed: the game's own screens fit the new shape after a restart."
+                           : "Switching between 4:3 and the wide shapes takes a restart for the game's own screens.");
+    DrawNextStartSetting("fps60");
+#if defined(_WIN32)
+    if (RuntimeConfigFile::Hdr() != g_hdrAtStart) MenuRows::Tag(kRestartTag);
+    if (MenuRows::Action("HDR calibration")) OpenSubPage(SubPage::HdrCalibration);
     MenuRows::Describe("Brightness controls and real HDR test patterns. Turning HDR on or off takes effect after a restart.");
 #endif
 
@@ -1449,16 +1679,24 @@ void DrawVideoSettings() {
         break;
     }
 #endif
+}
+
+// Graphics: what the picture is made of. The rarely touched switches are on their own page (Advanced).
+void DrawGraphicsPage() {
+    MenuRows::Section("Quality");
+    DrawNextStartSetting("hd_textures");
+    DrawNextStartSetting("msaa");
 
     // The same group as the launcher's Graphics > Experimental.
     MenuRows::Section("Experimental");
     MenuRows::Note("These might show visual glitches.");
-    static constexpr const char* kFrameInterpolationModes[] = {"Off", "120 FPS", "180 FPS"};
     // At 30 fps the mode is Off (RuntimeConfigFile::FrameInterpolationFps). fps60 can't change while the game runs.
     const bool frameInterpolationLocked = !RuntimeConfigFile::Fps60();
     ImGui::BeginDisabled(frameInterpolationLocked);
-    if (MenuRows::Choice("Frame interpolation", &g_frameInterpolationMode, kFrameInterpolationModes,
-                         static_cast<int>(std::size(kFrameInterpolationModes)))) {
+    if (MenuRows::Choice(kFrameInterpolationSetting.label, &g_frameInterpolationMode,
+                         static_cast<int>(kFrameInterpolationSetting.count), [](int i) {
+                             return i >= 0 ? kFrameInterpolationSetting.choices[static_cast<size_t>(i)].label : "?";
+                         })) {
         const uint32_t targetFps = kFrameInterpolationTargetFps[static_cast<size_t>(g_frameInterpolationMode)];
         aurora_set_frame_interpolation_fps(targetFps);
         RuntimeConfigFile::SetFrameInterpolationFps(targetFps);
@@ -1487,55 +1725,69 @@ void DrawVideoSettings() {
         }
     }
     MenuRows::Describe(frameInterpolationLocked
-                           ? "Only works at 60 fps, so it stays off at 30 fps. The launcher sets the frame rate."
+                           ? "Only works at 60 fps, so it stays off at 30 fps. Display > Frame rate sets that, and takes a "
+                             "restart."
                        : interpolationCapText[0] != '\0'
                            ? interpolationCapText
-                           : "Draws extra frames between the game's own for smoother motion.");
+                           : kFrameInterpolationSetting.help);
     // A strength set by hand in Config.toml that is none of the levels shows as its percentage.
-    const auto levelChoice = [](const char* label, int percent, const auto& levels, const char* description, auto apply) {
+    const auto levelChoice = [](const SettingsTable::Setting& setting, int percent, const auto& levels, auto apply) {
         int index = -1;
         for (size_t i = 0; i < std::size(levels); ++i) {
             if (levels[i].percent == percent) index = static_cast<int>(i);
         }
         const std::string custom = std::to_string(percent) + "%";
-        if (MenuRows::Choice(label, &index, static_cast<int>(std::size(levels)),
+        if (MenuRows::Choice(setting.label, &index, static_cast<int>(std::size(levels)),
                              [&](int i) { return i >= 0 ? levels[static_cast<size_t>(i)].name : custom.c_str(); })) {
             apply(levels[static_cast<size_t>(index)].percent);
         }
-        MenuRows::Describe(description);
+        MenuRows::Describe(setting.help);
     };
-    levelChoice("Motion blur", std::clamp(RuntimeConfigFile::MotionBlur(), 0, 100), RuntimeConfigFile::kMotionBlurLevels,
-                "Blurs fast motion a little, like a film camera.", [](int percent) {
+    levelChoice(TableSetting("motion_blur"), std::clamp(RuntimeConfigFile::MotionBlur(), 0, 100),
+                RuntimeConfigFile::kMotionBlurLevels, [](int percent) {
                     aurora_set_motion_blur(RuntimeConfigFile::MotionBlurShutter(percent));
                     RuntimeConfigFile::SetMotionBlur(percent);
                 });
 #ifdef AURORA_HAS_INK_OUTLINES
     {
+        static constexpr const SettingsTable::Setting& ink = TableSetting("ink_outlines");
         int level = std::clamp(RuntimeConfigFile::InkOutlines(), 0, 2);
-        if (MenuRows::Choice("Ink outlines", &level, RuntimeConfigFile::kInkOutlineLevels, 3)) {
+        if (MenuRows::Choice(ink.label, &level, RuntimeConfigFile::kInkOutlineLevels, 3)) {
             aurora_set_ink_outlines(level);
             RuntimeConfigFile::SetInkOutlines(level);
         }
-        MenuRows::Describe("Cartoon lines around characters and objects. Bold also draws sharp edges inside them.");
+        MenuRows::Describe(ink.help);
     }
 #endif
 #ifdef AURORA_HAS_SCENE_STAGE
-    levelChoice("Ambient occlusion", std::clamp(RuntimeConfigFile::AmbientOcclusion(), 0, 100),
-                RuntimeConfigFile::kAmbientOcclusionLevels, "Soft shade where surfaces meet: in corners, creases and under things.",
-                [](int percent) {
+    levelChoice(TableSetting("ambient_occlusion"), std::clamp(RuntimeConfigFile::AmbientOcclusion(), 0, 100),
+                RuntimeConfigFile::kAmbientOcclusionLevels, [](int percent) {
                     aurora_set_ambient_occlusion(static_cast<float>(percent) / 100.0f);
                     RuntimeConfigFile::SetAmbientOcclusion(percent);
                 });
 #endif
 #ifdef AURORA_HAS_BLOOM
-    levelChoice("Bloom", std::clamp(RuntimeConfigFile::Bloom(), 0, 100), RuntimeConfigFile::kBloomLevels,
-                "A soft glow around lit windows, lamp light, fire and sparkles.", [](int percent) {
+    levelChoice(TableSetting("bloom"), std::clamp(RuntimeConfigFile::Bloom(), 0, 100), RuntimeConfigFile::kBloomLevels,
+                [](int percent) {
                     aurora_set_bloom(static_cast<float>(percent) / 100.0f);
                     RuntimeConfigFile::SetBloom(percent);
                 });
 #endif
 
-    MenuRows::Section("Advanced");
+    MenuRows::Section("More");
+    if (NextStartPending("sharp_font") || NextStartPending("sharp_icons") || NextStartPending("graphics_api")) {
+        MenuRows::Tag(kRestartTag);
+    }
+    if (MenuRows::Action("Advanced")) OpenSubPage(SubPage::GraphicsAdvanced);
+    MenuRows::Describe("Sharp lettering and icons, the copy filter, shader compiling and the graphics API. The defaults "
+                       "suit nearly everyone.");
+}
+
+// Graphics > Advanced.
+void DrawGraphicsAdvanced() {
+    MenuRows::Section("Advanced graphics");
+    DrawNextStartSetting("sharp_font");
+    DrawNextStartSetting("sharp_icons");
     if (MenuRows::Toggle("Disable copy filter", &g_disableCopyFilter)) {
         aurora_set_disable_copy_filter(g_disableCopyFilter);
         RuntimeConfigFile::SetDisableCopyFilter(g_disableCopyFilter);
@@ -1547,7 +1799,13 @@ void DrawVideoSettings() {
     }
     MenuRows::Describe("Leaves out what isn't ready to draw yet instead of waiting for it, so the game doesn't stutter while "
                        "new shaders compile.");
+#if defined(_WIN32)
+    // The table's list is Windows'; the other systems have one API each.
+    DrawNextStartSetting("graphics_api");
+    MenuRows::Info("In use now", GraphicsApiDisplayName());
+#else
     MenuRows::Info("Graphics API", GraphicsApiDisplayName());
+#endif
 }
 
 // The last frames' times (the UI's frame is the presented one), for the graph.
@@ -1748,18 +2006,34 @@ void DrawExitPrompt() {
     // Opened from the pad: show where the cursor is (on Cancel).
     if (ImGui::IsWindowAppearing() && MenuRows::PadInput()) ImGui::SetNavCursorVisible(true);
     ImGui::PushFont(Tab());
-    ImGui::TextColored(Vec(Colour::Lime), "QUIT THE GAME?");
+    // With changed settings waiting for a restart, quitting offers one too (a pad has no button of its own for it).
+    const bool offerRestart = !g_exitPromptRestart && GameRestart::Supported() && PendingRestartCount() > 0;
+    const bool restart = g_exitPromptRestart || offerRestart;
+    ImGui::TextColored(Vec(Colour::Lime), g_exitPromptRestart ? "RESTART THE GAME?"
+                                          : offerRestart      ? "RESTART OR QUIT?"
+                                                              : "QUIT THE GAME?");
     ImGui::PopFont();
     ImGui::PushFont(Row());
     ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::CreamDim));
+    if (restart) ImGui::TextUnformatted("A restart starts the game again with the changed settings.");
     ImGui::TextUnformatted("Progress since your last save is lost.");
     ImGui::PopStyleColor();
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, Px(8)));
     const ImVec2 size(Px(160), Px(44));
     // Unwind at the next guest event boundary, not through the noexcept draw callback.
-    if (FlatButton("QUIT##confirm", false, size)) aurora::window_owner::request_close();
-    ImGui::SameLine(0.0f, Px(12));
+    // A restart quits the same way; main() starts the game again once everything is shut down (game_restart.h).
+    if (restart) {
+        if (FlatButton("RESTART##restart", false, size)) {
+            GameRestart::Request();
+            aurora::window_owner::request_close();
+        }
+        ImGui::SameLine(0.0f, Px(12));
+    }
+    if (!g_exitPromptRestart) {
+        if (FlatButton("QUIT##confirm", false, size)) aurora::window_owner::request_close();
+        ImGui::SameLine(0.0f, Px(12));
+    }
     if (FlatButton("CANCEL##cancel", true, size)) g_exitPromptOpen = false;
     ImGui::SetItemDefaultFocus();
     const ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -1778,7 +2052,7 @@ std::filesystem::path g_lastScreenshot;
 std::filesystem::path g_noticeFile;  // the file the notice names: a click on the notice shows it in Explorer
 
 // A notice that names a file stays longer (time to reach it with the mouse) and while the mouse is on it.
-void ShowNotice(std::string text, std::filesystem::path file = {}) {
+void ShowNotice(std::string text, std::filesystem::path file) {
     g_noticeText = std::move(text);
     g_noticeFile = std::move(file);
     g_noticeUntil = Clock::now() + std::chrono::milliseconds(g_noticeFile.empty() ? 2500 : 5000);
@@ -1918,27 +2192,29 @@ const char* LeftBumperLabel(const std::string& folder) {
 // The settings menu (F10), made for a controller: the page tabs across the top (LB / RB, Q / E, Page Up / Down or a
 // click change the page), the page's rows on the left (menu_rows.h), the selected row's details on the right, and the
 // buttons that do something at the bottom. It fills the window over the dimmed, paused game.
-enum class Page { Video, Audio, Controller, Keyboard, LanPlay, Speedrun, Achievements, About };
+// A page's rarely used or long parts are sub-pages (SubPage), opened from rows on it: seven tabs fit the header.
+enum class Page { Display, Graphics, Audio, Controls, Game, Extras, About, LanPlay };
 struct PageItem {
     Page page;
     const char* label;
 };
 // LAN Play ({Page::LanPlay, "LAN Play"}) is hidden until network play is worked on; its page code stays.
 constexpr std::array<PageItem, 7> kPages = {{
-    {Page::Video, "Video"}, {Page::Audio, "Audio"}, {Page::Controller, "Controller"}, {Page::Keyboard, "Keyboard"},
-    {Page::Speedrun, "Speedrun"}, {Page::Achievements, "Achievements"}, {Page::About, "About"},
+    {Page::Display, "Display"}, {Page::Graphics, "Graphics"}, {Page::Audio, "Audio"}, {Page::Controls, "Controls"},
+    {Page::Game, "Game"}, {Page::Extras, "Extras"}, {Page::About, "About"},
 }};
-Page g_page = Page::Video;
+Page g_page = Page::Display;
 // Each page's selected row, so coming back to a page finds it where it was.
 std::array<int, 8> g_pageRows{};
 
 void SetPage(Page page) {
-    if (page == g_page && !g_hdrCalibrationOpen) return;
+    if (page == g_page && g_subPage == SubPage::None) return;
     g_pageRows[static_cast<size_t>(g_page)] = MenuRows::Selected();
-    if (g_hdrCalibrationOpen) {
-        g_hdrCalibrationOpen = false;
+    if (g_subPage != SubPage::None) {
+        // Out of the sub-page first: its page remembers the row that opened it.
+        g_subPage = SubPage::None;
         g_hdrCalibrationFrame = {};
-        g_pageRows[static_cast<size_t>(Page::Video)] = g_hdrCalibrationReturnRow;
+        g_pageRows[static_cast<size_t>(g_page)] = g_subPageReturnRow;
     }
     g_page = page;
     MenuRows::Select(g_pageRows[static_cast<size_t>(page)]);
@@ -1985,10 +2261,7 @@ void DrawSpeedrunPage() {
     if (MenuRows::Toggle("Save each run", &g_speedrunSaveRuns)) RuntimeConfigFile::SetSpeedrunSaveRuns(g_speedrunSaveRuns);
     MenuRows::Describe("When a run ends, its splits go to the Speedruns folder beside your saves: a spreadsheet (CSV) and "
                        "a LiveSplit splits file, both named by the date and the category.");
-    if (MenuRows::Action("Open the Speedruns folder")) {
-        const std::string folder = sr::RunsFolder();
-        if (!SDL_OpenURL(sr::FileUrl(folder).c_str())) ShowNotice("Couldn't open " + folder);
-    }
+    if (MenuRows::Action("Open the Speedruns folder")) OpenFolder(RuntimeConfigFile::PathFromUtf8(sr::RunsFolder()));
     MenuRows::Describe("Opens the folder with your saved runs.");
 
     const sr::View view = sr::CurrentView(1);
@@ -2005,12 +2278,6 @@ void DrawSpeedrunPage() {
         }
         if (!view.lastRunFile.empty()) MenuRows::Note(("Saved as " + view.lastRunFile).c_str());
     }
-
-    MenuRows::Section("Play time");
-    const std::string played = view.playKnown ? sr::FormatPlayTime(view.playSeconds) : "Load a save or start a new game";
-    MenuRows::Info("On this save", played.c_str());
-    MenuRows::Note("Counted while you play or pause, not during loads or movies, and kept when you save. Saves from before "
-                   "this version start at 0. Your Discord status shows it too.");
 }
 
 void DrawAchievementsPage() {
@@ -2027,6 +2294,7 @@ void DrawAchievementsPage() {
             markers[i] = ach::ReadMarker(directory, ach::kEntries[i].id, ec);
         }
     }
+    MenuRows::Section("Achievements");
     MenuRows::Note("Achievements are kept locally for this installation, across saves.");
     if (ach::DevToolsRun())
         MenuRows::Note("Achievements are off while Developer tools is on, and saves made in this run can't unlock them.");
@@ -2092,24 +2360,94 @@ void DrawAboutPage() {
     MenuRows::Info("Back to the game from here", "B / Start / Esc");
 }
 
-void DrawPage(Page page) {
-    switch (page) {
-    case Page::Video:
-#if defined(_WIN32)
-        if (g_hdrCalibrationOpen) {
-            DrawHdrCalibration();
-            break;
+// Game: how the game starts and what goes on around it. The speedrun timer and the achievements have their own pages.
+void DrawGamePage() {
+    namespace sr = no100f_speedrun;
+    MenuRows::Section("Game");
+    {
+        static constexpr const SettingsTable::Setting& intro = TableSetting("skip_intro");
+        int index = SettingsTable::IndexOf(intro, RuntimeConfigFile::SkipIntro() ? "true" : "false");
+        if (MenuRows::Choice(intro.label, &index, static_cast<int>(intro.count),
+                             [](int i) { return i >= 0 ? intro.choices[static_cast<size_t>(i)].label : "?"; })) {
+            RuntimeConfigFile::SetSkipIntro(std::string_view(intro.choices[static_cast<size_t>(index)].raw) == "true");
         }
-#endif
-        DrawVideoSettings();
+        MenuRows::Describe(intro.help);
+    }
+    DrawNextStartSetting("holiday");
+    DrawNextStartSetting("discord");
+
+    MenuRows::Section("More");
+    if (MenuRows::Action("Speedrun timer", g_speedrunOverlay ? "Overlay on" : nullptr)) OpenSubPage(SubPage::Speedrun);
+    MenuRows::Describe("A run timer with splits, in speedrun.com's categories: the overlay, its corner, and the files each "
+                       "run is saved to.");
+    if (MenuRows::Action("Achievements")) OpenSubPage(SubPage::Achievements);
+    MenuRows::Describe("The list of achievements, and which of them you have.");
+
+    MenuRows::Section("Play time");
+    const sr::View view = sr::CurrentView(1);
+    const std::string played = view.playKnown ? sr::FormatPlayTime(view.playSeconds) : "Load a save or start a new game";
+    MenuRows::Info("On this save", played.c_str());
+    MenuRows::Note("Counted while you play or pause, not during loads or movies, and kept when you save. Saves from before "
+                   "this version start at 0. Your Discord status shows it too.");
+}
+
+// Extras: the developer tools and the game's folders.
+void DrawExtrasPage() {
+    MenuRows::Section("Developer");
+    DrawNextStartSetting("dev_tools");
+    if (const char* env = std::getenv("NO100F_DEV_TOOLS"); env != nullptr && *env != '\0') {
+        MenuRows::Describe("This run was started with NO100F_DEV_TOOLS set, which decides it in place of this setting.");
+    }
+
+    MenuRows::Section("Folders");
+    const auto folder = [](const char* label, const std::filesystem::path& path, const char* what) {
+        if (MenuRows::Action(label)) OpenFolder(path);
+        if (MenuRows::RowSelected()) {
+            MenuRows::Describe(what);
+            MenuRows::Describe(RuntimeConfigFile::PathToUtf8(path).c_str());
+        }
+    };
+    static const std::filesystem::path saves = RuntimeConfigFile::SavesDirectory();
+    static const std::filesystem::path data = RuntimeConfigFile::ApplicationDataDirectory();
+    static const std::filesystem::path screenshots = RuntimeConfigFile::CaptureDirectory(false);
+    static const std::filesystem::path videos = RuntimeConfigFile::CaptureDirectory(true);
+    folder("Saves", saves, "Opens the folder with your save files.");
+    folder("Settings and mods", data, "Opens the folder with Config.toml, your texture packs and your mods.");
+    folder("Screenshots", screenshots, "Opens the folder F2's screenshots go to.");
+    if (no100f_devmenu::Enabled()) folder("Videos", videos, "Opens the folder F3's recordings go to.");
+    if (!RuntimeConfigFile::StartedByRecompLauncher()) {
+        MenuRows::Note("Texture packs, mods, the game's extras and updates are set up in the launcher.");
+    }
+}
+
+void DrawPage(Page page) {
+    const auto port = static_cast<uint32_t>(g_controllerPort);
+    switch (g_subPage) {
+    case SubPage::None: break;
+    case SubPage::HdrCalibration:
+#if defined(_WIN32)
+        DrawHdrCalibration();
+        return;
+#else
         break;
+#endif
+    case SubPage::GraphicsAdvanced: DrawGraphicsAdvanced(); return;
+    case SubPage::GamepadButtons: DrawGamepadButtonSettings(port); return;
+    case SubPage::Keyboard: DrawKeyboardSettings(); return;
+    case SubPage::WiiRemotes: DrawWiiRemoteSettings(port); return;
+    case SubPage::Expressions: DrawExpressionSettings(); return;
+    case SubPage::Speedrun: DrawSpeedrunPage(); return;
+    case SubPage::Achievements: DrawAchievementsPage(); return;
+    }
+    switch (page) {
+    case Page::Display: DrawDisplayPage(); break;
+    case Page::Graphics: DrawGraphicsPage(); break;
     case Page::Audio: DrawAudioSettings(); break;
-    case Page::Controller: DrawControllerSettings(); break;
-    case Page::Keyboard: DrawKeyboardSettings(); break;
-    case Page::LanPlay: DrawLanPlaySettings(); break;
-    case Page::Speedrun: DrawSpeedrunPage(); break;
-    case Page::Achievements: DrawAchievementsPage(); break;
+    case Page::Controls: DrawControllerSettings(); break;
+    case Page::Game: DrawGamePage(); break;
+    case Page::Extras: DrawExtrasPage(); break;
     case Page::About: DrawAboutPage(); break;
+    case Page::LanPlay: DrawLanPlaySettings(); break;
     }
 }
 
@@ -2122,7 +2460,7 @@ constexpr float kMenuMaxWidth = 1320.0f;
 
 // A button prompt at the bottom of the menu (or beside the tabs): the button's pictures, then what it does. Without
 // the pictures the button's name sits on a little chip. A click on it does the same as the button.
-enum class PromptAction { None, Resume, Page, Quit };
+enum class PromptAction { None, Resume, Page, Quit, Restart };
 struct Prompt {
     std::vector<ButtonIcon> icons;
     std::string chip;
@@ -2248,7 +2586,7 @@ Prompt KeyPrompt(const PromptSources& sources, std::initializer_list<const char*
 std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
     std::vector<Prompt> prompts;
     const MenuRows::Kind kind = MenuRows::SelectedKind();
-    const char* back = g_hdrCalibrationOpen ? "Back" : "Resume";
+    const char* back = g_subPage != SubPage::None ? "Back" : "Resume";
     if (sources.pad) {
         switch (kind) {
         case MenuRows::Kind::Choice: prompts.push_back(PadPrompt(sources, {"dpad_horizontal"}, "Change")); break;
@@ -2289,11 +2627,18 @@ std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
 void RunPromptAction(PromptAction action, int direction = 1) {
     switch (action) {
     case PromptAction::Resume:
-        if (g_hdrCalibrationOpen) CloseHdrCalibration();
+        if (g_subPage != SubPage::None) CloseSubPage();
         else SetTopBarVisible(false);
         break;
     case PromptAction::Page: StepPage(direction); break;
-    case PromptAction::Quit: g_exitPromptOpen = true; break;
+    case PromptAction::Quit:
+        g_exitPromptRestart = false;
+        g_exitPromptOpen = true;
+        break;
+    case PromptAction::Restart:
+        g_exitPromptRestart = true;
+        g_exitPromptOpen = true;
+        break;
     case PromptAction::None: break;
     }
 }
@@ -2354,7 +2699,12 @@ void DrawTopBar() {
             }
             if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel)) RunPromptAction(PromptAction::Resume);
             if (MenuRows::Pressed(ImGuiKey_GamepadStart)) SetTopBarVisible(false);
-            if (MenuRows::Pressed(ImGuiKey_GamepadFaceUp)) g_exitPromptOpen = true;
+            if (MenuRows::Pressed(ImGuiKey_GamepadFaceUp)) RunPromptAction(PromptAction::Quit);
+            // R restarts for the changed settings. On a pad, Y's prompt offers the restart beside Quit: X adds a
+            // second binding on the Gamepad buttons page, and the other buttons have jobs everywhere.
+            if (MenuRows::Pressed(ImGuiKey_R) && GameRestart::Supported() && PendingRestartCount() > 0) {
+                RunPromptAction(PromptAction::Restart);
+            }
         }
         const PromptSources sources = CurrentPromptSources();
 
@@ -2371,14 +2721,13 @@ void DrawTopBar() {
         const ImVec2 titleSize = title->CalcTextSizeA(title->FontSize, FLT_MAX, 0.0f, kTitle);
         OutlinedText(list, title, ImVec2(left, origin.y), UiCol(Colour::Lime), UiCol(Colour::Ink), Px(3), kTitle);
         ImFont* tabFont = Tab();
-        const float tabGap = Px(30);
-        float tabsWidth = 0.0f;
+        float labelsWidth = 0.0f;
         for (const auto& item : kPages) {
             std::string label = item.label;
             std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
-            tabsWidth += tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
+            labelsWidth += tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
         }
-        tabsWidth += tabGap * static_cast<float>(kPages.size() - 1);
+        const float gaps = static_cast<float>(kPages.size() - 1);
         const float shoulderHeight = std::round(tabFont->FontSize + Px(2));
         Prompt previous = sources.pad ? PadPrompt(sources, {"left_shoulder"}, "", PromptAction::Page)
                                       : KeyPrompt(sources, {"q"}, "Q", "", PromptAction::Page);
@@ -2386,7 +2735,18 @@ void DrawTopBar() {
                                   : KeyPrompt(sources, {"e"}, "E", "", PromptAction::Page);
         const float shoulderGap = Px(22);
         const float promptWidth = PromptWidth(previous, shoulderHeight) + PromptWidth(next, shoulderHeight) + shoulderGap * 2;
-        const bool compactTabs = promptWidth + tabsWidth > bodyWidth;
+        // Every page name, with the widest gap that fits beside the title, else under it (a 4:3 window); only the
+        // current page's name when none fits (a small window).
+        const float besideTitle = bodyWidth - titleSize.x - Px(28);
+        float tabGap = 0.0f;
+        for (const float room : {besideTitle, bodyWidth}) {
+            for (const float gap : {Px(30), Px(22), Px(16)}) {
+                if (tabGap == 0.0f && promptWidth + labelsWidth + gap * gaps <= room) tabGap = gap;
+            }
+        }
+        const bool compactTabs = tabGap == 0.0f;
+        if (compactTabs) tabGap = Px(30);
+        float tabsWidth = labelsWidth + tabGap * gaps;
         if (compactTabs) {
             for (const auto& item : kPages) {
                 if (item.page != g_page) continue;
@@ -2448,8 +2808,41 @@ void DrawTopBar() {
         list->AddLine(ImVec2(left, footerRule), ImVec2(right, footerRule), UiCol(Colour::Purple, 0.6f), Px(1));
 
         // Body: the rows, and the details of the selected one beside them (under them in a narrow window).
-        const float bodyTop = headerRule + Px(14);
+        float bodyTop = headerRule + Px(14);
         const float bodyBottom = footerRule - Px(14);
+        // Changed settings that wait for a restart: a strip under the tabs counts them, with the button that restarts.
+        if (const int pending = PendingRestartCount(); pending > 0) {
+            ImFont* body = Body();
+            const float stripHeight = std::round(body->FontSize + Px(20));
+            const ImVec2 stripMin(left, bodyTop), stripMax(right, bodyTop + stripHeight);
+            list->AddRectFilled(stripMin, stripMax, UiCol(Colour::Gold, 0.13f), Px(10));
+            list->AddRect(stripMin, stripMax, UiCol(Colour::Gold, 0.75f), Px(10), 0, Px(1.2f));
+            const bool canRestart = GameRestart::Supported();
+            const char* when = canRestart ? "when the game restarts" : "the next time the game starts";
+            char text[96];
+            if (pending == 1) std::snprintf(text, sizeof(text), "1 change takes effect %s.", when);
+            else std::snprintf(text, sizeof(text), "%d changes take effect %s.", pending, when);
+            const Prompt restart = sources.pad ? PadPrompt(sources, {"north"}, "Restart or quit", PromptAction::Quit)
+                                               : KeyPrompt(sources, {"r"}, "R", "Restart now", PromptAction::Restart);
+            const float restartHeight = std::round(body->FontSize + Px(8));
+            const float restartWidth = canRestart ? PromptWidth(restart, restartHeight) : 0.0f;
+            const float pad = Px(16);
+            // In a narrow window the sentence gives way to the button.
+            const float room = stripMax.x - stripMin.x - pad * 2 - (canRestart ? restartWidth + Px(20) : 0.0f);
+            const char* shown = body->CalcTextSizeA(body->FontSize, FLT_MAX, 0.0f, text).x <= room ? text : "Restart needed";
+            if (body->CalcTextSizeA(body->FontSize, FLT_MAX, 0.0f, shown).x <= room) {
+                list->AddText(body, body->FontSize,
+                              ImVec2(stripMin.x + pad, std::round(bodyTop + (stripHeight - body->FontSize) * 0.5f)),
+                              UiCol(Colour::Cream), shown);
+            }
+            if (canRestart &&
+                DrawPrompt(list, ImVec2(std::max(stripMin.x + pad, stripMax.x - pad - restartWidth),
+                                        std::round(bodyTop + (stripHeight - restartHeight) * 0.5f)),
+                           restartHeight, restart, "##restart")) {
+                RunPromptAction(restart.action);
+            }
+            bodyTop += stripHeight + Px(12);
+        }
         const bool sideDetails = bodyWidth >= Px(820);
         const float gap = Px(24);
         const float detailsWidth = sideDetails ? std::round(std::clamp(bodyWidth * 0.32f, Px(260), Px(420))) : bodyWidth;
@@ -2468,7 +2861,7 @@ void DrawTopBar() {
         if (ImGui::BeginChild("##page", listRect.GetSize(), ImGuiChildFlags_None,
                               ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoBackground)) {
             MenuRows::Begin(input);
-            ImGui::PushID(static_cast<int>(g_page) + (g_hdrCalibrationOpen ? 100 : 0));
+            ImGui::PushID(static_cast<int>(g_page) + 100 * static_cast<int>(g_subPage));
             DrawPage(g_page);
             ImGui::PopID();
             MenuRows::End();
@@ -2477,33 +2870,51 @@ void DrawTopBar() {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
 
-        // Details of the selected row.
+        // Details of the selected row. Under the list (a narrow window) the row is right above, so its name isn't
+        // repeated; text too long for the space there takes the small font, and stops at a whole line.
         Card(list, detailsRect.Min, detailsRect.Max, Px(14), 0.85f);
         if (!MenuRows::DetailTitle().empty()) {
             const ImVec2 pad(Px(20), Px(16));
+            const std::string& detail = MenuRows::DetailText();
+            const bool showTitle = sideDetails || detail.empty();
+            // Text wraps at the padding, and the panel's clip reaches a little into it: a letter's ink can go past
+            // its advance (the r of "trigger" was cut).
+            const float wrapWidth = detailsRect.GetWidth() - pad.x * 2;
+            const float slack = Px(6);
+            float height = detailsRect.GetHeight() - pad.y * 2;
+            ImFont* textFont = Body();
+            if (!showTitle) {
+                const auto textHeight = [&](ImFont* font) {
+                    return font->CalcTextSizeA(font->FontSize, FLT_MAX, wrapWidth, detail.c_str()).y;
+                };
+                if (textHeight(textFont) > height) textFont = Small();
+                height = std::max(textFont->FontSize, std::floor(height / textFont->FontSize) * textFont->FontSize);
+            }
             ImGui::SetCursorScreenPos(ImVec2(detailsRect.Min.x + pad.x, detailsRect.Min.y + pad.y));
-            const ImVec2 size(detailsRect.GetWidth() - pad.x * 2, detailsRect.GetHeight() - pad.y * 2);
-            if (size.x > 0.0f && size.y > 0.0f &&
+            const ImVec2 size(wrapWidth + slack, height);
+            if (wrapWidth > 0.0f && size.y > 0.0f &&
                 ImGui::BeginChild("##details", size, ImGuiChildFlags_None,
                                   ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar |
                                       ImGuiWindowFlags_NoBackground)) {
-                ImGui::PushFont(Heading());
-                ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Lime));
-                ImGui::PushTextWrapPos(0.0f);
-                ImGui::TextUnformatted(MenuRows::DetailTitle().c_str());
-                ImGui::PopTextWrapPos();
-                ImGui::PopStyleColor();
-                ImGui::PopFont();
-                if (!MenuRows::DetailText().empty()) {
-                    ImGui::Dummy(ImVec2(0, Px(4)));
-                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Cream, 0.88f));
-                    ImGui::PushTextWrapPos(0.0f);
-                    ImGui::TextUnformatted(MenuRows::DetailText().c_str());
-                    ImGui::PopTextWrapPos();
+                ImGui::PushTextWrapPos(wrapWidth);
+                if (showTitle) {
+                    ImGui::PushFont(Heading());
+                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Lime));
+                    ImGui::TextUnformatted(MenuRows::DetailTitle().c_str());
                     ImGui::PopStyleColor();
+                    ImGui::PopFont();
+                    if (!detail.empty()) ImGui::Dummy(ImVec2(0, Px(4)));
                 }
+                if (!detail.empty()) {
+                    ImGui::PushFont(textFont);
+                    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::Cream, 0.88f));
+                    ImGui::TextUnformatted(detail.c_str());
+                    ImGui::PopStyleColor();
+                    ImGui::PopFont();
+                }
+                ImGui::PopTextWrapPos();
             }
-            if (size.x > 0.0f && size.y > 0.0f) ImGui::EndChild();
+            if (wrapWidth > 0.0f && size.y > 0.0f) ImGui::EndChild();
         }
 
         // Footer prompts, left to right, as many as fit beside the build.
@@ -2808,8 +3219,8 @@ void HandleEvents(const AuroraEvent* events) noexcept {
         if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_ESCAPE)) {
             if (g_exitPromptOpen) {
                 g_exitPromptOpen = false;
-            } else if (g_hdrCalibrationOpen) {
-                CloseHdrCalibration();
+            } else if (g_subPage != SubPage::None) {
+                CloseSubPage();
             } else if (g_topBarVisible) {
                 SetTopBarVisible(false);
             }
