@@ -56,7 +56,10 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   a `disabled` file in a pack's folder skips it, and the log names each pack it uses (`Texture pack: 50-scoobyhd`).
   The game reads the folders once at start; with developer tools on, **Reload texture packs** in the dev menu's Textures
   tab (or `texreload` in `Play\devmenu.txt`) reads them again and redraws every texture from them, so pack files added,
-  removed or edited show without a restart (only when HD textures were on at start).
+  removed or edited show without a restart (only when HD textures were on at start). **F10 > Extras > Texture packs**
+  does the Textures page's jobs in game through the launcher exe (`--packs list|order|remove|download <UserData>`,
+  `launcher\PackJobs.cs`) and reloads the same way; the launcher controller tests run those jobs on synthetic folders.
+  To try one by hand: `& "launcher\publish\FrightWorks-No100F-Launcher.exe" --packs list <a scratch UserData> | Out-String`.
   dogerki's Smuggler's Cove sign has no alpha channel (#107: the small ship's sails on its roof drew as opaque planks):
   the game adds the alpha from the disc's own texture as it loads (`add_original_alpha` in `texture_replacement.cpp`,
   log line "Smuggler's Cove sign: alpha from the original added").

@@ -15,8 +15,8 @@ Or install it from [RecompLauncher](https://recomplauncher.com), which installs 
 portable `.tar.gz`), checks your disc image, sets it up, shows the game's settings on its page and in its Big Picture
 mode, and starts the game directly. It's the zip underneath, so your files are where the zip keeps them; if you also
 have the installed game, the first setup copies its saves and settings over. The FrightWorks launcher in that folder
-still works for what RecompLauncher doesn't do (HD texture packs, HDR brightness, button mapping, mods, PS2 and Xbox
-extras).
+still works for what RecompLauncher doesn't do (HDR brightness, button mapping, mods, PS2 and Xbox extras; HD texture
+packs are in the game's F10 menu too).
 
 Open **FrightWorks** and press **Play**. The first time, it asks for your disc image ([which one](disc.md)).
 
@@ -55,7 +55,7 @@ F10 is made for a controller: **LB**/**RB** (or **Q**/**E**) change the page, th
 left/right changes it, **A** switches or opens it, **B** or **Start** goes back to the game and **Y** quits. The panel on
 the right explains the selected setting, and the bottom row shows the buttons for it. A mouse and the arrow keys work too.
 Its pages are Display, Graphics, Audio, Controls, Game, Extras and About; a row with an arrow opens a page of its own
-(HDR calibration, the button mapping, the speedrun timer, the achievements) and **B** goes back.
+(HDR calibration, the button mapping, the speedrun timer, the achievements, the texture packs) and **B** goes back.
 
 Some settings (HD textures, anti-aliasing, the frame rate, the graphics API and a few more) are read when the game
 starts. F10 marks a changed one with **Restart** and shows a line under the page names: **R** on the keyboard, or **Y**
@@ -83,6 +83,11 @@ switch a pack off or on; A picks it up to move it (up/down, then A to put it dow
 name with the mouse. The textures from your own Xbox disc are a pack here too ([PS2 and Xbox extras](ps2-xbox-extras.md)).
 X removes a downloaded pack; the launcher never deletes a folder you added. To keep the order it
 numbers the folders (`10-`, `20-`, ...). Your own `texture_replacements` folder and mods still win over every pack.
+
+The same list is in game: **F10 > Extras > Texture packs** switches, moves, removes (X, or Delete) and downloads packs
+while you play, and the game shows the change straight away. If HD textures were off when the game started, the
+changes show after a restart. It uses the launcher program for the downloads and the folder work, so the launcher must
+be beside the game (it is in every release).
 
 **Discord.** With the Discord desktop app running, your Discord status shows the launcher, or in the game the level
 you're in (or the boss you're facing), your completion (live, the same percentage the load screen shows for a save) and

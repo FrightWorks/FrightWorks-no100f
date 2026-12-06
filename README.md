@@ -83,7 +83,8 @@ Open **FrightWorks** and press **Play**. The first time, it asks for your disc i
   120 or 180 fps
 - **Controls:** gamepads and keyboard, remappable in the launcher or in game; button prompts match your Xbox,
   PlayStation or Nintendo controller; optional original Xbox button layout; the launcher works fully with a controller
-- **HD texture packs (optional):** downloaded from the launcher when you choose them (Extras > Textures): Scooby-HD by
+- **HD texture packs (optional):** downloaded when you choose them, in the launcher (Extras > Textures) or in game
+  (F10 > Extras > Texture packs): Scooby-HD by
   dogerki, and the menu pack (menu screens at 8x and the HD Creeper window)
 - **From your own PS2 or Xbox disc (optional):** live story cutscenes instead of the GameCube's movies (the Xbox disc
   also has the ending), and from an Xbox disc its uncompressed textures and hiss-free sound.
