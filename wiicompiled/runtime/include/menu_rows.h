@@ -24,7 +24,7 @@ void Select(int row);
 int Selected();
 
 // A press of a key the menu owns while the list has input (the pad's buttons and D-pad, the left stick, the arrows,
-// Enter, Space, Q / E, Page Up / Down): ImGui's navigation doesn't see them then.
+// Enter, Space, Q / E, R, Page Up / Down): ImGui's navigation doesn't see them then.
 bool Pressed(ImGuiKey key, bool repeat = false);
 // Gives the pad and keys back (the menu closed): ImGui navigation sees them again.
 void Release();
@@ -58,6 +58,9 @@ bool Action(const char* label, const char* value = nullptr);
 int Binding(const char* label, const char* primary, const char* secondary, bool allowSecond);
 // A line of text typed with the keyboard: A or a click starts typing. True when Enter commits it.
 bool TextField(const char* label, std::string& text);
+
+// A small label after the next row's name ("Restart": its change waits for one). Call it before the row.
+void Tag(const char* text);
 
 // The details panel's text for the row just drawn, shown while it is selected.
 void Describe(const char* text);

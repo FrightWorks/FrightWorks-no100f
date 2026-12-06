@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-// Night of 100 Frights: play time per save and the speedrun timer (F10 > Speedrun, the overlay, the run files).
+// Night of 100 Frights: play time per save and the speedrun timer (F10 > Game > Speedrun timer, the overlay, the run files).
 // Pure, so the timing rules are tested without the game (tests/no100f_speedrun_tests.cpp); the game side samples the
 // game each retrace and keeps the files (src/no100f_speedrun.cpp).
 namespace no100f_speedrun {
@@ -500,7 +500,7 @@ void EntityEvent(uint32_t fromId, uint32_t fromEvent, uint32_t toId, uint32_t to
 // Memory card calls on a save slot's file (card_gc.cpp).
 void CardRead(const std::string& file, int32_t offset, int32_t length);
 void CardWritten(const std::string& file, int32_t length);
-// The category for the next run (F10 > Speedrun).
+// The category for the next run (F10 > Game > Speedrun timer).
 void SetNextCategory(int index);
 // The loaded save's play time so far, for the Discord status; nothing before a save is loaded or a new game starts.
 std::optional<double> PlaySeconds();

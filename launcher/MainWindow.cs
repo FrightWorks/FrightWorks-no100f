@@ -380,7 +380,7 @@ sealed class MainWindow : Window
     internal static bool MonitorChoice => OperatingSystem.IsWindows();
 
     // Display: the screen and picture shape. Graphics: textures, anti-aliasing and the experimental effects, in the same
-    // order as F10 > Video > Experimental.
+    // order as F10 > Graphics > Experimental.
     void BuildDisplay(StackPanel display, StackPanel graphics)
     {
         var cfg = new GameConfig(configPath);
@@ -1586,7 +1586,7 @@ sealed class MainWindow : Window
     // Gamepad buttons: the [controller] keys F10 > Controls edits too (PadMapping). The game reads them at start.
     void BuildPadMapping(StackPanel page)
     {
-        var card = Section(page, "Gamepad buttons", "F10 > Controller edits the same mapping.");
+        var card = Section(page, "Gamepad buttons", "F10 > Controls > Gamepad buttons edits the same mapping.");
         var config = new GameConfig(configPath);
         foreach (var row in PadMapping.Rows)
         {

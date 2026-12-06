@@ -54,6 +54,13 @@ finishes first, then it pauses) and closing it carries on.
 F10 is made for a controller: **LB**/**RB** (or **Q**/**E**) change the page, the D-pad or left stick picks a setting and
 left/right changes it, **A** switches or opens it, **B** or **Start** goes back to the game and **Y** quits. The panel on
 the right explains the selected setting, and the bottom row shows the buttons for it. A mouse and the arrow keys work too.
+Its pages are Display, Graphics, Audio, Controls, Game, Extras and About; a row with an arrow opens a page of its own
+(HDR calibration, the button mapping, the speedrun timer, the achievements) and **B** goes back.
+
+Some settings (HD textures, anti-aliasing, the frame rate, the graphics API and a few more) are read when the game
+starts. F10 marks a changed one with **Restart** and shows a line under the page names: **R** on the keyboard, or **Y**
+then **Restart** on a controller, starts the game again with the new settings. Save first: progress since your last save
+is lost, as when you quit.
 
 | Key | |
 | --- | --- |
@@ -64,7 +71,7 @@ the right explains the selected setting, and the bottom row shows the buttons fo
 | **F8** | Dev menu (Developer tools) |
 | **F1** | The project page |
 
-With more than one monitor, **Settings > Display > Fullscreen monitor** (or **F10** > Video) picks the one fullscreen
+With more than one monitor, **Settings > Display > Fullscreen monitor** (or **F10 > Display**) picks the one fullscreen
 uses.
 
 The launcher opens in borderless fullscreen. **Settings > Display > Launcher window** shows it in a window or maximized
@@ -95,10 +102,10 @@ Discord doesn't know FrightWorks as a game yet, so it doesn't offer to stream it
 
 **Play time and the speedrun timer.** The game keeps each save's play time: it counts while you play or pause (the
 Mystery Machine save menu too), not during loads, movies or the title menus, and it's kept when you save, in
-`FrightWorks\play-time.ini` in your saves folder. Saves from before this version start at 0. **F10 > Speedrun** shows it,
+`FrightWorks\play-time.ini` in your saves folder. Saves from before this version start at 0. **F10 > Game** shows it,
 and so does your Discord status.
 
-The same page has a speedrun timer, with speedrun.com's categories for the game (Any%, All Bosses, 100%, All Monster
+**F10 > Game > Speedrun timer** has a speedrun timer, with speedrun.com's categories for the game (Any%, All Bosses, 100%, All Monster
 Tokens, Reverse Boss Order, Warpless, No Levels Early, Cheat%). As on speedrun.com, a run starts when you press New Game.
 A boss splits the moment it's defeated, as speedrun.com times it (so warping out before its movie, which All Bosses
 and Reverse Boss Order allow, still splits), All Monster Tokens and 100% also split on each Monster Token, and the run
@@ -107,7 +114,7 @@ loads under it. When a run ends, its splits go to `Speedruns` in your saves fold
 LiveSplit splits file to compare your next runs against. speedrun.com still times runs from your video.
 
 **Achievements.** The launcher lists them in **Extras > Achievements**; select one to see how to unlock it. The game
-also lists them in **F10 > Achievements**.
+also lists them in **F10 > Game > Achievements**.
 Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
 save can recover collected power-ups, all snacks, all warp gates and the bosses it has beaten: the Mastermind from the
 finished game, the other three from their defeat movies, which the save remembers once they have played. New unlocks show
@@ -139,7 +146,7 @@ of its own (it still keeps its local unlocks); it can save your unlocks to your 
 
 ## Controllers and keyboard
 
-Gamepads work right away. Remap them in the launcher (**Settings > Controls**) or in game (**F10** > Controller, or Keyboard). Button
+Gamepads work right away. Remap them in the launcher (**Settings > Controls**) or in game (**F10 > Controls**). Button
 prompts match your Xbox, PlayStation or Nintendo controller and follow remapped face buttons.
 
 Default keyboard: WASD move, arrows camera, Space A, Left Shift B, R X, F Y, C Z, Q/E L/R, Enter Start, IJKL D-pad.

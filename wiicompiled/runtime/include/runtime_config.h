@@ -104,7 +104,7 @@ struct RuntimeUserConfig {
     // used by the base product; a mod supplies its own ID through the
     // standard Dolphin /dev/dolphin interface.
     std::optional<std::string> discordClientId;
-    // NO100F [speedrun]: the speedrun overlay and its settings (F10 > Speedrun; no100f_speedrun.h).
+    // NO100F [speedrun]: the speedrun overlay and its settings (F10 > Game > Speedrun timer; no100f_speedrun.h).
     std::optional<bool> speedrunOverlay;
     std::optional<std::string> speedrunCategory;
     std::optional<int32_t> speedrunSplits;
@@ -1314,6 +1314,11 @@ inline bool SkipIntro(bool fallback = false) {
     return Get().skipIntro.value_or(fallback);
 }
 
+inline bool SetSkipIntro(bool value) {
+    Mutable().skipIntro = value;
+    return WriteSetting("video", "skip_intro", value ? "true" : "false");
+}
+
 // NO100F: the date the hubs' holiday events see (launcher "Holidays"): "auto" = today, "off" = none, "confetti" = Jan 1
 // with confetti firework bursts, "MM-DD" = that day.
 inline std::string Holiday() {
@@ -1347,7 +1352,7 @@ inline bool CaptureOverlay() {
     return Get().captureOverlay.value_or(false);
 }
 
-// [speedrun]: the speedrun overlay (F10 > Speedrun). category: an id from no100f_speedrun.h kCategories; splits: how
+// [speedrun]: the speedrun overlay (F10 > Game > Speedrun timer). category: an id from no100f_speedrun.h kCategories; splits: how
 // many of the last splits the overlay lists (0-8); corner: top-left, top-right, bottom-left or bottom-right; save_runs:
 // each finished run goes to Saves/Speedruns as CSV and LiveSplit splits.
 inline bool SpeedrunOverlay() { return Get().speedrunOverlay.value_or(false); }
