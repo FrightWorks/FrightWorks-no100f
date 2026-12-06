@@ -168,13 +168,14 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
 
 ## 3. Unit tests
 
-**Avalonia launcher (.NET 10).** The suites use Avalonia's headless platform with CPU Skia drawing and disposable
+**Avalonia launcher (.NET 10).** The suites live in the launcher repo, `launcher/tests/` (the FrightWorks-launcher
+submodule), and run from this repo's root. They use Avalonia's headless platform with CPU Skia drawing and disposable
 portable data. Windows and Linux use the same managed test projects; no disc/game is needed. Run with an existing
 .NET 10 SDK and an owned scratch directory:
 
 ```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-controller-tests\LauncherControllerTests.csproj -c Release -- autotest\launcher-controller
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-layout-tests\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\controller\LauncherControllerTests.csproj -c Release -- autotest\launcher-controller
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\layout\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout
 ```
 
 Test windows must pass their owned `DataPaths` and `enableServices: false`. That skips SDL/controller polling, game
@@ -200,7 +201,7 @@ On Linux (bash) put `DOTNET_CLI_TELEMETRY_OPTOUT=1` in front of `dotnet` instead
 The HDR launcher checks run with an existing .NET 10 SDK and an owned scratch directory:
 
 ```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-hdr-tests\LauncherHdrTests.csproj -c Release -- autotest\launcher-hdr
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\hdr\LauncherHdrTests.csproj -c Release -- autotest\launcher-hdr
 ```
 
 They use services-disabled portable fixtures and CPU-rendered Avalonia windows, not SDL/game/GPU input. Windows display
@@ -471,7 +472,7 @@ After changing it:
    A second run with the same image prints "Your disc is already unpacked" and finishes at once.
    Don't add `--remove-installed` on a PC whose installed game you want to keep: it uninstalls it. Its checks run without that:
    ```powershell
-   dotnet run --project tools\launcher-removal-tests\LauncherRemovalTests.csproj -c Release -- <scratch folder>   # a stand-in uninstaller
+   dotnet run --project launcher\tests\removal\LauncherRemovalTests.csproj -c Release -- <scratch folder>   # a stand-in uninstaller
    ```
 3. In RecompLauncher: Settings > Developers > Developer tools, then "Add a build" on that folder. Its Developer tab checks the file and shows each setting's current choice; set up with your disc, change a setting and check that only those keys changed in `data\UserData\Config.toml`, then Play (the game starts without the FrightWorks launcher).
 
@@ -658,11 +659,11 @@ useful:
   With no game exe in `Play\` (a fresh worktree) it falls back to the real installed config: build the game first, or point it at a fake release folder (the launcher exe, `data\FrightWorks-No100F-Game.exe` as any stub file, and `data\portable.txt`).
   `docs/launcher.png` is `Main.png` at 100% scaling, cropped to 1180x830 from x=8, y=31.
   A connected Xbox pad opens a modal layout question in the launcher unless `[controller] layout` is set. `vpk` keeps one Portable zip per output folder.
-- **Patch mods** (`docs/mod-patches.md`): `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\hip-patch-tests` builds levels from made-up data and
+- **Patch mods** (`docs/mod-patches.md`): `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\hip-patch` builds levels from made-up data and
   tries bad recipes, wrong discs, clashes, killed builds and hostile zips. Needs only dotnet; the disc modes are in that page.
 - **Isolated launcher layout regression** (Windows or Linux, .NET 10 SDK or newer):
-  `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-layout-tests\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout`
-  (Linux: `DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet run --project tools/launcher-layout-tests/LauncherLayoutTests.csproj -c Release -- autotest/launcher-layout`).
+  `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\layout\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout`
+  (Linux: `DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet run --project launcher/tests/layout/LauncherLayoutTests.csproj -c Release -- autotest/launcher-layout`).
   It runs the launcher's real window on Avalonia's headless platform (no screen needed, drawn with Skia like on
   screen) and checks every page of Settings (Display, Graphics, Controls), Mods and Extras (Discs, Textures, Game, Folders, About) at 1180x830, the 960x680 minimum, 820x600 and 500x547
   (what a tiling window manager can force): the menu fills the window with its header, list, details and prompts apart,
