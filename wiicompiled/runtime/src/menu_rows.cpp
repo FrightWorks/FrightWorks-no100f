@@ -40,6 +40,13 @@ struct State {
     float sectionTop = 0.0f;
     int sectionRow = -1;
     std::string tag;  // for the next row (Tag)
+    std::string secondLabel;  // the selected row's second action (SecondAction)
+    bool remove = false;  // Delete this frame
+    // An Order row being carried: up / down this frame, B or Esc, and whether the row was drawn selected this frame.
+    bool carrying = false;
+    int carryMove = 0;
+    bool carryCancel = false;
+    bool carrySeen = false;
 } s;
 
 // Keys the list reads itself while it has input (ImGui's navigation must not act on them too).
@@ -143,6 +150,7 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
     if (r.selected) {
         s.title = Visible(label);
         s.text.clear();
+        s.secondLabel.clear();
         s.selectedKind = kind;
     }
     r.activate = !r.disabled && ((r.selected && s.activate) || r.clicked);
@@ -271,6 +279,11 @@ void Begin(bool input) {
     s.text.clear();
     s.sectionRow = -1;
     s.tag.clear();
+    s.secondLabel.clear();
+    s.remove = false;
+    s.carryMove = 0;
+    s.carryCancel = false;
+    s.carrySeen = false;
     // The list got shorter or taller (a strip above it came or went, the window was resized).
     if (const float height = ImGui::GetWindowHeight(); height != s.listHeight) {
         s.listHeight = height;
@@ -314,6 +327,16 @@ void Begin(bool input) {
         if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) s.pad = false;
     }
 
+    s.remove = KeyPressed(ImGuiKey_Delete, ImGuiInputFlags_None);
+
+    // A carried row takes up / down, A, B and Esc; left / right and X do nothing meanwhile.
+    if (s.carrying) {
+        s.carryMove = move;
+        s.carryCancel = KeyPressed(ImGuiKey_NavGamepadCancel, ImGuiInputFlags_None) || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        s.adjust = s.adjustFast = 0;
+        s.second = s.remove = false;
+        return;
+    }
     if (move != 0 && s.count > 0) {
         s.selected = std::clamp(s.selected + move, 0, s.count - 1);
         s.scroll = true;
@@ -321,6 +344,8 @@ void Begin(bool input) {
 }
 
 void End() {
+    // The carried row wasn't drawn selected (its page closed, the mouse picked another row): it is put back.
+    if (s.carrying && !s.carrySeen) s.carrying = false;
     s.count = s.next;
     if (s.count > 0 && s.selected >= s.count) {
         s.selected = s.count - 1;
@@ -337,6 +362,7 @@ int Selected() { return s.selected; }
 
 void Release() {
     s.input = false;
+    s.carrying = false;
     ReleaseKeys();
 }
 
@@ -654,6 +680,83 @@ bool TextField(const char* label, std::string& text) {
     window->DC.CursorPos = after;
     return committed;
 }
+
+OrderAction Order(const char* label, bool on, bool movable) {
+    RowFrame r;
+    const bool carried = s.carrying && s.selected == s.next;  // the row BeginRow is about to number
+    const bool visible = BeginRow(label, Kind::Order, r);
+    OrderAction action = OrderAction::None;
+    const float arrowZone = Px(34);
+    if (carried && r.selected) {
+        s.carrySeen = true;
+        if (s.carryCancel) action = OrderAction::PutBack;
+        else if (r.activate) action = OrderAction::Drop;
+        else if (s.carryMove < 0) action = OrderAction::Up;
+        else if (s.carryMove > 0) action = OrderAction::Down;
+        if (action == OrderAction::PutBack || action == OrderAction::Drop) s.carrying = false;
+    } else if (!carried) {
+        if ((r.adjust < 0 && on) || (r.adjust > 0 && !on)) action = OrderAction::Switch;
+        if (r.activate) {
+            // A click on the switch does what Toggle's does (left arrow off, right arrow on, between them flips it); on
+            // the name, like A, it picks the row up.
+            const float mouseX = ImGui::GetIO().MousePos.x;
+            const bool onSwitch = r.clicked && mouseX >= r.value.Min.x && mouseX <= r.value.Max.x;
+            if (onSwitch) {
+                if (mouseX < r.value.Min.x + arrowZone) action = on ? OrderAction::Switch : OrderAction::None;
+                else if (mouseX > r.value.Max.x - arrowZone) action = on ? OrderAction::None : OrderAction::Switch;
+                else action = OrderAction::Switch;
+            } else if (movable) {
+                action = OrderAction::Lift;
+                s.carrying = true;
+                s.carrySeen = true;
+            } else {
+                action = OrderAction::Switch;
+            }
+        }
+        if (r.selected && !r.disabled && (s.second || s.remove)) action = OrderAction::Second;
+    }
+    if (!visible) return action;
+
+    ImDrawList* list = ImGui::GetCurrentWindow()->DrawList;
+    const bool carrying = s.carrying && r.selected;
+    if (carrying) {
+        // Lifted: a gold edge, and up / down arrows in place of the switch.
+        list->AddRect(r.bb.Min, r.bb.Max, UiCol(Colour::Gold, 0.95f), Px(10), 0, Px(2.5f));
+        const float x = std::round((r.value.Min.x + r.value.Max.x) * 0.5f);
+        const float y = std::round((r.value.Min.y + r.value.Max.y) * 0.5f);
+        const float w = Px(7), h = Px(6), gap = Px(9);
+        list->AddTriangleFilled(ImVec2(x - w, y - gap + h * 0.5f), ImVec2(x + w, y - gap + h * 0.5f), ImVec2(x, y - gap - h * 0.5f),
+                                UiCol(Colour::Gold));
+        list->AddTriangleFilled(ImVec2(x - w, y + gap - h * 0.5f), ImVec2(x, y + gap + h * 0.5f), ImVec2(x + w, y + gap - h * 0.5f),
+                                UiCol(Colour::Gold));
+        return action;
+    }
+    const float arrowSize = Px(14);
+    const float midY = std::round((r.value.Min.y + r.value.Max.y) * 0.5f - Px(4));
+    const auto arrow = [&](bool live) {
+        return live ? UiCol(r.selected ? Colour::Lime : Colour::CreamDim, r.selected ? 1.0f : 0.45f) : UiCol(Colour::CreamDim, 0.18f);
+    };
+    Arrow(list, ImVec2(r.value.Min.x + arrowZone * 0.5f, midY), arrowSize, false, arrow(on));
+    Arrow(list, ImVec2(r.value.Max.x - arrowZone * 0.5f, midY), arrowSize, true, arrow(!on));
+    const ImRect text(ImVec2(r.value.Min.x + arrowZone, r.value.Min.y), ImVec2(r.value.Max.x - arrowZone, r.value.Max.y));
+    CentredText(list, Row(), text, on ? UiCol(Colour::Cream) : UiCol(Colour::CreamDim), on ? "On" : "Off", -Px(4));
+    const float gap = Px(11);
+    const float y = r.value.Max.y - Px(9);
+    const float x = std::round((r.value.Min.x + r.value.Max.x) * 0.5f - gap * 0.5f);
+    for (int n = 0; n < 2; ++n) {
+        const bool lit = (n == 1) == on;
+        list->AddCircleFilled(ImVec2(x + gap * static_cast<float>(n), y), lit ? Px(3) : Px(2.2f),
+                              lit ? UiCol(Colour::Lime) : UiCol(Colour::CreamDim, 0.4f));
+    }
+    return action;
+}
+
+bool Carrying() { return s.carrying; }
+
+void SecondAction(const char* label) {
+    if (s.lastRowSelected && label != nullptr) s.secondLabel = label;
+}
+const std::string& SelectedSecondAction() { return s.secondLabel; }
 
 void Tag(const char* text) { s.tag = text != nullptr ? text : ""; }
 
