@@ -566,6 +566,48 @@ static class LauncherControllerTests
         Check(Extras("remove", paths.UserData).code == 0 && !Directory.Exists(cutscenes), "--extras remove left the cutscenes.");
         Check(Extras("frob", paths.UserData).code == 2 && Extras("add", paths.UserData).code == 2, "--extras took an unknown job.");
 
+        // ----- The mods page's jobs (F10 > Extras > Mods runs this exe with --mods; ModJobs.cs): list shows each mod and
+        // whether it is on, add takes a zip, asks (exit 3) before replacing, and refuses what isn't a mod -----
+        (int code, string[] lines) ModJob(params string[] a)
+        {
+            var text = new StringWriter();
+            int exit = ModJobs.Run(new[] { ModJobs.Flag }.Concat(a).ToArray(), text);
+            return (exit, text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray());
+        }
+        var modData = Path.Combine(paths.UserData, "mod-jobs");  // its own UserData: earlier tests keep mods in the real one
+        var modsDir = Path.Combine(modData, "mods");
+        var modDisc = Path.Combine(modData, "no-disc");
+        Directory.CreateDirectory(Path.Combine(modsDir, "Bravo", "files"));
+        Directory.CreateDirectory(Path.Combine(modsDir, "alpha", "textures"));
+        File.WriteAllText(Path.Combine(modsDir, "Bravo", "disabled"), "");
+        var modList = ModJob("list", modData, modDisc);
+        Check(modList.code == 0 && modList.lines.SequenceEqual(new[] { "mod on alpha", "mod off Bravo" }),
+              "--mods list: " + string.Join(" | ", modList.lines));
+        var modZip = Path.Combine(modData, "Charlie.zip");
+        using (var zip = System.IO.Compression.ZipFile.Open(modZip, System.IO.Compression.ZipArchiveMode.Create))
+        using (var entry = new StreamWriter(zip.CreateEntry("files/readme.txt").Open()))
+            entry.Write("synthetic");
+        var added = ModJob("add", modData, modDisc, modZip);
+        Check(added.code == 0 && added.lines.SequenceEqual(new[] { "added Charlie", "mod on alpha", "mod off Bravo", "mod on Charlie" }) &&
+              File.Exists(Path.Combine(modsDir, "Charlie", "files", "readme.txt")), "--mods add: " + string.Join(" | ", added.lines));
+        File.WriteAllText(Path.Combine(modsDir, "Charlie", "files", "readme.txt"), "edited");
+        var again = ModJob("add", modData, modDisc, modZip);
+        Check(again.code == 3 && again.lines.SequenceEqual(new[] { "exists Charlie" }) &&
+              File.ReadAllText(Path.Combine(modsDir, "Charlie", "files", "readme.txt")) == "edited",
+              "--mods add over a mod without --replace: " + string.Join(" | ", again.lines));
+        Check(ModJob("add", modData, modDisc, modZip, "--replace").code == 0 &&
+              File.ReadAllText(Path.Combine(modsDir, "Charlie", "files", "readme.txt")) == "synthetic", "--mods add --replace kept the old mod.");
+        var notMod = Path.Combine(modData, "notamod.zip");
+        using (var zip = System.IO.Compression.ZipFile.Open(notMod, System.IO.Compression.ZipArchiveMode.Create))
+        using (var entry = new StreamWriter(zip.CreateEntry("readme.txt").Open()))
+            entry.Write("synthetic");
+        var refused = ModJob("add", modData, modDisc, notMod);
+        Check(refused.code == 1 && refused.lines.Single().StartsWith("error ", StringComparison.Ordinal) && !Directory.Exists(Path.Combine(modsDir, "notamod")),
+              "--mods add took a zip that isn't a mod: " + string.Join(" | ", refused.lines));
+        Check(ModJob("frob", modData, modDisc).code == 2 && ModJob("add", modData, modDisc, modZip, "--force").code == 2,
+              "--mods took an unknown job or option.");
+        Directory.Delete(modData, true);
+
         var question = Dialogs.YesNo(w, "Synthetic safe-focus question.");
         var modal = w.navigation.Modal!;
         Check(((PlankButton?)modal.FocusManager?.GetFocusedElement())?.Text == "No", "Question did not initially focus the safe answer.");
