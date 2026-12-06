@@ -1,0 +1,4 @@
+[submodule "launcher"]
+	path = launcher
+	url = https://github.com/FrightWorks/FrightWorks-launcher.git
+	branch = main

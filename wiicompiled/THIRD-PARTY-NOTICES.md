@@ -154,7 +154,7 @@ trees themselves (fetched by `Launcher/Prepare-Dependencies.ps1`) so end-user bu
 - **Zstandard** is offered under BSD-3-Clause or GPL-2.0. **This project elects BSD-3-Clause.**
   Copyright (c) Meta Platforms, Inc. and affiliates.
 
-## Launcher (`launcher/`) - NuGet packages built into `FrightWorks-No100F-Launcher.exe`
+## Launcher (`launcher/`, the FrightWorks-launcher submodule) - NuGet packages built into `FrightWorks-No100F-Launcher.exe`
 
 The launcher is an Avalonia application. Its packages are restored from nuget.org at build time (versions as
 restored for the current build: `launcher/FrightWorks.Launcher.csproj` and `obj/project.assets.json`) and

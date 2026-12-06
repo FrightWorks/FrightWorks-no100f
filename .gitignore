@@ -28,11 +28,6 @@
 /wiicompiled/translator/**/obj/
 /wiicompiled/Launcher/**/bin/
 /wiicompiled/Launcher/**/obj/
-/launcher/bin/
-/launcher/obj/
-/launcher/tests/bin/
-/launcher/tests/obj/
-/launcher/publish/
 /tools/launcher-hdr-tests/bin/
 /tools/launcher-hdr-tests/obj/
 /tools/launcher-removal-tests/bin/

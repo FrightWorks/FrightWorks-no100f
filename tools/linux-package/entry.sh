@@ -24,6 +24,27 @@ else
     git checkout --quiet --force --detach "$HOST_SHA"
 fi
 git submodule status >/dev/null 2>&1 || true
+# launcher/ is a submodule (FrightWorks-launcher): its commit comes from the host's own copy of it, read only, so a launcher
+# commit not pushed yet builds too: /host-git/modules/launcher in the main checkout, /host-git/worktrees/<name>/modules/
+# launcher in a git worktree. GitHub (.gitmodules) only when no host copy has it.
+if git ls-tree HEAD launcher | grep -q '^160000 '; then
+    want="$(git rev-parse HEAD:launcher)"
+    hosts=()
+    for d in /host-git/modules/launcher /host-git/worktrees/*/modules/launcher; do [[ -d "$d" ]] && hosts+=("$d"); done
+    if [[ ! -e launcher/.git ]]; then
+        rm -rf launcher  # build output left from a commit before the submodule (this volume's own files)
+        [[ ${#hosts[@]} -gt 0 ]] && git config submodule.launcher.url "${hosts[0]}"
+        git -c protocol.file.allow=always submodule update --quiet --init launcher 2>/dev/null || true
+    fi
+    [[ -e launcher/.git ]] || git submodule update --quiet --init launcher  # GitHub
+    for d in "${hosts[@]}"; do
+        git -C launcher cat-file -e "$want^{commit}" 2>/dev/null && break
+        git -C launcher fetch --quiet --force "$d" '+refs/heads/*:refs/remotes/host/*' '+refs/remotes/*:refs/remotes/host-remotes/*' HEAD || true
+    done
+    git -C launcher cat-file -e "$want^{commit}" 2>/dev/null || git -C launcher fetch --quiet origin || true
+    git -C launcher checkout --quiet --force --detach "$want" ||
+        { echo "The launcher commit $want isn't in the host's launcher/ submodule or on GitHub." >&2; exit 2; }
+fi
 echo "Building commit $(git rev-parse --short=12 HEAD) ($(git log -1 --format=%s)), branch ${HOST_BRANCH:-detached}"
 echo "Tags on it: $(git tag --points-at HEAD | tr '\n' ' ')"
 
