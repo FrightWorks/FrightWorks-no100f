@@ -26,6 +26,7 @@ struct State {
     bool activate = false;
     bool second = false;
     bool scroll = false;  // bring the selected row into view
+    float listHeight = 0.0f;  // the list's height last frame: when it changes, the selected row comes back into view
     bool pad = false;
     bool lastRowSelected = false;
     Kind selectedKind = Kind::None;
@@ -114,6 +115,9 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
         ImRect target = r.bb;
         if (s.sectionRow == index) target.Min.y = std::min(target.Min.y, s.sectionTop);
         if (index == 0) target.Min.y = window->DC.CursorStartPos.y - window->WindowPadding.y;  // the first row: the very top
+        // In a list too short for all of that (a small window), the row itself comes first.
+        const float room = window->InnerRect.GetHeight() - g.Style.ItemSpacing.y * 2.0f;
+        target.Min.y = std::min(r.bb.Min.y, std::max(target.Min.y, target.Max.y - room));
         ImGui::ScrollToRectEx(window, target, ImGuiScrollFlags_KeepVisibleEdgeY);
         s.scroll = false;
     }
@@ -241,6 +245,11 @@ void Begin(bool input) {
     s.text.clear();
     s.sectionRow = -1;
     s.tag.clear();
+    // The list got shorter or taller (a strip above it came or went, the window was resized).
+    if (const float height = ImGui::GetWindowHeight(); height != s.listHeight) {
+        s.listHeight = height;
+        s.scroll = true;
+    }
     if (!input) {
         ReleaseKeys();
         return;
