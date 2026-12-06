@@ -117,12 +117,12 @@ oversized contents, or a recipe or asset that fails the checks above.
 
 ## Tests
 
-`dotnet run --project tools/hip-patch-tests` needs only dotnet. Set `DOTNET_CLI_TELEMETRY_OPTOUT=1` first (PowerShell: `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'`; bash: `export DOTNET_CLI_TELEMETRY_OPTOUT=1`): the project has a no-telemetry rule. On a real disc, with results kept in a git-ignored folder:
+`dotnet run --project launcher/tests/hip-patch` needs only dotnet. Set `DOTNET_CLI_TELEMETRY_OPTOUT=1` first (PowerShell: `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'`; bash: `export DOTNET_CLI_TELEMETRY_OPTOUT=1`): the project has a no-telemetry rule. On a real disc, with results kept in a git-ignored folder:
 
-    dotnet run --project tools/hip-patch-tests -- --disc DISC
-    dotnet run --project tools/hip-patch-tests -- --export DISC WORK
-    python tools/hip-patch-tests/reference.py DISC WORK
-    dotnet run --project tools/hip-patch-tests -- --recipe MODFOLDER --disc DISC --expect SHA256
+    dotnet run --project launcher/tests/hip-patch -- --disc DISC
+    dotnet run --project launcher/tests/hip-patch -- --export DISC WORK
+    python launcher/tests/hip-patch/reference.py DISC WORK
+    dotnet run --project launcher/tests/hip-patch -- --recipe MODFOLDER --disc DISC --expect SHA256
 
 They check that every level on the disc rebuilds byte for byte, that the launcher's code agrees byte for byte with
 `tools/debug/game/hipedit.py`, and that a mod builds to a known level.

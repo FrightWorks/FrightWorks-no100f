@@ -75,7 +75,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
   The one exception is the F8 dev menu: it ships in the game, off unless Developer tools is on.
 - A launcher change is two PRs: one in FrightWorks-launcher, then, once it's merged, one here that moves the `launcher/` submodule to it (`git -C launcher fetch` and `git -C launcher checkout <commit>`, then commit `launcher`).
   This repo only ever points at a commit on the launcher's `main`, so a release builds from pushed, reviewed code.
-  Its tests, build scripts and packaging stay here; while both PRs are open, test from the launcher branch checked out in `launcher/`.
+  Its tests are in its own `tests/` (run from this repo's root); its build scripts and packaging stay here. While both PRs are open, test from the launcher branch checked out in `launcher/`.
   The debug kit changes in its own PRs.
 - Before opening a PR, run `python tools/check-assets.py` (`docs/testing.md`, section 4c): it fails if the branch or the staged files add anything under "Never commit" below.
   It is run by hand, not a hook.
@@ -157,10 +157,10 @@ Test code without launching the game where that can work.
 | --- | --- |
 | Docs | Nothing |
 | Launcher | Layout tests; a person checks it only if it looks different |
-| Patch mods (`launcher/ModPatches/`) | `tools/hip-patch-tests`, with its `--disc` and `--export` modes if level-file code changed (`docs/mod-patches.md`) + layout tests |
-| PS2/Xbox cutscene copy (`launcher/Ps2Cutscenes.cs`) | `tools/hip-patch-tests` (synthetic PS2 and Xbox disc images), and its `--ps2 ISO DISC USERDATA` mode on a real PS2 or Xbox disc image (expects 13 from PS2, 14 from Xbox; the copies are disc data, keep them local) + layout tests |
-| Xbox texture copy (`launcher/XboxTextures.cs`) | `tools/hip-patch-tests` (synthetic textures and disc image), and its `--xbox-textures ISO DISC USERDATA` mode on a real Xbox disc image (1862 from the USA disc; disc data, keep it local) |
-| Xbox sound (`launcher/XboxAudio.cs`, `hle/audio/xbox_audio.cpp`) | `tools/hip-patch-tests` (synthetic sounds and disc image), its `--xbox-audio ISO DISC USERDATA` mode on a real Xbox disc image (997 sounds, 470 MB from the USA disc; disc data, keep it local), then a game run with `XBOX_AUDIO_LOG=1`: the share of ADPCM samples swapped and how close the Xbox samples are to the ADPCM ones (about 40-50 dB; near 0 dB means misaligned) |
+| Patch mods (`launcher/ModPatches/`) | `launcher/tests/hip-patch`, with its `--disc` and `--export` modes if level-file code changed (`docs/mod-patches.md`) + layout tests |
+| PS2/Xbox cutscene copy (`launcher/Ps2Cutscenes.cs`) | `launcher/tests/hip-patch` (synthetic PS2 and Xbox disc images), and its `--ps2 ISO DISC USERDATA` mode on a real PS2 or Xbox disc image (expects 13 from PS2, 14 from Xbox; the copies are disc data, keep them local) + layout tests |
+| Xbox texture copy (`launcher/XboxTextures.cs`) | `launcher/tests/hip-patch` (synthetic textures and disc image), and its `--xbox-textures ISO DISC USERDATA` mode on a real Xbox disc image (1862 from the USA disc; disc data, keep it local) |
+| Xbox sound (`launcher/XboxAudio.cs`, `hle/audio/xbox_audio.cpp`) | `launcher/tests/hip-patch` (synthetic sounds and disc image), its `--xbox-audio ISO DISC USERDATA` mode on a real Xbox disc image (997 sounds, 470 MB from the USA disc; disc data, keep it local), then a game run with `XBOX_AUDIO_LOG=1`: the share of ADPCM samples swapped and how close the Xbox samples are to the ADPCM ones (about 40-50 dB; near 0 dB means misaligned) |
 | Translator | Translator tests + smoke test |
 | Game runtime or overrides | Runtime tests + smoke test; a person checks it only if behaviour changes |
 | Graphics (Aurora) | Aurora tests + smoke test + a person checks it |
@@ -468,7 +468,7 @@ To build old source there, set only the paths that differ with `git restore --so
   It prints `progress <0..1> <text>` lines; exit 0 done, 1 error, 2 incomplete image, 3 wrong disc.
   RecompLauncher runs it again after every update: `data/Disc/DATA.source` records which image (path, size, date) the disc folder came from, and the same image with its files in place isn't unpacked again.
   Windows only, a tick on its setup screen (`prepare.options` `remove_installed`, off by default) adds `--remove-installed`: after the import, `launcher/InstalledRemoval.cs` checks every imported file matches byte for byte, runs Velopack's registered quiet uninstall, then deletes `FrightWorks-Data` and the default `Saved Games\FrightWorks` (never a chosen `saves_dir`); any mismatch or failure keeps the installed game and says why.
-  Tested by `tools/launcher-removal-tests` with a stand-in uninstaller; never run the real one on the maintainer's PC.
+  Tested by `launcher/tests/removal` with a stand-in uninstaller; never run the real one on the maintainer's PC.
 - On Linux RecompLauncher should take the `.tar.gz` (portable, `Linux-x64` in the name), not `FrightWorks.AppImage`, which is the installed layout (its data in `~/.local/share/WiiCompiled`) and has no `recomplauncher.json`: still to confirm in RecompLauncher on Linux.
 - The game's exit codes in `exit_codes`: 0 is a normal quit; 3 is no usable disc folder when RecompLauncher started the game (`GameFolder::kNoGameExitCode`), shown as its message instead of a crash report. Started any other way, the game shows its setup screen instead.
   Another code the game uses on purpose gets a message there too; a crash (1) stays unlisted so the player gets the crash report.
@@ -484,7 +484,7 @@ To build old source there, set only the paths that differ with `git restore --so
 - A mod's `patch.json` adds models and objects to a level with no game data in the mod: the launcher (`launcher/ModPatches/`) builds the level from the player's own disc into `UserData/mods/!patched`, and the game reads that like any other mod.
 - The game has no code for this, and the build runs on players' PCs, so it's C#, not Python.
 - `!patched` holds the player's disc data: never commit, share or ship it, and never write to `Disc` or the saves when building it.
-- `HipFile.cs` must match `tools/debug/game/hipedit.py` byte for byte: a change to one needs the other and a run of `tools/hip-patch-tests/reference.py`.
+- `HipFile.cs` must match `tools/debug/game/hipedit.py` byte for byte: a change to one needs the other and a run of `launcher/tests/hip-patch/reference.py`.
 - Budgets for added bytes are in `PatchBuilder.cs`: h001 and h002 1 MiB, h003 and every other level 256 KiB.
   Each hub's budget is no more than a size that ran there, and the other levels haven't been measured, so raise one only after measuring it.
 - A material over 65,535 vertices crashes the game, whatever memory is free: the draw count is 16 bits, so it wraps and the remaining vertices run as commands.
