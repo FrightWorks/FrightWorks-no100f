@@ -27,6 +27,7 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "runtime_config.h"
 #include "settings_table.h"
 #include "game_restart.h"
+#include "texture_packs.h"
 #include "display_settings.h"
 #include <dolphin/gx/GXAurora.h>
 #include "runtime_log.h"
@@ -108,11 +109,21 @@ bool g_topBarVisible = false;
 // page, on the row that opened it.
 enum class SubPage {
     None, HdrCalibration, GraphicsAdvanced, GamepadButtons, Keyboard, WiiRemotes, Expressions, Speedrun, Achievements,
+    TexturePacks,
 };
 SubPage g_subPage = SubPage::None;
 int g_subPageReturnRow = 0;
 AuroraHdrCalibration g_hdrCalibrationFrame{};
 bool g_exitPromptOpen = false;
+// A yes / no question about something a row is about to do (removing a texture pack): DrawConfirmPrompt.
+struct ConfirmPrompt {
+    bool open = false;
+    std::string title;  // in capitals, as the quit prompt's
+    std::string text;
+    std::string button;  // the button that does it
+    std::function<void()> action;
+};
+ConfirmPrompt g_confirm;
 // The quit prompt asks about a restart only ("Restart now", for the settings that wait for one).
 bool g_exitPromptRestart = false;
 // HDR is read once, at start: the row is tagged while the saved value differs.
@@ -2042,6 +2053,43 @@ void DrawExitPrompt() {
     ImGui::EndPopup();
 }
 
+// The quit prompt's card for g_confirm: its button runs the action, Cancel (B, Esc) doesn't.
+void DrawConfirmPrompt() {
+    using namespace OverlayTheme;
+    constexpr const char* kId = "##confirm";
+    if (g_confirm.open && !ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    PushPromptStyle();
+    const bool open = ImGui::BeginPopupModal(kId, &g_confirm.open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar);
+    PopPromptStyle();
+    if (!open) return;
+    if (ImGui::IsWindowAppearing() && MenuRows::PadInput()) ImGui::SetNavCursorVisible(true);
+    ImGui::PushFont(Tab());
+    ImGui::TextColored(Vec(Colour::Lime), "%s", g_confirm.title.c_str());
+    ImGui::PopFont();
+    ImGui::PushFont(Row());
+    ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::CreamDim));
+    ImGui::TextUnformatted(g_confirm.text.c_str());
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::Dummy(ImVec2(0, Px(8)));
+    const ImVec2 size(Px(160), Px(44));
+    if (FlatButton((g_confirm.button + "##do").c_str(), false, size)) {
+        if (g_confirm.action) g_confirm.action();
+        g_confirm.open = false;
+    }
+    ImGui::SameLine(0.0f, Px(12));
+    if (FlatButton("CANCEL##cancel", true, size)) g_confirm.open = false;
+    ImGui::SetItemDefaultFocus();
+    const ImGuiContext& g = *ImGui::GetCurrentContext();  // ImGuiKey_NavGamepadCancel reads it
+    if (ImGui::IsKeyPressed(ImGuiKey_NavGamepadCancel, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) g_confirm.open = false;
+    if (!g_confirm.open) {
+        g_confirm.action = nullptr;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
 // F1 opens the project page. F2 saves the next game frame (without the overlay) as a PNG in
 // RuntimeConfigFile::CaptureDirectory: Pictures\FrightWorks (Linux: ~/Pictures/FrightWorks) when installed, else
 // Screenshots\ beside the launcher.
@@ -2392,7 +2440,167 @@ void DrawGamePage() {
 }
 
 // Extras: the developer tools and the game's folders.
+// Extras > Texture packs: the launcher's Extras > Textures in F10 (texture_packs.h). Every folder in texture_packs in the
+// game's order, each with a switch, carried up or down to change the order (the first wins); below them the launcher's
+// packs not downloaded yet. The changes show at once when the renderer indexes texture replacements in this run.
+void DrawTexturePacksPage() {
+    const TexturePacks::State state = TexturePacks::Get();
+    // The order shown: the packs as listed, except while one is carried (moved in this copy until it is put down).
+    static std::vector<TexturePacks::Pack> shown;
+    static std::vector<TexturePacks::Pack> lifted;  // the order when it was picked up (B puts it back)
+    static bool carrying = false;
+    if (carrying && !MenuRows::Carrying()) {
+        shown = lifted;  // put back without a Drop (the page closed, the mouse took another row)
+        carrying = false;
+    }
+    if (!carrying) shown = state.packs;
+    // A pack the player just downloaded should show: HD textures on (the launcher does the same).
+    static bool sawDownload = false;
+    if (state.downloaded && !sawDownload) {
+        sawDownload = true;
+        for (NextStartSetting& entry : NextStartSettings()) {
+            if (std::string_view(entry.setting->id) != "hd_textures" || entry.saved == "true") continue;
+            if (RuntimeConfigFile::WriteSetting(entry.setting->section, entry.setting->key, "true")) entry.saved = "true";
+        }
+    }
+    bool hdStarted = true, hdSaved = true;  // Graphics > HD textures: this run's, and the next start's
+    for (const NextStartSetting& entry : NextStartSettings()) {
+        if (std::string_view(entry.setting->id) != "hd_textures") continue;
+        hdStarted = entry.started == "true";
+        hdSaved = entry.saved == "true";
+    }
+    const bool busy = state.working;
+
+    MenuRows::Section("Texture packs");
+    if (!state.helperFound) {
+        MenuRows::Note("The texture packs are managed by FrightWorks-No100F-Launcher, which isn't beside the game. Start "
+                       "the game from its own folder, or use the launcher.");
+    } else if (!state.listed) {
+        MenuRows::Note(state.error.empty() ? "Looking at the texture packs folder..." : state.error.c_str());
+    } else {
+        if (!state.error.empty()) MenuRows::Note(state.error.c_str());
+        // HD textures (read at start) decide what the game uses of these; the Xbox textures are used either way.
+        if (!hdStarted && hdSaved) {
+            MenuRows::Note("HD textures come on when the game restarts: until then the game uses only the Xbox textures.");
+        } else if (!hdSaved) {
+            MenuRows::Note("HD textures are off (Graphics > HD textures): the game uses only the Xbox textures.");
+        } else if (!TexturePacks::Live()) {
+            MenuRows::Note("Changes here show when the game restarts.");
+        }
+        if (shown.empty()) MenuRows::Note("No texture packs yet. Download one below, or put a pack's folder in the texture packs folder.");
+        else MenuRows::Note("Higher in the list wins.");
+        for (size_t i = 0; i < shown.size(); ++i) {
+            const TexturePacks::Pack pack = shown[i];
+            ImGui::PushID(pack.folder.c_str());
+            const bool movable = shown.size() > 1 && !busy;
+            const MenuRows::OrderAction action = MenuRows::Order(pack.name.c_str(), pack.enabled, movable);
+            ImGui::PopID();
+            const int row = static_cast<int>(i);
+            switch (action) {
+            case MenuRows::OrderAction::Switch: TexturePacks::SetEnabled(pack.folder, !pack.enabled); break;
+            case MenuRows::OrderAction::Lift:
+                lifted = shown;
+                carrying = true;
+                break;
+            case MenuRows::OrderAction::Up:
+            case MenuRows::OrderAction::Down: {
+                const int to = row + (action == MenuRows::OrderAction::Up ? -1 : 1);
+                if (to < 0 || to >= static_cast<int>(shown.size())) break;
+                std::swap(shown[i], shown[static_cast<size_t>(to)]);
+                MenuRows::Select(to);
+                break;
+            }
+            case MenuRows::OrderAction::Drop: {
+                carrying = false;
+                bool moved = false;
+                for (size_t n = 0; n < shown.size(); ++n) moved |= shown[n].folder != lifted[n].folder;
+                if (!moved) break;
+                std::vector<std::string> folders;
+                for (const auto& p : shown) folders.push_back(p.folder);
+                TexturePacks::SetOrder(std::move(folders));
+                break;
+            }
+            case MenuRows::OrderAction::PutBack:
+                carrying = false;
+                for (size_t n = 0; n < lifted.size(); ++n) {
+                    if (lifted[n].folder == pack.folder) MenuRows::Select(static_cast<int>(n));
+                }
+                shown = lifted;
+                break;
+            case MenuRows::OrderAction::Second:
+                if (!pack.known || busy) break;
+                g_confirm = {true, "REMOVE " + pack.name + "?", "It can be downloaded again any time.", "REMOVE",
+                             [folder = pack.folder] { TexturePacks::Remove(folder); }};
+                break;
+            case MenuRows::OrderAction::None: break;
+            }
+            if (pack.known && !busy) MenuRows::SecondAction("Remove");
+            if (!MenuRows::RowSelected()) continue;
+            if (pack.known) MenuRows::Describe(pack.about.c_str());
+            else if (pack.xbox)
+                MenuRows::Describe("The Xbox version's textures, taken from your own Xbox disc by the launcher (Extras > Discs): "
+                                   "the GameCube's textures without its lossy compression. With HD textures off, the game "
+                                   "uses only these. The launcher's Extras > Discs removes them.");
+            else
+                MenuRows::Describe(("Added by you: the folder " + pack.folder +
+                                    " in the texture packs folder. To remove it, delete that folder.").c_str());
+            MenuRows::Describe(pack.enabled ? "On: the game uses it." : "Off: the game leaves it out.");
+            MenuRows::Describe(movable ? "A picks it up to move it up or down the list."
+                                       : shown.size() > 1 ? "It can be moved once the launcher program has finished."
+                                                          : nullptr);
+        }
+    }
+
+    MenuRows::Section("Downloads");
+    if (state.listed && state.downloads.empty()) MenuRows::Note("Every pack listed here is downloaded.");
+    for (const TexturePacks::Download& download : state.downloads) {
+        const bool mine = state.downloading == download.id;
+        const std::string size = std::to_string(download.megabytes) + " MB";
+        ImGui::PushID(download.id.c_str());
+        ImGui::BeginDisabled(!mine && (busy || !state.downloading.empty()));
+        if (MenuRows::Action(download.name.c_str(), mine ? state.progress.c_str() : size.c_str())) {
+            if (mine) TexturePacks::CancelDownload();
+            else TexturePacks::StartDownload(download.id);
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        if (!MenuRows::RowSelected()) continue;
+        MenuRows::Describe(download.about.c_str());
+        MenuRows::Describe(mine ? "Downloading: A again stops it." : ("A downloads it (" + size + "): the launcher program " +
+                                                                    "fetches it from archive.org and checks it.").c_str());
+    }
+
+    MenuRows::Section("Your own packs");
+    static const std::filesystem::path folder = TexturePacks::Folder();
+    if (MenuRows::Action("Open the texture packs folder")) OpenFolder(folder);
+    if (MenuRows::RowSelected()) {
+        MenuRows::Describe("Put a pack's folder in here (its PNG or DDS textures anywhere inside it) and it joins the list above.");
+        MenuRows::Describe(RuntimeConfigFile::PathToUtf8(folder).c_str());
+    }
+    ImGui::BeginDisabled(!state.helperFound || busy);
+    if (MenuRows::Action("Look again")) TexturePacks::Refresh();
+    ImGui::EndDisabled();
+    MenuRows::Describe("Reads the texture packs folder again.");
+    MenuRows::Note("Your texture_replacements folder and mods win over every pack. To keep this order the pack folders are "
+                   "numbered (10-, 20-, ...).");
+}
+
 void DrawExtrasPage() {
+    MenuRows::Section("Textures");
+    {
+        const TexturePacks::State packs = TexturePacks::Get();
+        const auto on = std::count_if(packs.packs.begin(), packs.packs.end(), [](const auto& p) { return p.enabled; });
+        const std::string value = !packs.downloading.empty() ? "Downloading"
+                                  : packs.listed             ? std::to_string(on) + " on"
+                                                             : std::string();
+        if (MenuRows::Action("Texture packs", value.empty() ? nullptr : value.c_str())) {
+            TexturePacks::Refresh();
+            OpenSubPage(SubPage::TexturePacks);
+        }
+        MenuRows::Describe("HD texture packs: switch them on or off, put them in order, download the launcher's packs or "
+                           "add your own.");
+    }
+
     MenuRows::Section("Developer");
     DrawNextStartSetting("dev_tools");
     if (const char* env = std::getenv("NO100F_DEV_TOOLS"); env != nullptr && *env != '\0') {
@@ -2416,7 +2624,7 @@ void DrawExtrasPage() {
     folder("Screenshots", screenshots, "Opens the folder F2's screenshots go to.");
     if (no100f_devmenu::Enabled()) folder("Videos", videos, "Opens the folder F3's recordings go to.");
     if (!RuntimeConfigFile::StartedByRecompLauncher()) {
-        MenuRows::Note("Texture packs, mods, the game's extras and updates are set up in the launcher.");
+        MenuRows::Note("Mods, the game's extras and updates are set up in the launcher.");
     }
 }
 
@@ -2438,6 +2646,7 @@ void DrawPage(Page page) {
     case SubPage::Expressions: DrawExpressionSettings(); return;
     case SubPage::Speedrun: DrawSpeedrunPage(); return;
     case SubPage::Achievements: DrawAchievementsPage(); return;
+    case SubPage::TexturePacks: DrawTexturePacksPage(); return;
     }
     switch (page) {
     case Page::Display: DrawDisplayPage(); break;
@@ -2587,6 +2796,20 @@ std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
     std::vector<Prompt> prompts;
     const MenuRows::Kind kind = MenuRows::SelectedKind();
     const char* back = g_subPage != SubPage::None ? "Back" : "Resume";
+    const std::string& second = MenuRows::SelectedSecondAction();
+    // A carried texture pack: only what moves it or puts it down.
+    if (kind == MenuRows::Kind::Order && MenuRows::Carrying()) {
+        if (sources.pad) {
+            prompts.push_back(PadPrompt(sources, {"dpad_vertical"}, "Move"));
+            prompts.push_back(PadPrompt(sources, {"south"}, "Put down"));
+            prompts.push_back(PadPrompt(sources, {"east"}, "Put back"));
+        } else {
+            prompts.push_back(KeyPrompt(sources, {"arrows_vertical"}, "Up / Down", "Move"));
+            prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Put down"));
+            prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", "Put back"));
+        }
+        return prompts;
+    }
     if (sources.pad) {
         switch (kind) {
         case MenuRows::Kind::Choice: prompts.push_back(PadPrompt(sources, {"dpad_horizontal"}, "Change")); break;
@@ -2598,6 +2821,11 @@ std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
             prompts.push_back(PadPrompt(sources, {"west"}, "Second input"));
             break;
         case MenuRows::Kind::Text: prompts.push_back(PadPrompt(sources, {"south"}, "Type")); break;
+        case MenuRows::Kind::Order:
+            prompts.push_back(PadPrompt(sources, {"dpad_horizontal"}, "Switch"));
+            prompts.push_back(PadPrompt(sources, {"south"}, "Move"));
+            if (!second.empty()) prompts.push_back(PadPrompt(sources, {"west"}, second.c_str()));
+            break;
         case MenuRows::Kind::None: break;
         }
         prompts.push_back(PadPrompt(sources, {"east"}, back, PromptAction::Resume));
@@ -2612,6 +2840,11 @@ std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
         case MenuRows::Kind::Action: prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Select")); break;
         case MenuRows::Kind::Binding: prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Change")); break;
         case MenuRows::Kind::Text: prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Type")); break;
+        case MenuRows::Kind::Order:
+            prompts.push_back(KeyPrompt(sources, {"arrows_horizontal"}, "Left / Right", "Switch"));
+            prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Move"));
+            if (!second.empty()) prompts.push_back(KeyPrompt(sources, {}, "Del", second.c_str()));
+            break;
         case MenuRows::Kind::None: break;
         }
         prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", back, PromptAction::Resume));
@@ -2688,9 +2921,10 @@ void DrawTopBar() {
                                       UiCol(Colour::BoardBottom, kMenuAlphaBottom), UiCol(Colour::BoardBottom, kMenuAlphaBottom));
 
         // The list has the pad and keys unless a prompt, a popup or a text field has them.
-        const bool input = !g_rebind.active && !g_exitPromptOpen && !controller_mapping_wizard::IsActive() &&
+        const bool input = !g_rebind.active && !g_exitPromptOpen && !g_confirm.open && !controller_mapping_wizard::IsActive() &&
                            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !ImGui::IsAnyItemActive();
-        if (input) {
+        // While a texture pack is carried its row has the buttons (B puts it back): the page's own wait.
+        if (input && !MenuRows::Carrying()) {
             if (MenuRows::Pressed(ImGuiKey_GamepadL1) || MenuRows::Pressed(ImGuiKey_Q) || MenuRows::Pressed(ImGuiKey_PageUp)) {
                 StepPage(-1);
             } else if (MenuRows::Pressed(ImGuiKey_GamepadR1) || MenuRows::Pressed(ImGuiKey_E) ||
@@ -3216,8 +3450,11 @@ void HandleEvents(const AuroraEvent* events) noexcept {
         }
         // Escape is the game's + (its pause menus, Keybinds); here it only closes the F10 bar
         // or the quit prompt.
-        if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_ESCAPE)) {
-            if (g_exitPromptOpen) {
+        // A carried texture pack: Esc puts it back (MenuRows::Order reads it).
+        if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_ESCAPE) && !MenuRows::Carrying()) {
+            if (g_confirm.open) {
+                g_confirm.open = false;
+            } else if (g_exitPromptOpen) {
                 g_exitPromptOpen = false;
             } else if (g_subPage != SubPage::None) {
                 CloseSubPage();
@@ -3646,6 +3883,7 @@ void Draw() noexcept {
     DrawTopBar();
     no100f_devmenu::Draw();
     DrawExitPrompt();
+    DrawConfirmPrompt();
     controller_mapping_wizard::Draw();
     ApplyInputBlockState();
     UpdateF10Pause();

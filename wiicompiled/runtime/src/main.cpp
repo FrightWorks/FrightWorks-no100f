@@ -78,6 +78,7 @@
 #include "det_clock.h"
 #include "game_folder.h"
 #include "game_restart.h"
+#include "texture_packs.h"
 #include "abi_bridge.h"
 #include "guest_flat_memory.h"
 #include "gx_guest_write.h"
@@ -1696,6 +1697,8 @@ int RuntimeMain(int argc, char** argv) {
         }
         const std::string auroraXboxTexturesPath = haveOldXboxTextures ? RuntimeConfigFile::PathToUtf8(xboxTextures) : std::string();
         auroraConfig.allowTextureReplacements = hdTextures || haveOldXboxTextures || haveXboxPack;
+        // F10's texture packs page: its changes show at once only when the renderer indexes replacements this run.
+        TexturePacks::SetLive(auroraConfig.allowTextureReplacements);
         auroraConfig.allowTextureDumps = hdTextures && RuntimeConfigFile::TextureDumps(false);
         auroraConfig.extraTexturePath = haveOldXboxTextures ? auroraXboxTexturesPath.c_str() : nullptr;
         auroraConfig.extraTexturesOnly = !hdTextures;
@@ -1925,6 +1928,8 @@ int main(int argc, char** argv) {
 #else
     code = RuntimeMain(argc, argv);
 #endif
+    // A texture pack download from F10 stops and cleans up after itself (on Linux the restart would keep its input open).
+    TexturePacks::Shutdown();
     // F10's "Restart now": the game has shut down as for Quit, so it can start again (game_restart.h).
     if (code == 0 && GameRestart::Requested()) GameRestart::StartAgain();
     return code;
