@@ -16,7 +16,7 @@
 # launcher reads from GitHub Releases. Also FrightWorks-<ver>-Linux-x64.tar.gz: the portable folder, for RecompLauncher. The Linux channel ("linux") has its own files, so they sit beside the Windows ones
 # in a release. Unless --no-download, the latest release's Linux package is downloaded into the feed first for the delta
 # (none yet before the first Linux release: fine).
-# --version defaults to <Version> in the launcher's .csproj. Uploading is a separate step (docs/testing.md).
+# --version defaults to <Version> in version.props. Uploading is a separate step (docs/testing.md).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,9 +36,9 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 if [[ -z "$version" ]]; then
-    version="$(sed -n 's|.*<Version>\([^<]*\)</Version>.*|\1|p' "$root/launcher/FrightWorks.Launcher.csproj" | head -n 1)"
+    version="$(sed -n 's|.*<Version>\([^<]*\)</Version>.*|\1|p' "$root/version.props" | head -n 1)"
 fi
-[[ -n "$version" ]] || { echo "No <Version> in launcher/FrightWorks.Launcher.csproj." >&2; exit 1; }
+[[ -n "$version" ]] || { echo "No <Version> in version.props." >&2; exit 1; }
 feed="${feed:-$root/dist/installer-linux}"
 
 if [[ $build -eq 1 ]]; then

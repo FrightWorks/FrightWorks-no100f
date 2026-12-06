@@ -128,11 +128,10 @@ def _git(repo, *args):
 
 
 def expected_build_id(repo=REPO) -> BuildId:
-    """Mirrors build_info.cmake: the csproj <Version>, branch, 7-digit commit, and 4 hex digits of the SHA-1 of
+    """Mirrors build_info.cmake: the version.props <Version>, branch, 7-digit commit, and 4 hex digits of the SHA-1 of
     `git diff HEAD` when tracked files differ (trailing whitespace of the diff is stripped, as cmake does)."""
     version = "0.0.0"
-    m = re.search(r"<Version>([^<]+)</Version>",
-                  (Path(repo) / "launcher" / "FrightWorks.Launcher.csproj").read_text(encoding="utf-8"))
+    m = re.search(r"<Version>([^<]+)</Version>", (Path(repo) / "version.props").read_text(encoding="utf-8"))
     if m:
         version = m.group(1)
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD")

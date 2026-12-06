@@ -1,12 +1,13 @@
 # cmake -DREPO=<repo root> -DOUT=<file.cpp> -P build_info.cmake
 # cmake -DREPO=<repo root> -DOUT=<file.txt> -P build_info.cmake   (just the ID: the launcher's csproj uses this)
 # Runs on every build and rewrites OUT only when something changed, so test builds always say what they were built
-# from: the FrightWorks version (launcher csproj <Version>, the one place it is set), the git branch, the commit and,
-# for uncommitted changes, a short hash of `git diff HEAD` (two builds with different edits get different IDs).
+# from: the FrightWorks version (<Version> in version.props, the one place it is set), the git branch, the commit and,
+# for uncommitted changes, a short hash of `git diff HEAD` (two builds with different edits get different IDs; a
+# changed launcher/ submodule shows there as its new commit, not its edits).
 # A build of a clean checkout at the tag v<version> is a release: its ID is just the version.
 set(version "0.0.0")
-file(READ "${REPO}/launcher/FrightWorks.Launcher.csproj" csproj)
-if(csproj MATCHES "<Version>([^<]+)</Version>")
+file(READ "${REPO}/version.props" version_props)
+if(version_props MATCHES "<Version>([^<]+)</Version>")
     set(version "${CMAKE_MATCH_1}")
 endif()
 

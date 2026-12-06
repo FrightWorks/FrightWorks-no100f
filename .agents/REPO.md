@@ -50,7 +50,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 | `wiicompiled/translator` | C#: `main.dol` to C++ |
 | `wiicompiled/runtime` | Native runtime and game overrides (C++) |
 | `wiicompiled/aurora-main` | Graphics, window, input (SDL3, WebGPU through Dawn) |
-| `launcher/` | Launcher (C#, Avalonia 12, Windows and Linux) |
+| `launcher/` | Launcher (C#, Avalonia 12, Windows and Linux): the submodule [FrightWorks-launcher](https://github.com/FrightWorks/FrightWorks-launcher) |
 | `tools/`, `tools/debug/` | Build scripts; debug kit, listed in `tools/debug/README.md` |
 | `docs/testing.md` | How to build, test and debug |
 | `docs/playing.md`, `disc.md`, `ps2-xbox-extras.md`, `building.md`, `launcher-art.md` | Player and builder pages linked from the README (keep the README short: details go here) |
@@ -73,6 +73,9 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 - Fix-only PRs branch off `main` with minimal diffs and no heuristics that hide symptoms.
   Diagnostics never go in a fix PR (patches live in `tools/debug/patches/`).
   The one exception is the F8 dev menu: it ships in the game, off unless Developer tools is on.
+- A launcher change is two PRs: one in FrightWorks-launcher, then, once it's merged, one here that moves the `launcher/` submodule to it (`git -C launcher fetch` and `git -C launcher checkout <commit>`, then commit `launcher`).
+  This repo only ever points at a commit on the launcher's `main`, so a release builds from pushed, reviewed code.
+  Its tests, build scripts and packaging stay here; while both PRs are open, test from the launcher branch checked out in `launcher/`.
   The debug kit changes in its own PRs.
 - Before opening a PR, run `python tools/check-assets.py` (`docs/testing.md`, section 4c): it fails if the branch or the staged files add anything under "Never commit" below.
   It is run by hand, not a hook.
@@ -134,7 +137,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 
 **No telemetry anywhere:** builds, tools, launcher, game, dependencies.
 Check new dependencies for it.
-Avalonia's `Avalonia.BuildServices` posts on every compile, so it's pinned and blocked through the root `Directory.Build.targets` (bumping Avalonia may need that pin bumped).
+Avalonia's `Avalonia.BuildServices` posts on every compile, so it's pinned and blocked through the root `Directory.Build.targets` and the launcher repo's own copy of it (bumping Avalonia may need that pin bumped).
 Set `DOTNET_CLI_TELEMETRY_OPTOUT=1` when running `dotnet` by hand (PowerShell: `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet ...`; bash: `DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet ...`). The build scripts set it themselves, and the docs show it in every hand-run `dotnet` command.
 
 **New downloads:** when adding a download to the build or tools, or changing its source, check what it fetches and from where.
@@ -220,6 +223,10 @@ Nothing runs the smoke test automatically, so the PR says what was run.
 
 ## Building
 
+Clone with `--recurse-submodules`, or run `git submodule update --init` (the launcher build scripts do it when `launcher/` is empty).
+After a pull or a branch switch that moves the launcher, `git submodule update` (git doesn't move it by itself).
+In a git worktree the submodule is checked out per worktree: `git submodule update --init` there too.
+
 ```sh
 # Windows
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1       # full build, stages Play\
@@ -289,6 +296,7 @@ To build old source there, set only the paths that differ with `git restore --so
   Staying PowerShell for now: `capture-window`, `shot-pid`, `capture\record` (Wayland blocks the equivalent). Windows-only build steps sit behind a platform check.
 - A build needs the extracted `Disc\DATA`, not the ISO. `game/main.dol` must match the SHA in `wiicompiled/projects/no100f/recomp.yml`.
 - Build ID (`runtime/cmake/build_info.cmake`): `<Version> branch@commit[+hash of uncommitted diff]`, shown in `console.log`, F10 About, the DEV mark and the launcher footer.
+  It is this repo's: the launcher's too (its csproj runs the same script on `GameRepo`, the folder above it), and a changed `launcher/` counts as a change only once it points at another commit.
 - CodeQL runs as the org's default setup and scans C/C++ without building it, so it sees none of CMake's defines (such as `TARGET_PC`).
   A header that only works with a CMake define gives it wrong types and false alerts.
   `.github/codeql/codeql-config.yml` skips vendored libraries: put a new one under `wiicompiled/runtime/third_party/`.
@@ -494,7 +502,7 @@ To build old source there, set only the paths that differ with `git restore --so
 Versions continue from upstream v1.0.2.
 A maintainer runs releases:
 
-1. Version PR: `<Version>` in `launcher/FrightWorks.Launcher.csproj` and the version line in `tools/package-README.txt`. When the release changes what the achievement list says (the first one with the RecompLauncher client, or one adding achievements), also `"versions"` in `recomplauncher-achievements.json`: `>=<ver>`.
+1. Version PR: `<Version>` in `version.props` (the game, the launcher, the packages and the build ID all read it there) and the version line in `tools/package-README.txt`. When the release changes what the achievement list says (the first one with the RecompLauncher client, or one adding achievements), also `"versions"` in `recomplauncher-achievements.json`: `>=<ver>`.
 2. After the merge, on a clean `main`: local tag `v<ver>` (the build ID is then just `<ver>`), then `tools/package-scooby.ps1 -Build`, then `-Zip` as a second call (`-Build` resets PATH), then `-Installer`.
 3. Smoke test: the zip has no game data, saves or settings, and has `recomplauncher.json` beside `FrightWorks-No100F-Launcher.exe`; launcher `--shots` from the unzip; boot `h001` with HD and `i004`.
 4. `gh release create v<ver> --draft --target <full SHA>` (a short SHA gets HTTP 422) with `dist\FrightWorks-<ver>-Windows-x64.zip` (`-Zip` names it), every `dist\installer\*` and `dist\installer-linux\*` file (the Linux `.tar.gz` is the portable Linux build, which RecompLauncher uses too) and the notes.
