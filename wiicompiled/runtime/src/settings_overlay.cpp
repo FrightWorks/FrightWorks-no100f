@@ -2031,7 +2031,8 @@ void DrawExitPrompt() {
     ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::CreamDim));
     if (restart) ImGui::TextUnformatted("A restart starts the game again with the changed settings.");
     // The setup screen: no game to lose, and nothing chosen is kept unless it worked.
-    ImGui::TextUnformatted(g_setupScreen ? "The disc can be set up the next time the game starts."
+    ImGui::TextUnformatted(g_setupScreen && GameSetup::Get().discPage ? "What you changed here is kept."
+                           : g_setupScreen                        ? "The disc can be set up the next time the game starts."
                                          : "Progress since your last save is lost.");
     ImGui::PopStyleColor();
     ImGui::PopFont();
@@ -2590,25 +2591,33 @@ void DrawTexturePacksPage() {
                    "numbered (10-, 20-, ...).");
 }
 
-// The setup screen's only page (game_setup.h): the game has no usable disc yet.
+// The setup screen's only page (game_setup.h): the game has no usable disc yet, or the player opened the disc page from
+// Extras > Discs (the launcher's Extras > Discs, with nothing of the disc or the extras in use).
 void DrawSetupPage() {
+    using Job = GameSetup::State::Job;
     const GameSetup::State state = GameSetup::Get();
-    const bool busy = state.choosing || state.working || state.ready;
+    const bool busy = state.choosing || state.working() || state.ready;
+    const std::string percent = std::to_string(static_cast<int>(state.fraction * 100.0f + 0.5f)) + "%";
     MenuRows::Section("Your game disc");
-    MenuRows::Note("FrightWorks plays your own Scooby-Doo! Night of 100 Frights: the USA GameCube disc (GIHE78), "
-                   "revision 1. Choose it once and the game starts.");
+    MenuRows::Note(state.discPage ? "FrightWorks plays your own Scooby-Doo! Night of 100 Frights: the USA GameCube disc "
+                                    "(GIHE78), revision 1. Choosing another copy replaces the one set up now."
+                                  : "FrightWorks plays your own Scooby-Doo! Night of 100 Frights: the USA GameCube disc "
+                                    "(GIHE78), revision 1. Choose it once and the game starts.");
+    const bool extrasJob = state.job == Job::Extras || state.job == Job::RemoveExtras;
     if (state.ready) {
         MenuRows::Note(GameRestart::Supported() ? "Your disc is set up. Starting the game..."
                                                 : "Your disc is set up. Quit and start the game again to play.");
-    } else if (!state.error.empty()) {
+    } else if (!state.error.empty() && state.last == Job::Disc) {
         MenuRows::Note(state.error.c_str());
     } else if (!state.problem.empty()) {
         MenuRows::Note(state.problem.c_str());
     }
 
-    const std::string percent = std::to_string(static_cast<int>(state.fraction * 100.0f + 0.5f)) + "%";
     ImGui::BeginDisabled(busy || !state.helperFound);
-    if (MenuRows::Action("Choose disc image", state.working ? percent.c_str() : nullptr)) GameSetup::ChooseImage();
+    if (MenuRows::Action(state.discPage ? "Choose another disc image" : "Choose disc image",
+                         state.job == Job::Disc ? percent.c_str() : nullptr)) {
+        GameSetup::ChooseImage();
+    }
     ImGui::EndDisabled();
     MenuRows::Describe("Your own disc, dumped as .iso or .ciso, for example with CleanRip on a Wii. The game files are "
                        "copied once; the image isn't needed afterwards.");
@@ -2616,13 +2625,65 @@ void DrawSetupPage() {
         MenuRows::Describe("A disc image is set up by FrightWorks-No100F-Launcher, which isn't beside the game: choose a "
                            "folder Dolphin extracted instead.");
     }
-    if (state.working) MenuRows::Note(state.progress.c_str());
+    if (state.job == Job::Disc) MenuRows::Note(state.progress.c_str());
 
     ImGui::BeginDisabled(busy);
-    if (MenuRows::Action("Choose an extracted folder")) GameSetup::ChooseFolder();
+    if (MenuRows::Action(state.discPage ? "Choose another extracted folder" : "Choose an extracted folder")) {
+        GameSetup::ChooseFolder();
+    }
     ImGui::EndDisabled();
     MenuRows::Describe("A folder Dolphin made from your disc: in Dolphin, right-click the game, Properties, Filesystem, "
                        "right-click the disc and Extract Entire Disc. The game reads that folder every time, so keep it.");
+    if (!state.discPage) return;
+
+    // The launcher's "PS2 and Xbox extras" (launcher/ExtrasJobs.cs).
+    MenuRows::Section("PS2 and Xbox extras");
+    const bool any = state.cutscenes > 0 || state.xboxTextures > 0 || state.xboxSounds > 0;
+    if (!state.helperFound) {
+        MenuRows::Note("The extras are set up by FrightWorks-No100F-Launcher, which isn't beside the game.");
+    } else if (state.cutscenes < 0) {
+        MenuRows::Note("Looking at the extras...");
+    } else if (any) {
+        std::string parts;
+        const auto add = [&](int count, const char* what) {
+            if (count <= 0) return;
+            parts += (parts.empty() ? "" : ", ") + std::to_string(count) + " " + what;
+        };
+        add(state.cutscenes, "cutscenes");
+        add(state.xboxTextures, "Xbox textures");
+        add(state.xboxSounds, "Xbox sounds");
+        MenuRows::Note(("Set up: " + parts + ".").c_str());
+    } else {
+        MenuRows::Note("Not set up: the game shows the GameCube's movies.");
+    }
+    if (!state.working() && (state.last == Job::Extras || state.last == Job::RemoveExtras)) {
+        if (!state.error.empty()) MenuRows::Note(state.error.c_str());
+        if (!state.note.empty()) MenuRows::Note(state.note.c_str());
+    }
+    ImGui::BeginDisabled(busy || !state.helperFound || state.cutscenes < 0);
+    if (MenuRows::Action(any ? "Choose another PS2 or Xbox disc image" : "Choose PS2 or Xbox disc image",
+                         state.job == Job::Extras ? percent.c_str() : nullptr)) {
+        GameSetup::ChooseExtrasImage();
+    }
+    ImGui::EndDisabled();
+    MenuRows::Describe("Plays the story scenes in the game itself instead of as movies. An Xbox disc also brings the ending "
+                       "scene, its textures (used where a texture pack has none) and its sound without the GameCube's hiss. "
+                       "About 240 MB from a PS2 disc or 800 MB from an Xbox disc; the image isn't needed afterwards.");
+    if (extrasJob) MenuRows::Note(state.progress.c_str());
+    if (any) {
+        ImGui::BeginDisabled(busy);
+        if (MenuRows::Action("Remove the extras")) {
+            g_confirm = {true, "REMOVE THE EXTRAS?", "The game goes back to the GameCube's movies. They can be copied again "
+                         "from the disc image any time.", "REMOVE", [] { GameSetup::RemoveExtras(); }};
+        }
+        ImGui::EndDisabled();
+        MenuRows::Describe("Removes the cutscenes, textures and sound taken from the PS2 or Xbox disc.");
+    }
+
+    ImGui::BeginDisabled(state.choosing || state.working());
+    if (MenuRows::Action("Back to the game")) GameSetup::BackToGame();
+    ImGui::EndDisabled();
+    MenuRows::Describe("The game starts again, with the disc and the extras as they are now.");
 }
 
 void DrawExtrasPage() {
@@ -2639,6 +2700,32 @@ void DrawExtrasPage() {
         }
         MenuRows::Describe("HD texture packs: switch them on or off, put them in order, download the launcher's packs or "
                            "add your own.");
+    }
+
+    // The launcher's Extras > Discs: the game restarts onto its disc page (game_setup.h), where nothing of the disc or the
+    // extras is in use.
+    MenuRows::Section("Discs");
+    {
+        ImGui::BeginDisabled(!GameRestart::Supported());
+        if (MenuRows::Action("Discs")) {
+            g_confirm = {true, "RESTART TO THE DISC PAGE?",
+                         "The game restarts on its disc page. Progress since your last save is lost.", "RESTART", [] {
+                             if (!GameSetup::OpenDiscPageNextStart()) {
+                                 ShowNotice("The disc page couldn't be asked for.");
+                                 return;
+                             }
+                             GameRestart::Request();
+                             aurora::window_owner::request_close();
+                         }};
+        }
+        ImGui::EndDisabled();
+        MenuRows::Describe("Choose another GameCube disc, or add the PS2 or Xbox extras (the story scenes played in the game, "
+                           "and from an Xbox disc its textures and sound). The game restarts to its disc page for it.");
+        if (!GameRestart::Supported()) {
+            MenuRows::Describe(RuntimeConfigFile::StartedByRecompLauncher()
+                                   ? "Under RecompLauncher: choose the disc there, and the extras in the FrightWorks launcher."
+                                   : "This system can't restart the game: use the FrightWorks launcher.");
+        }
     }
 
     MenuRows::Section("Developer");
@@ -2664,7 +2751,7 @@ void DrawExtrasPage() {
     folder("Screenshots", screenshots, "Opens the folder F2's screenshots go to.");
     if (no100f_devmenu::Enabled()) folder("Videos", videos, "Opens the folder F3's recordings go to.");
     if (!RuntimeConfigFile::StartedByRecompLauncher()) {
-        MenuRows::Note("Mods, the game's extras and updates are set up in the launcher.");
+        MenuRows::Note("Mods and updates are set up in the launcher.");
     }
 }
 
@@ -2837,13 +2924,23 @@ std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
     const MenuRows::Kind kind = MenuRows::SelectedKind();
     // The setup screen: its rows are actions, and the board stays until the disc is set up or the player quits.
     if (g_setupScreen) {
+        const bool discPage = GameSetup::Get().discPage;
         if (sources.pad) {
             if (kind == MenuRows::Kind::Action) prompts.push_back(PadPrompt(sources, {"south"}, "Select"));
+            if (discPage) prompts.push_back(PadPrompt(sources, {"east"}, "Back to the game", PromptAction::Resume));
             prompts.push_back(PadPrompt(sources, {"north"}, "Quit", PromptAction::Quit));
         } else {
             prompts.push_back(KeyPrompt(sources, {"arrows_vertical"}, "Up / Down", "Move"));
             if (kind == MenuRows::Kind::Action) prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Select"));
-            prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", "Quit", PromptAction::Quit));
+            if (discPage) {
+                prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", "Back to the game", PromptAction::Resume));
+                Prompt quit;
+                quit.label = "Quit";
+                quit.action = PromptAction::Quit;
+                prompts.push_back(quit);
+            } else {
+                prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", "Quit", PromptAction::Quit));
+            }
         }
         return prompts;
     }
@@ -2912,7 +3009,8 @@ std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
 void RunPromptAction(PromptAction action, int direction = 1) {
     switch (action) {
     case PromptAction::Resume:
-        if (g_subPage != SubPage::None) CloseSubPage();
+        if (g_setupScreen) GameSetup::BackToGame();  // the disc page's B / Esc (the setup screen has none)
+        else if (g_subPage != SubPage::None) CloseSubPage();
         else SetTopBarVisible(false);
         break;
     case PromptAction::Page: StepPage(direction); break;
@@ -2979,6 +3077,7 @@ void DrawTopBar() {
         // The setup screen has one page and stays open: Y (Quit) is its only button besides the rows'.
         if (input && g_setupScreen) {
             if (MenuRows::Pressed(ImGuiKey_GamepadFaceUp)) RunPromptAction(PromptAction::Quit);
+            if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel) && GameSetup::Get().discPage) RunPromptAction(PromptAction::Resume);
         } else if (input && !MenuRows::Carrying()) {
             if (MenuRows::Pressed(ImGuiKey_GamepadL1) || MenuRows::Pressed(ImGuiKey_Q) || MenuRows::Pressed(ImGuiKey_PageUp)) {
                 StepPage(-1);
@@ -3006,7 +3105,7 @@ void DrawTopBar() {
         // Header: the title, and the page tabs between the shoulder buttons (centred in the window when they fit beside
         // the title, else under it).
         ImFont* title = Title();
-        const char* kTitle = g_setupScreen ? "SETUP" : "SETTINGS";
+        const char* kTitle = !g_setupScreen ? "SETTINGS" : GameSetup::Get().discPage ? "DISCS" : "SETUP";
         const ImVec2 titleSize = title->CalcTextSizeA(title->FontSize, FLT_MAX, 0.0f, kTitle);
         OutlinedText(list, title, ImVec2(left, origin.y), UiCol(Colour::Lime), UiCol(Colour::Ink), Px(3), kTitle);
         // The setup screen has no other pages: no tabs.
@@ -3517,7 +3616,8 @@ void HandleEvents(const AuroraEvent* events) noexcept {
             } else if (g_exitPromptOpen) {
                 g_exitPromptOpen = false;
             } else if (g_setupScreen) {
-                RunPromptAction(PromptAction::Quit);  // nothing to go back to
+                // The disc page goes back to the game; the first start's setup screen has nothing to go back to.
+                RunPromptAction(GameSetup::Get().discPage ? PromptAction::Resume : PromptAction::Quit);
             } else if (g_subPage != SubPage::None) {
                 CloseSubPage();
             } else if (g_topBarVisible) {
@@ -3917,6 +4017,7 @@ void Draw() noexcept {
         DrawNotice();
         DrawTopBar();
         DrawExitPrompt();
+        DrawConfirmPrompt();
         ApplyInputBlockState();
         return;
     }
