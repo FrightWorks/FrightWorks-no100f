@@ -126,6 +126,10 @@ struct RuntimeUserConfig {
     std::optional<bool> rumbleEnabled;
     // [controller] layout: "gamecube" (default) or "xbox_original" (hle/no100f_xbox_layout.h).
     std::optional<std::string> controllerLayout;
+    // [launcher] auto_controller_layout and auto_controller_layout_value: Match my controller, and the layout it set
+    // last (launcher/ControllerLayout.cs, whose rules AutoControllerLayout and ApplyDetectedControllerLayout follow).
+    std::optional<bool> autoControllerLayout;
+    std::optional<std::string> autoControllerLayoutValue;
     // [controller] xbox_black / xbox_white: the pad button for Xbox Black (sneak) / White (soap bubble) with the
     // original Xbox layout, as a controller_button_names.h name ("right_shoulder", "north", "disabled", ...).
     std::array<std::optional<std::string>, 2> xboxButtons;
@@ -522,6 +526,8 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
 
     config.rumbleEnabled = FindConfigValue<bool>(document, "controller", "rumble");
     config.controllerLayout = FindConfigValue<std::string>(document, "controller", "layout");
+    config.autoControllerLayout = FindConfigValue<bool>(document, "launcher", "auto_controller_layout");
+    config.autoControllerLayoutValue = FindConfigValue<std::string>(document, "launcher", "auto_controller_layout_value");
     config.xboxButtons[0] = FindConfigValue<std::string>(document, "controller", "xbox_black");
     config.xboxButtons[1] = FindConfigValue<std::string>(document, "controller", "xbox_white");
     if (auto value = FindConfigInt(document, "audio", "mute_key")) {
@@ -987,8 +993,54 @@ inline bool XboxOriginalLayout() {
 inline bool SetXboxOriginalLayout(bool value) {
     Mutable().controllerLayout = value ? "xbox_original" : "gamecube";
     // An explicit F10 choice, including the already-selected preset, ends launcher auto-selection.
+    Mutable().autoControllerLayout = false;
     const bool wroteIntent = WriteSetting("launcher", "auto_controller_layout", "false");
     return WriteSetting("controller", "layout", FormatString(*Mutable().controllerLayout)) && wroteIntent;
+}
+
+// Match my controller: on when chosen, and by default until a layout is chosen by hand.
+inline bool AutoControllerLayout() {
+    const auto& config = Get();
+    return config.autoControllerLayout ? *config.autoControllerLayout : !config.controllerLayout;
+}
+
+inline bool SetAutoControllerLayout(bool value) {
+    auto& config = Mutable();
+    config.autoControllerLayout = value;
+    bool ok = WriteSetting("launcher", "auto_controller_layout", value ? "true" : "false");
+    if (value) {
+        // The launcher drops the last value here. The game can't remove a key, so it writes the layout in use: a stale
+        // one would read as a change by hand and switch this off again.
+        const std::string layout = config.controllerLayout.value_or("gamecube");
+        config.controllerLayout = layout;
+        config.autoControllerLayoutValue = layout;
+        ok = WriteSetting("controller", "layout", FormatString(layout)) && ok;
+        ok = WriteSetting("launcher", "auto_controller_layout_value", FormatString(layout)) && ok;
+    }
+    return ok;
+}
+
+// The connected pads' layout (`match`: "xbox_original" or "gamecube", empty for none, other or mixed pads) while
+// Match my controller is on. True when the layout or the setting changed.
+inline bool ApplyDetectedControllerLayout(std::string_view match) {
+    if (!AutoControllerLayout()) return false;
+    auto& config = Mutable();
+    const auto current = config.controllerLayout;
+    const auto last = config.autoControllerLayoutValue;
+    if (last && current != last) {
+        // Changed by something that doesn't write the setting (an older F10): that counts as choosing by hand.
+        config.autoControllerLayout = false;
+        WriteSetting("launcher", "auto_controller_layout", "false");
+        return true;
+    }
+    if (match.empty() || (current == match && last == match)) return false;
+    config.controllerLayout = std::string(match);
+    config.autoControllerLayout = true;
+    config.autoControllerLayoutValue = std::string(match);
+    WriteSetting("controller", "layout", FormatString(match));
+    WriteSetting("launcher", "auto_controller_layout", "true");
+    WriteSetting("launcher", "auto_controller_layout_value", FormatString(match));
+    return true;
 }
 
 // 0 = Black (sneak, default right bumper), 1 = White (soap bubble, default left bumper).
