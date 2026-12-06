@@ -2041,7 +2041,7 @@ void DrawExitPrompt() {
     ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::CreamDim));
     if (restart) ImGui::TextUnformatted("A restart starts the game again with the changed settings.");
     // The setup screen: no game to lose, and nothing chosen is kept unless it worked.
-    ImGui::TextUnformatted(g_setupScreen && GameSetup::Get().discPage ? "What you changed here is kept."
+    ImGui::TextUnformatted(g_setupScreen && GameSetup::Get().fromGame ? "What you changed here is kept."
                            : g_setupScreen                        ? "The disc can be set up the next time the game starts."
                                          : "Progress since your last save is lost.");
     ImGui::PopStyleColor();
@@ -2620,15 +2620,87 @@ void DrawTexturePacksPage() {
                    "numbered (10-, 20-, ...).");
 }
 
+// The mods page (game_setup.h): the launcher's Mods page, opened from Extras > Mods with no mod in use. Each change lists
+// the mods again, which builds their level patches (launcher/ModJobs.cs), so the game starts with them as shown.
+void DrawModsPage(const GameSetup::State& state) {
+    using Job = GameSetup::State::Job;
+    const bool busy = state.choosing || state.working();
+    // The zip's mod is there already: ask once, and a Cancel answers no.
+    static std::string askedReplace;
+    if (!state.replaceMod.empty() && askedReplace != state.replaceMod && !g_confirm.open) {
+        askedReplace = state.replaceMod;
+        g_confirm = {true, "REPLACE " + state.replaceMod + "?",
+                     "You already have a mod called that. The one in the zip takes its place.", "REPLACE", [] {
+                         askedReplace.clear();
+                         GameSetup::ReplaceMod(true);
+                     }};
+    } else if (!askedReplace.empty() && !g_confirm.open) {
+        askedReplace.clear();
+        GameSetup::ReplaceMod(false);
+    }
+
+    MenuRows::Section("Add mods");
+    if (!state.helperFound) {
+        MenuRows::Note("Mods are added and checked by FrightWorks-No100F-Launcher, which isn't beside the game.");
+    } else if (!state.working() && state.last == Job::Mods && !state.error.empty()) {
+        MenuRows::Note(state.error.c_str());
+    }
+    ImGui::BeginDisabled(busy || !state.helperFound);
+    if (MenuRows::Action("Add a mod (zip)")) GameSetup::ChooseModZip();
+    ImGui::EndDisabled();
+    MenuRows::Describe("Choose a mod's zip file to add it.");
+    static const std::filesystem::path modsFolder = RuntimeConfigFile::ApplicationDataDirectory() / "mods";
+    if (MenuRows::Action("Open the mods folder")) {
+        std::error_code ec;
+        std::filesystem::create_directories(modsFolder, ec);
+        OpenFolder(modsFolder);
+    }
+    MenuRows::Describe(RuntimeConfigFile::PathToUtf8(modsFolder).c_str());
+    ImGui::BeginDisabled(busy || !state.helperFound);
+    if (MenuRows::Action("Refresh")) GameSetup::RefreshMods();
+    ImGui::EndDisabled();
+    MenuRows::Describe("Looks at the mods folder again, after you changed it yourself.");
+
+    MenuRows::Section("Installed mods");
+    if (state.working()) {
+        MenuRows::Note((state.progress + "...").c_str());
+    } else if (!state.modsListed) {
+        if (state.helperFound) MenuRows::Note("The mods couldn't be listed.");
+    } else if (state.mods.empty()) {
+        MenuRows::Note("No mods yet. Add one from a zip, or put its folder in the mods folder.");
+    }
+    if (!state.modsNote.empty()) MenuRows::Note(state.modsNote.c_str());
+    ImGui::BeginDisabled(busy);
+    for (const GameSetup::Mod& mod : state.mods) {
+        bool on = mod.on;
+        if (MenuRows::Toggle(mod.name.c_str(), &on)) GameSetup::SwitchMod(mod.name, on);
+        MenuRows::Describe(((mod.status.empty() ? std::string() : mod.status + "\n\n") +
+                            "Switch a mod off to leave it out without removing it.").c_str());
+        if (!mod.status.empty()) MenuRows::Note(mod.status.c_str());
+    }
+    ImGui::EndDisabled();
+    MenuRows::Note("A mod is a folder with files/ (replaces game files), textures/ or a patch.json (adds to levels from your "
+                   "disc). When two mods change the same file, the later name wins.");
+
+    ImGui::BeginDisabled(busy);
+    if (MenuRows::Action("Back to the game")) GameSetup::BackToGame();
+    ImGui::EndDisabled();
+    MenuRows::Describe("The game starts again, with the mods as they are now.");
+}
+
 // The setup screen's only page (game_setup.h): the game has no usable disc yet, or the player opened the disc page from
-// Extras > Discs (the launcher's Extras > Discs, with nothing of the disc or the extras in use).
+// Extras > Discs (the launcher's Extras > Discs, with nothing of the disc or the extras in use), or the mods page.
 void DrawSetupPage() {
     using Job = GameSetup::State::Job;
     const GameSetup::State state = GameSetup::Get();
+    if (state.page == GameSetup::Page::Mods) {
+        DrawModsPage(state);
+        return;
+    }
     const bool busy = state.choosing || state.working() || state.ready;
     const std::string percent = std::to_string(static_cast<int>(state.fraction * 100.0f + 0.5f)) + "%";
     MenuRows::Section("Your game disc");
-    MenuRows::Note(state.discPage ? "FrightWorks plays your own Scooby-Doo! Night of 100 Frights: the USA GameCube disc "
+    MenuRows::Note(state.fromGame ? "FrightWorks plays your own Scooby-Doo! Night of 100 Frights: the USA GameCube disc "
                                     "(GIHE78), revision 1. Choosing another copy replaces the one set up now."
                                   : "FrightWorks plays your own Scooby-Doo! Night of 100 Frights: the USA GameCube disc "
                                     "(GIHE78), revision 1. Choose it once and the game starts.");
@@ -2643,7 +2715,7 @@ void DrawSetupPage() {
     }
 
     ImGui::BeginDisabled(busy || !state.helperFound);
-    if (MenuRows::Action(state.discPage ? "Choose another disc image" : "Choose disc image",
+    if (MenuRows::Action(state.fromGame ? "Choose another disc image" : "Choose disc image",
                          state.job == Job::Disc ? percent.c_str() : nullptr)) {
         GameSetup::ChooseImage();
     }
@@ -2657,13 +2729,13 @@ void DrawSetupPage() {
     if (state.job == Job::Disc) MenuRows::Note(state.progress.c_str());
 
     ImGui::BeginDisabled(busy);
-    if (MenuRows::Action(state.discPage ? "Choose another extracted folder" : "Choose an extracted folder")) {
+    if (MenuRows::Action(state.fromGame ? "Choose another extracted folder" : "Choose an extracted folder")) {
         GameSetup::ChooseFolder();
     }
     ImGui::EndDisabled();
     MenuRows::Describe("A folder Dolphin made from your disc: in Dolphin, right-click the game, Properties, Filesystem, "
                        "right-click the disc and Extract Entire Disc. The game reads that folder every time, so keep it.");
-    if (!state.discPage) return;
+    if (!state.fromGame) return;
 
     // The launcher's "PS2 and Xbox extras" (launcher/ExtrasJobs.cs).
     MenuRows::Section("PS2 and Xbox extras");
@@ -2731,16 +2803,15 @@ void DrawExtrasPage() {
                            "add your own.");
     }
 
-    // The launcher's Extras > Discs: the game restarts onto its disc page (game_setup.h), where nothing of the disc or the
-    // extras is in use.
-    MenuRows::Section("Discs");
-    {
+    // The launcher's Extras > Discs and Mods page: the game restarts onto its disc or mods page (game_setup.h), where
+    // nothing of the disc, the extras or the mods is in use.
+    const auto restartTo = [](GameSetup::Page page, const char* label, const char* title, const char* text,
+                              const char* describe, const char* underRecompLauncher) {
         ImGui::BeginDisabled(!GameRestart::Supported());
-        if (MenuRows::Action("Discs")) {
-            g_confirm = {true, "RESTART TO THE DISC PAGE?",
-                         "The game restarts on its disc page. Progress since your last save is lost.", "RESTART", [] {
-                             if (!GameSetup::OpenDiscPageNextStart()) {
-                                 ShowNotice("The disc page couldn't be asked for.");
+        if (MenuRows::Action(label)) {
+            g_confirm = {true, title, text, "RESTART", [page] {
+                             if (!GameSetup::OpenPageNextStart(page)) {
+                                 ShowNotice("The page couldn't be asked for.");
                                  return;
                              }
                              GameRestart::Request();
@@ -2748,14 +2819,25 @@ void DrawExtrasPage() {
                          }};
         }
         ImGui::EndDisabled();
-        MenuRows::Describe("Choose another GameCube disc, or add the PS2 or Xbox extras (the story scenes played in the game, "
-                           "and from an Xbox disc its textures and sound). The game restarts to its disc page for it.");
+        MenuRows::Describe(describe);
         if (!GameRestart::Supported()) {
             MenuRows::Describe(RuntimeConfigFile::StartedByRecompLauncher()
-                                   ? "Under RecompLauncher: choose the disc there, and the extras in the FrightWorks launcher."
+                                   ? underRecompLauncher
                                    : "This system can't restart the game: use the FrightWorks launcher.");
         }
-    }
+    };
+    MenuRows::Section("Discs");
+    restartTo(GameSetup::Page::Discs, "Discs", "RESTART TO THE DISC PAGE?",
+              "The game restarts on its disc page. Progress since your last save is lost.",
+              "Choose another GameCube disc, or add the PS2 or Xbox extras (the story scenes played in the game, and from an "
+              "Xbox disc its textures and sound). The game restarts to its disc page for it.",
+              "Under RecompLauncher: choose the disc there, and the extras in the FrightWorks launcher.");
+    MenuRows::Section("Mods");
+    restartTo(GameSetup::Page::Mods, "Mods", "RESTART TO THE MODS PAGE?",
+              "The game restarts on its mods page. Progress since your last save is lost.",
+              "Switch mods on or off, or add one from its zip. The game restarts to its mods page for it, where no mod "
+              "is in use, and again when you go back.",
+              "Under RecompLauncher: set the mods up in the FrightWorks launcher.");
 
     MenuRows::Section("Developer");
     DrawNextStartSetting("dev_tools");
@@ -2780,7 +2862,7 @@ void DrawExtrasPage() {
     folder("Screenshots", screenshots, "Opens the folder F2's screenshots go to.");
     if (no100f_devmenu::Enabled()) folder("Videos", videos, "Opens the folder F3's recordings go to.");
     if (!RuntimeConfigFile::StartedByRecompLauncher()) {
-        MenuRows::Note("Mods and updates are set up in the launcher.");
+        MenuRows::Note("Updates are set up in the launcher.");
     }
 }
 
@@ -2951,17 +3033,20 @@ Prompt KeyPrompt(const PromptSources& sources, std::initializer_list<const char*
 std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
     std::vector<Prompt> prompts;
     const MenuRows::Kind kind = MenuRows::SelectedKind();
-    // The setup screen: its rows are actions, and the board stays until the disc is set up or the player quits.
+    // The setup screen: its rows are actions (and the mods page's switches), and the board stays until the disc is set
+    // up or the player quits.
     if (g_setupScreen) {
-        const bool discPage = GameSetup::Get().discPage;
+        const bool fromGame = GameSetup::Get().fromGame;
         if (sources.pad) {
             if (kind == MenuRows::Kind::Action) prompts.push_back(PadPrompt(sources, {"south"}, "Select"));
-            if (discPage) prompts.push_back(PadPrompt(sources, {"east"}, "Back to the game", PromptAction::Resume));
+            if (kind == MenuRows::Kind::Toggle) prompts.push_back(PadPrompt(sources, {"south"}, "Switch"));
+            if (fromGame) prompts.push_back(PadPrompt(sources, {"east"}, "Back to the game", PromptAction::Resume));
             prompts.push_back(PadPrompt(sources, {"north"}, "Quit", PromptAction::Quit));
         } else {
             prompts.push_back(KeyPrompt(sources, {"arrows_vertical"}, "Up / Down", "Move"));
             if (kind == MenuRows::Kind::Action) prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Select"));
-            if (discPage) {
+            if (kind == MenuRows::Kind::Toggle) prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Switch"));
+            if (fromGame) {
                 prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", "Back to the game", PromptAction::Resume));
                 Prompt quit;
                 quit.label = "Quit";
@@ -3106,7 +3191,7 @@ void DrawTopBar() {
         // The setup screen has one page and stays open: Y (Quit) is its only button besides the rows'.
         if (input && g_setupScreen) {
             if (MenuRows::Pressed(ImGuiKey_GamepadFaceUp)) RunPromptAction(PromptAction::Quit);
-            if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel) && GameSetup::Get().discPage) RunPromptAction(PromptAction::Resume);
+            if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel) && GameSetup::Get().fromGame) RunPromptAction(PromptAction::Resume);
         } else if (input && !MenuRows::Carrying()) {
             if (MenuRows::Pressed(ImGuiKey_GamepadL1) || MenuRows::Pressed(ImGuiKey_Q) || MenuRows::Pressed(ImGuiKey_PageUp)) {
                 StepPage(-1);
@@ -3134,7 +3219,11 @@ void DrawTopBar() {
         // Header: the title, and the page tabs between the shoulder buttons (centred in the window when they fit beside
         // the title, else under it).
         ImFont* title = Title();
-        const char* kTitle = !g_setupScreen ? "SETTINGS" : GameSetup::Get().discPage ? "DISCS" : "SETUP";
+        const auto page = GameSetup::Get().page;
+        const char* kTitle = !g_setupScreen                   ? "SETTINGS"
+                             : page == GameSetup::Page::Discs ? "DISCS"
+                             : page == GameSetup::Page::Mods  ? "MODS"
+                                                              : "SETUP";
         const ImVec2 titleSize = title->CalcTextSizeA(title->FontSize, FLT_MAX, 0.0f, kTitle);
         OutlinedText(list, title, ImVec2(left, origin.y), UiCol(Colour::Lime), UiCol(Colour::Ink), Px(3), kTitle);
         // The setup screen has no other pages: no tabs.
@@ -3683,7 +3772,7 @@ void HandleEvents(const AuroraEvent* events) noexcept {
                 g_exitPromptOpen = false;
             } else if (g_setupScreen) {
                 // The disc page goes back to the game; the first start's setup screen has nothing to go back to.
-                RunPromptAction(GameSetup::Get().discPage ? PromptAction::Resume : PromptAction::Quit);
+                RunPromptAction(GameSetup::Get().fromGame ? PromptAction::Resume : PromptAction::Quit);
             } else if (g_subPage != SubPage::None) {
                 CloseSubPage();
             } else if (g_topBarVisible) {

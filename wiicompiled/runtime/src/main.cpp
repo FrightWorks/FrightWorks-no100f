@@ -1528,11 +1528,11 @@ int RuntimeMain(int argc, char** argv) {
         RuntimeConfigFile::LogLoadedConfig();
         // The player's own extracted game (game_folder.h). Without one the window opens on the setup screen
         // (game_setup.h) instead of the game, which then starts again with the disc; so it does after F10 > Extras >
-        // Discs (the disc page), where the disc and the extras change before the game reads them.
+        // Discs or Mods (the disc or mods page), where the disc, the extras or the mods change before the game reads them.
         std::string gameProblem;
         const bool haveGame = GameFolder::Check(gameProblem);
-        const bool discPage = haveGame && GameSetup::TakeDiscPageRequest();
-        const bool loadGame = haveGame && !discPage;
+        const GameSetup::Page setupPage = haveGame ? GameSetup::TakePageRequest() : GameSetup::Page::Setup;
+        const bool loadGame = haveGame && setupPage == GameSetup::Page::Setup;
         if (!haveGame && RuntimeConfigFile::StartedByRecompLauncher()) {
             // RecompLauncher's setup step chose the disc and shows its own message for this code: not a crash, so no
             // fatal popup or crash file from the exit handler.
@@ -1827,7 +1827,7 @@ int RuntimeMain(int argc, char** argv) {
             // Returns once the disc is set up, or the player leaves the disc page (quitting leaves through
             // CloseRequested); the game then starts again, reading Config.toml and the extras from the start (main(),
             // GameRestart).
-            if (GameSetup::Run(gameProblem, discPage)) GameRestart::Request();
+            if (GameSetup::Run(gameProblem, setupPage)) GameRestart::Request();
             WindowPlacementPersistence::Flush(true);
             if (aurora::window_owner::enabled()) AudioBackend::Instance().Shutdown();
             aurora_shutdown();
