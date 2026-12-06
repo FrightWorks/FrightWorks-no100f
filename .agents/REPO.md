@@ -120,6 +120,11 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 - Implementation notes go in code comments and PR bodies.
 - Build tips go in `docs/testing.md` (keep it in step when tools change).
 - Player-visible fixes go in release notes.
+- The website (https://frightworks.dev, `FrightWorks/FrightWorks-site`) repeats player facts on its game page and player's guide: features, requirements, installing, Linux, keys, updates, file locations, the PS2 and Xbox extras.
+  They come from the README and `docs/playing.md`, `disc.md` and `ps2-xbox-extras.md`: a PR that changes one of those facts says so, so the site gets the same change (`src/content/games/no100f.md` and `src/content/guides/no100f.md` there).
+  The site links to the README's `#features`: keep that heading.
+- Released builds load from the website by exact URL: the Discord status pictures (`https://frightworks.dev/discord/no100f/<file>.jpg`, listed in `runtime/include/no100f_discord_status.h`) and the game page `https://frightworks.dev/games/no100f/` (the game's and the launcher's Discord status).
+  A new picture goes on the site (`public/discord/no100f/` there) before the release that names it; the site never renames or deletes one.
 - A new F10 video setting with a lasting effect belongs in the launcher too, and in `recomplauncher.json`.
 
 **No bypassing security warnings:** do not bypass antivirus or OS warnings, add exclusions or restore quarantined files.
