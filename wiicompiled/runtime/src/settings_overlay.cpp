@@ -2700,8 +2700,8 @@ void DrawTopBar() {
             if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel)) RunPromptAction(PromptAction::Resume);
             if (MenuRows::Pressed(ImGuiKey_GamepadStart)) SetTopBarVisible(false);
             if (MenuRows::Pressed(ImGuiKey_GamepadFaceUp)) RunPromptAction(PromptAction::Quit);
-            // R restarts for the changed settings. A pad has no free button the menus get (aurora's
-            // imgui_sdl_owner.cpp keeps X from them), so there Y's prompt offers the restart beside Quit.
+            // R restarts for the changed settings. On a pad, Y's prompt offers the restart beside Quit: X adds a
+            // second binding on the Gamepad buttons page, and the other buttons have jobs everywhere.
             if (MenuRows::Pressed(ImGuiKey_R) && GameRestart::Supported() && PendingRestartCount() > 0) {
                 RunPromptAction(PromptAction::Restart);
             }
