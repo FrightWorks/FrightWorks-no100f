@@ -21,9 +21,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe"><img alt="Download for Windows (installer)" src="docs/badges/download-windows.svg"></a>
-  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage"><img alt="Download for Linux (AppImage)" src="docs/badges/download-linux.svg"></a>
-  <a href="https://recomplauncher.com/game/frightworks-no100f"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg"></a>
+  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe"><img alt="Download for Windows (installer)" src="docs/badges/download-windows.svg" height="46"></a>
+  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage"><img alt="Download for Linux (AppImage)" src="docs/badges/download-linux.svg" height="46"></a>
+  <a href="https://recomplauncher.com/game/frightworks-no100f"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="46"></a>
 </p>
 
 <a href="https://frightworks.dev/games/no100f/"><img src="docs/readme/hero.jpg" alt="Scooby in front of Mystic Manor, with the Mystery Machine parked on the left"></a>
