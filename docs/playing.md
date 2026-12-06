@@ -131,8 +131,9 @@ save can recover collected power-ups, all snacks, all warp gates and the bosses 
 finished game, the other three from their defeat movies, which the save remembers once they have played. New unlocks show
 a notification with a game sound when normal play resumes, after any cutscene. Achievement icons are generated locally
 from your extracted game files and cached in the settings folder's `Cache/achievement-icons`; they may take a moment to appear.
-To permanently clear this installation's unlocks, close the game and use **Reset local achievements** in the launcher.
-This does not change saves; existing save progress can unlock some achievements again.
+To permanently clear this installation's unlocks, use **Reset local achievements** in **F10 > Game > Achievements**, or
+in the launcher with the game closed. This does not change saves; existing save progress can unlock some achievements
+again, in game as soon as you play the loaded save.
 Nothing unlocks while **Developer tools** is on (launcher **Extras > Game**). Saves written while it is on are marked,
 so playing one of them later doesn't unlock anything for that game run either; saving over that slot in a normal run
 clears the mark. The marks are empty folders in the saves folder's `FrightWorks/achievements-ineligible`.
@@ -165,8 +166,8 @@ Default keyboard: WASD move, arrows camera, Space A, Left Shift B, R X, F Y, C Z
 **Original Xbox layout (optional).** X head smash, B dig / talk and back in menus, LB soap bubble, RB sneak (with the
 triggers, as on the Xbox); the prompts and tutorial hints follow. Black and White can also go on other buttons.
 
-**Automatic layout.** **Settings > Controls** can match Xbox controllers to the Original Xbox layout and GameCube
-adapters to GameCube. Other or mixed controllers leave the layout alone, custom bindings are kept, and choosing a layout
+**Automatic layout.** **Match my controller** (the launcher's **Settings > Controls**, or **F10 > Controls**) matches
+Xbox controllers to the Original Xbox layout and GameCube adapters to GameCube, in game also when one is plugged in. Other or mixed controllers leave the layout alone, custom bindings are kept, and choosing a layout
 yourself stops the matching (the **Match my controller** switch turns it back on).
 
 **The launcher with a controller.** Settings, Mods and Extras work like F10: the D-pad or left stick picks a row and
