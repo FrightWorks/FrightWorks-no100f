@@ -1438,11 +1438,26 @@ int PendingRestartCount() {
     return count;
 }
 
+// Shows a folder in the system's file manager. On Windows Explorer is started as a program (as ShowInExplorer does):
+// asking the shell to open the folder itself (SDL_OpenURL) never comes back on the game's thread, and the game freezes.
 void OpenFolder(const std::filesystem::path& folder) {
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
     const std::string text = RuntimeConfigFile::PathToUtf8(folder);
-    if (!SDL_OpenURL(no100f_speedrun::FileUrl(text).c_str())) ShowNotice("Couldn't open " + text);
+#if defined(_WIN32)
+    std::wstring path = folder.wstring();
+    for (wchar_t& c : path) {
+        if (c == L'/') c = L'\\';
+    }
+    // No separator at the end: before the closing quote it would count as an escape.
+    while (path.size() > 3 && path.back() == L'\\') path.pop_back();
+    const std::wstring args = L"\"" + path + L"\"";
+    const bool opened = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(), nullptr,
+                                                               SW_SHOWNORMAL)) > 32;
+#else
+    const bool opened = SDL_OpenURL(no100f_speedrun::FileUrl(text).c_str());
+#endif
+    if (!opened) ShowNotice("Couldn't open " + text);
 }
 
 #if defined(_WIN32)
@@ -2246,10 +2261,7 @@ void DrawSpeedrunPage() {
     if (MenuRows::Toggle("Save each run", &g_speedrunSaveRuns)) RuntimeConfigFile::SetSpeedrunSaveRuns(g_speedrunSaveRuns);
     MenuRows::Describe("When a run ends, its splits go to the Speedruns folder beside your saves: a spreadsheet (CSV) and "
                        "a LiveSplit splits file, both named by the date and the category.");
-    if (MenuRows::Action("Open the Speedruns folder")) {
-        const std::string folder = sr::RunsFolder();
-        if (!SDL_OpenURL(sr::FileUrl(folder).c_str())) ShowNotice("Couldn't open " + folder);
-    }
+    if (MenuRows::Action("Open the Speedruns folder")) OpenFolder(RuntimeConfigFile::PathFromUtf8(sr::RunsFolder()));
     MenuRows::Describe("Opens the folder with your saved runs.");
 
     const sr::View view = sr::CurrentView(1);
