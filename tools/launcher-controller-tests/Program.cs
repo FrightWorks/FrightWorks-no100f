@@ -515,6 +515,38 @@ static class LauncherControllerTests
         Press(w, LauncherButtons.Back);
         Directory.Delete(packsDir, true);
 
+        // ----- The game's texture pack jobs (F10 > Extras > Texture packs runs this exe with --packs; PackJobs.cs):
+        // list in the game's order, then the catalogue's packs not downloaded; order renumbers; remove only a downloaded one -----
+        foreach (var f in new[] { "40-menu", "MyPack", "60-xbox" })
+        {
+            Directory.CreateDirectory(Path.Combine(packsDir, f));
+            File.WriteAllText(Path.Combine(packsDir, f, "t.png"), "synthetic");
+        }
+        File.WriteAllText(Path.Combine(packsDir, "MyPack", "disabled"), "");
+        (int code, string[] lines) Job(params string[] a)
+        {
+            var text = new StringWriter();
+            int exit = PackJobs.Run(new[] { PackJobs.Flag }.Concat(a).ToArray(), text, CancellationToken.None);
+            return (exit, text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray());
+        }
+        var listed = Job("list", paths.UserData);
+        Check(listed.code == 0 && listed.lines.Length == 4, "--packs list: " + string.Join(" | ", listed.lines));
+        Check(listed.lines[0].StartsWith("pack\t40-menu\ton\tknown\tMenu pack\tThe menu screens", StringComparison.Ordinal) &&
+              listed.lines[1] == "pack\t60-xbox\ton\txbox\tXbox textures\t" && listed.lines[2] == "pack\tMyPack\toff\town\tMyPack\t" &&
+              listed.lines[3].StartsWith("download\tscoobyhd\tScooby-HD\t604\t", StringComparison.Ordinal),
+              "--packs list gave the wrong lines: " + string.Join(" | ", listed.lines));
+        Check(Job("order", paths.UserData, "MyPack", "40-menu", "60-xbox").code == 0 && Folders() == "10-MyPack,20-menu,30-xbox",
+              "--packs order didn't renumber the folders: " + Folders());
+        var stale = Job("order", paths.UserData, "MyPack", "20-menu", "30-xbox");
+        Check(stale.code == 1 && stale.lines.Single().StartsWith("error ", StringComparison.Ordinal) && Folders() == "10-MyPack,20-menu,30-xbox",
+              "--packs order with old names did something: " + string.Join(" | ", stale.lines));
+        Check(Job("remove", paths.UserData, "10-MyPack").code == 1 && Directory.Exists(Path.Combine(packsDir, "10-MyPack")),
+              "--packs remove deleted the player's own pack.");
+        Check(Job("remove", paths.UserData, "20-menu").code == 0 && Folders() == "10-MyPack,30-xbox", "--packs remove didn't remove the menu pack: " + Folders());
+        Check(Job("download", paths.UserData, "nothing").code == 1 && Job("frob", paths.UserData).code == 2,
+              "--packs took an unknown pack or job.");
+        Directory.Delete(packsDir, true);
+
         var question = Dialogs.YesNo(w, "Synthetic safe-focus question.");
         var modal = w.navigation.Modal!;
         Check(((PlankButton?)modal.FocusManager?.GetFocusedElement())?.Text == "No", "Question did not initially focus the safe answer.");

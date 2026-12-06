@@ -12,7 +12,7 @@
 // Describe text.
 namespace MenuRows {
 
-enum class Kind { None, Choice, Toggle, Slider, Action, Binding, Text };
+enum class Kind { None, Choice, Toggle, Slider, Action, Binding, Text, Order };
 
 // Each frame, inside the list's child window, before the first row. `input`: the list takes the controller and the
 // keys this frame (false while a prompt, a popup or a text field has them).
@@ -58,6 +58,19 @@ bool Action(const char* label, const char* value = nullptr);
 int Binding(const char* label, const char* primary, const char* secondary, bool allowSecond);
 // A line of text typed with the keyboard: A or a click starts typing. True when Enter commits it.
 bool TextField(const char* label, std::string& text);
+
+// A switch that can be moved up or down its list (the texture packs, whose order is their priority), as the launcher's
+// OrderRow: left / right switch it, A (or a click on its name) picks it up, up / down carry it, A puts it down, B or Esc
+// put it back where it was; X or Delete ask for its second action (Remove). Order rows are next to each other. The row
+// only says what was asked: the caller switches it, and moves it in its own list and selects it there (Select) on Up and
+// Down. While a row is carried the list keeps the selection still and the page's buttons wait (Carrying).
+enum class OrderAction { None, Switch, Lift, Up, Down, Drop, PutBack, Second };
+OrderAction Order(const char* label, bool on, bool movable);
+// A row is being carried (since a Lift; ends with Drop or PutBack, or when the row is no longer drawn selected).
+bool Carrying();
+// What X does on the row just drawn (an Order row's second action): the footer shows it. None when empty.
+void SecondAction(const char* label);
+const std::string& SelectedSecondAction();
 
 // A small label after the next row's name ("Restart": its change waits for one). Call it before the row.
 void Tag(const char* text);
