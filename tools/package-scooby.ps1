@@ -14,7 +14,7 @@
 # -Feed (default dist\installer): FrightWorks-win-Setup.exe, the full package, a delta from the previous release, and
 # releases.win.json, which the installed launcher reads from GitHub Releases. It first downloads the latest GitHub
 # release's package into the feed so the delta can be made (-NoDownload: use what the feed holds, for a local test feed).
-# -Version (the zip's name and the installer's version) defaults to <Version> in the launcher's .csproj. Uploading is a
+# -Version (the zip's name and the installer's version) defaults to <Version> in version.props. Uploading is a
 # separate step (docs/testing.md).
 [CmdletBinding()] param([switch]$Build, [switch]$Zip, [switch]$Installer, [string]$Version, [string]$Feed, [switch]$NoDownload)
 $ErrorActionPreference = 'Stop'
@@ -22,7 +22,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $launcher = "$root\launcher\publish\FrightWorks-No100F-Launcher.exe"
 $VpkVersion = '1.2.161'  # keep in step with the Velopack PackageReference in the launcher's .csproj
 if (-not $Version) {
-    $Version = ([xml](Get-Content -Raw "$root\launcher\FrightWorks.Launcher.csproj")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    $Version = ([xml](Get-Content -Raw "$root\version.props")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 }
 $RepoUrl = 'https://github.com/FrightWorks/FrightWorks-no100f'
 if ($Build) { & "$PSScriptRoot\build-no100f.ps1"; & "$PSScriptRoot\build-launcher.ps1" }

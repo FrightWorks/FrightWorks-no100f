@@ -1,0 +1,8 @@
+<Project>
+  <!-- The FrightWorks: Night of 100 Frights version, the one place it is set: the release (tag v<Version>, the zip and
+       installer names, Velopack), the build ID (wiicompiled/runtime/cmake/build_info.cmake) and the launcher, which
+       imports this file (launcher/ is the FrightWorks-launcher submodule). -->
+  <PropertyGroup>
+    <Version>1.2.1</Version>
+  </PropertyGroup>
+</Project>
