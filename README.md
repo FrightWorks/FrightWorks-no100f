@@ -1,70 +1,70 @@
-# FrightWorks: Night of 100 Frights
+<h1 align="center">
+  <img src="docs/readme/banner.png" alt="FrightWorks: Night of 100 Frights" width="100%">
+</h1>
 
-A native PC port of **Scooby-Doo! Night of 100 Frights** (GameCube, 2002) for Windows and Linux. The game's PowerPC code
-is recompiled ahead of time to C++ with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), so there is no CPU
-emulator: the console's graphics, audio and system calls are reimplemented underneath.
-
-FrightWorks continues [Scooby-Doo: Refrightened](https://github.com/josiahg2502-glitch/Scooby-Doo-Refrightened) by JosiahG,
-which it split off from on October 31, 2026 (version numbers carry on from its v1.0.2).
-
-[![Discord](https://img.shields.io/discord/1574226034293735575?label=Discord&logo=discord)](https://discord.gg/DnE5QcpNUF)
-
-[![Download for Windows (installer)](docs/badges/download-windows.svg)](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe) [![Download for Linux (AppImage)](docs/badges/download-linux.svg)](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage) [![Get it on RecompLauncher](https://recomplauncher.com/assets/press/launcher/badge-dark.svg)](https://recomplauncher.com/game/frightworks-no100f)
-
-
-> **Artists wanted:** the launcher needs new art in the style of the original show. [Details](docs/launcher-art.md).
-
-![Mystic Manor in widescreen at 4K](docs/screenshots/courtyard.jpg)
-
-<p>
-  <img src="docs/screenshots/cinematic.jpg" width="32%" alt="Cinematic 2.39:1">
-  <img src="docs/screenshots/menu.jpg" width="32%" alt="Main menu in widescreen">
-  <img src="docs/screenshots/pause-ultrawide.jpg" width="32%" alt="Pause menu at 21:9 with Xbox button prompts">
+<p align="center">
+  <b>Scooby-Doo! Night of 100 Frights</b> (GameCube, 2002) as a native game for Windows and Linux.<br>
+  No emulator, and no game data included: bring your own disc.
 </p>
 
-## Features
+<p align="center">
+  <a href="https://frightworks.dev/games/no100f/">Website</a> ·
+  <a href="docs/playing.md">Player's guide</a> ·
+  <a href="https://discord.gg/DnE5QcpNUF">Discord</a> ·
+  <a href="https://github.com/FrightWorks/FrightWorks-no100f/issues">Report a bug</a>
+</p>
 
-**Graphics**
-- Up to 4K, in true widescreen (16:9, fill, cinematic 2.39:1) or the original 4:3
-- 30 or 60 fps, MSAA, HDR with brightness calibration
-- Motion blur and cartoon ink outlines; ambient occlusion and bloom (experimental)
-- Optional HD texture packs, downloaded from the launcher when you choose them (Extras > Textures): Scooby-HD by
-  dogerki, and the menu pack (menu screens at 8x and the HD Creeper window)
-- The Xbox version's Creeper window animation in the Mystic Manor courtyard
+<p align="center">
+  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/FrightWorks/FrightWorks-no100f?label=release&color=f4a63a&labelColor=171b3d"></a>
+  <a href="https://discord.gg/DnE5QcpNUF"><img alt="Discord" src="https://img.shields.io/discord/1574226034293735575?label=Discord&logo=discord&logoColor=white&color=2fa96f&labelColor=171b3d"></a>
+  <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-7b86e8?labelColor=171b3d"></a>
+</p>
 
-**Controls**
-- Gamepads and keyboard, remappable in the launcher or in game; button prompts match your Xbox, PlayStation or
-  Nintendo controller
-- Optional original Xbox button layout, picked automatically for Xbox controllers if you like
-- The launcher works fully with a controller
+<p align="center">
+  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe"><img alt="Download for Windows (installer)" src="docs/badges/download-windows.svg"></a>
+  <a href="https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage"><img alt="Download for Linux (AppImage)" src="docs/badges/download-linux.svg"></a>
+  <a href="https://recomplauncher.com/game/frightworks-no100f"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg"></a>
+</p>
 
-**Extras**
-- GameCube memory-card saves; saves from Refrightened and earlier versions are brought over
-- Skip the intro movies
-- Holiday events that follow the real date, or pick one (or confetti fireworks)
-- Mods that replace game files or textures, and [patch mods](docs/mod-patches.md) that add things to a level without
-  sharing game data
-- **From your own PS2 or Xbox disc (optional):** the live story cutscenes instead of the GameCube's movies (the Xbox
-  disc also has the ending), and from an Xbox disc its uncompressed textures and hiss-free sound.
-  [More](docs/ps2-xbox-extras.md)
+<a href="https://frightworks.dev/games/no100f/"><img src="docs/readme/hero.jpg" alt="Scooby in front of Mystic Manor, with the Mystery Machine parked on the left"></a>
 
-![Scooby watching confetti fireworks over Mystic Manor](docs/screenshots/confetti-fireworks.gif)
+<p align="center">
+  <sub>More screenshots on <a href="https://frightworks.dev/games/no100f/">frightworks.dev</a>.</sub>
+</p>
 
-## Getting started
+## Get started
 
-**No game data is included.** You need your own **GameCube USA v1.01** disc image (Game ID `GIHE78`, revision 1) as
-`.iso`, `.gcm` or `.ciso`. The launcher checks it for you; see [which disc version do I have?](docs/disc.md)
+### 1. What you need
 
-1. Download from the [latest release](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest):
-   - **Windows 10/11 (64-bit):** `FrightWorks-win-Setup.exe` (no admin rights; updates itself), or the zip to keep
-     everything in one folder. Windows may warn about an unknown publisher: **More info** > **Run anyway**.
-   - **Linux (beta):** `FrightWorks.AppImage` (x86_64, glibc 2.34+, Vulkan; updates itself). `chmod +x` it and run it.
-     Or the portable `FrightWorks-<version>-Linux-x64.tar.gz` to keep everything in one folder: extract it and run
-     `./FrightWorks` in the `FrightWorks` folder.
-2. Open **FrightWorks** and press **Play**. The first time, it asks for your disc image.
+| You need | Details |
+| --- | --- |
+| **A PC** | Windows 10 or 11 (64-bit), or Linux x86_64 with glibc 2.34+ and Vulkan (beta) |
+| **Your own disc** | Night of 100 Frights for GameCube, **USA v1.01**: Game ID `GIHE78`, revision 1 |
+| **As a disc image** | `.iso`, `.gcm` or `.ciso`. Not `.rvz`, `.gcz`, `.wia` or NKit: [how to convert one](docs/disc.md) |
 
-Or install it from [RecompLauncher](https://recomplauncher.com): it sets up your disc and starts the game for you
-([details](docs/playing.md#installing)).
+No game data is included. The launcher checks your disc image when you choose it; see
+[which disc version do I have?](docs/disc.md)
+
+### 2. Pick a download
+
+All of them are on the [latest release](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest).
+
+| Download | For | What to know |
+| --- | --- | --- |
+| [`FrightWorks-win-Setup.exe`](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe) | Windows, installed | No admin rights. Updates itself |
+| `FrightWorks-<version>-Windows-x64.zip` | Windows, portable | Unzip anywhere; everything stays in that folder |
+| [`FrightWorks.AppImage`](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage) | Linux (beta) | `chmod +x` it and run it. Updates itself |
+| `FrightWorks-<version>-Linux-x64.tar.gz` | Linux (beta), portable | Extract it and run `./FrightWorks` in the `FrightWorks` folder |
+| [RecompLauncher](https://recomplauncher.com/game/frightworks-no100f) | Windows and Linux | Installs and updates the portable build, sets up your disc and starts the game ([details](docs/playing.md#installing)) |
+
+### 3. Play
+
+Open **FrightWorks** and press **Play**. The first time, it asks for your disc image.
+
+- Windows may warn about an unknown publisher, because the setup isn't code-signed: **More info** > **Run anyway**.
+- Coming from an earlier version or from Refrightened? Your saves and settings
+  [are brought over](docs/playing.md#coming-from-an-earlier-version-or-refrightened).
+- [More on Linux](docs/playing.md#linux-beta), and [where your saves and settings are](docs/playing.md#where-your-files-are).
 
 | Key | |
 | --- | --- |
@@ -74,10 +74,51 @@ Or install it from [RecompLauncher](https://recomplauncher.com): it sets up your
 | **F8** | Dev menu (needs **Extras > Game > Developer tools**) |
 | **F1** | Opens this page |
 
-More in the [player's guide](docs/playing.md): file locations, updates, Linux, controllers, moving from an earlier
-version, developer tools. Help, mods and news: the [FrightWorks Discord](https://discord.gg/DnE5QcpNUF).
+## Features
 
-![The launcher](docs/screenshots/launcher.gif)
+- **Picture:** up to 4K, in true widescreen (16:9, fill, cinematic 2.39:1) or the original 4:3; 30 or 60 fps; MSAA; HDR
+  with brightness calibration
+- **Sharper menus:** menu lettering, and the pause menu and map icons, redrawn sharp with no texture pack needed
+- **Effects:** motion blur and cartoon ink outlines. Experimental: ambient occlusion, bloom, and frame interpolation to
+  120 or 180 fps
+- **Controls:** gamepads and keyboard, remappable in the launcher or in game; button prompts match your Xbox,
+  PlayStation or Nintendo controller; optional original Xbox button layout; the launcher works fully with a controller
+- **HD texture packs (optional):** downloaded from the launcher when you choose them (Extras > Textures): Scooby-HD by
+  dogerki, and the menu pack (menu screens at 8x and the HD Creeper window)
+- **From your own PS2 or Xbox disc (optional):** live story cutscenes instead of the GameCube's movies (the Xbox disc
+  also has the ending), and from an Xbox disc its uncompressed textures and hiss-free sound.
+  [More](docs/ps2-xbox-extras.md)
+- **Mods:** ones that replace game files or textures, and [patch mods](docs/mod-patches.md) that add things to a level
+  without sharing game data
+- **Saves:** GameCube memory-card saves; saves from Refrightened and earlier versions are brought over
+- **Extras:** the Xbox version's Creeper window animation in the Mystic Manor courtyard; holiday events that follow the
+  real date, or pick one (or confetti fireworks); skip the intro movies
+- **Fixed:** 3D sounds pan to the correct side (the original game had left and right swapped)
+
+## Need help?
+
+| Question | Where to look |
+| --- | --- |
+| Which disc version do I have? | [Disc versions](docs/disc.md) |
+| Where are my saves, settings and screenshots? | [Where your files are](docs/playing.md#where-your-files-are) |
+| How do updates work? | [Updates](docs/playing.md#updates) |
+| Controllers, keyboard and the Xbox layout | [Controllers and keyboard](docs/playing.md#controllers-and-keyboard) |
+| Settings, texture packs and keys | [Settings and keys](docs/playing.md#settings-and-keys) |
+| Using a PS2 or Xbox disc | [PS2 and Xbox extras](docs/ps2-xbox-extras.md) |
+| What's known to be broken? | "Known issues" in the [latest release notes](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest) |
+| Something else | The [FrightWorks Discord](https://discord.gg/DnE5QcpNUF) for help, mods and news, or [open an issue](https://github.com/FrightWorks/FrightWorks-no100f/issues) |
+
+## About
+
+The game's PowerPC code is recompiled ahead of time to C++ with
+[WiiCompiled](https://github.com/patchzyy/Wiicompiled), so there is no CPU emulator: the console's graphics, audio and
+system calls are reimplemented underneath.
+
+FrightWorks continues [Scooby-Doo: Refrightened](https://github.com/josiahg2502-glitch/Scooby-Doo-Refrightened) by JosiahG,
+which it split off from on October 31, 2026 (version numbers carry on from its v1.0.2).
+
+Other FrightWorks games: [Unmasked](https://github.com/FrightWorks/FrightWorks-unmasked) (GameCube, 2005; in
+development) and [Mystery Mayhem](https://frightworks.dev/games/mystery-mayhem/) (GameCube, 2004; planned).
 
 ## Building and contributing
 
@@ -86,20 +127,30 @@ version, developer tools. Help, mods and news: the [FrightWorks Discord](https:/
 - [Patch mod format](docs/mod-patches.md)
 - Using an AI agent? Have it read [`.agents/REPO.md`](.agents/REPO.md) first: the repo's rules and how to test.
 
+> **Artists wanted:** the launcher needs new art in the style of the original show. [Details](docs/launcher-art.md).
+
 ## Credits
 
-- FrightWorks: [Loneranger419](https://github.com/Loneranger419)
-- Fright Wrangler, Master of Mysteries, and Scooby Snack Technician - [BitsofBitsofBits](https://github.com/BitsofBitsofBitsofBits)
-- Linux port, the launcher for Windows and Linux, motion blur, ambient occlusion, ink outlines and bloom -
-  [Junkaholic55](https://github.com/Junkaholic55)
-- Original port, [Scooby-Doo: Refrightened](https://github.com/josiahg2502-glitch/Scooby-Doo-Refrightened): JosiahG
+| Who | For |
+| --- | --- |
+| [Loneranger419](https://github.com/Loneranger419) | FrightWorks |
+| [BitsofBitsofBits](https://github.com/BitsofBitsofBitsofBits) | Fright Wrangler, Master of Mysteries, and Scooby Snack Technician |
+| [Junkaholic55](https://github.com/Junkaholic55) | Linux port, the launcher for Windows and Linux, motion blur, ambient occlusion, ink outlines and bloom |
+| JosiahG | Original port, [Scooby-Doo: Refrightened](https://github.com/josiahg2502-glitch/Scooby-Doo-Refrightened) |
+
+Built on:
+
 - [WiiCompiled](https://github.com/patchzyy/Wiicompiled) by patchzyy and contributors (GPLv3); Aurora by Luke Street
   (MIT); other components in [`wiicompiled/THIRD-PARTY-NOTICES.md`](wiicompiled/THIRD-PARTY-NOTICES.md)
+
+With:
+
 - HD texture pack (optional download) by **dogerki**
   ([Dolphin forums](https://forums.dolphin-emu.org/Thread-scooby-doo-night-of-100-frights-hd-texture-pack-ai))
 - Button prompts from [Kenney's Input Prompts](https://kenney.nl/assets/input-prompts) (CC0)
-- Launcher and in-game menu lettering: [Luckiest Guy](https://fonts.google.com/specimen/Luckiest+Guy) by Astigmatic
-  (Apache 2.0); in-game menu text: [Roboto](https://fonts.google.com/specimen/Roboto) by Christian Robertson (Apache 2.0)
+- Launcher and in-game menu lettering, and the lettering in this page's banner:
+  [Luckiest Guy](https://fonts.google.com/specimen/Luckiest+Guy) by Astigmatic (Apache 2.0); in-game menu text:
+  [Roboto](https://fonts.google.com/specimen/Roboto) by Christian Robertson (Apache 2.0)
 
 ## License
 
@@ -116,7 +167,3 @@ Not covered by the GPL (these stay under their owners' terms):
 Scooby-Doo ™ & © Hanna-Barbera / Warner Bros. Night of 100 Frights © THQ / Warner Bros. Interactive, developed by
 Heavy Iron Studios. Unofficial fan project, not affiliated with or endorsed by them. The repository contains no game
 code or assets; the game's data is read from your own copy.
-
-## Other FrightWorks projects
-
-[COMING SOON! FrightWorks: UnMasked](https://github.com/FrightWorks/FrightWorks-unmasked)

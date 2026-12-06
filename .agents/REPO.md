@@ -114,6 +114,9 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 
 **Docs**
 - README is for players and builders only.
+  It says what a player needs to get started and lists the features; the showcase (screenshots, comparisons, video)
+  is on the website. Its pictures are in `docs/readme/`.
+  Its feature list covers the latest release: a feature merged after it joins the README in that release's version PR.
 - Implementation notes go in code comments and PR bodies.
 - Build tips go in `docs/testing.md` (keep it in step when tools change).
 - Player-visible fixes go in release notes.
