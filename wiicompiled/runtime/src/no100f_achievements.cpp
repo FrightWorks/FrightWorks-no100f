@@ -50,14 +50,16 @@ bool NotificationReady() {
            Memory::TryRead32(gs::kCutsceneManagerAddress, cutscene) && cutscene == 0;
 }
 
+// The unlocks this run has on disk already; ResetAll clears it (overlay thread, while Update runs on the game's).
+std::array<std::atomic<bool>, kCount> g_recorded{};
+
 bool Grant(const char* id, ObservationSource source) {
     if (Ineligible()) return true;  // nothing to retry: this run never unlocks
-    static std::array<bool, kCount> recorded{};
     size_t index = 0;
     for (; index < kCount; ++index)
         if (std::string_view(kEntries[index].id) == id) break;
     if (index == kCount) return false;
-    if (recorded[index]) {
+    if (g_recorded[index].load(std::memory_order_relaxed)) {
         g_events.Observe(index, id, source, false);
         return true;
     }
@@ -72,7 +74,7 @@ bool Grant(const char* id, ObservationSource source) {
         }
         return false;
     }
-    recorded[index] = true;
+    g_recorded[index].store(true, std::memory_order_relaxed);
     g_events.Observe(index, id, source, created);
     if (created) {
         std::lock_guard<std::mutex> lock(g_notificationMutex);
@@ -87,6 +89,18 @@ bool Grant(const char* id, ObservationSource source) {
 
 std::filesystem::path Directory() {
     return RuntimeConfigFile::ApplicationDataDirectory() / "Achievements";
+}
+
+bool ResetAll(std::string& problem) {
+    std::vector<const char*> ids;
+    for (const auto& entry : kEntries) ids.push_back(entry.id);
+    if (!ResetMarkers(Directory(), ids, problem)) {
+        RT_LOGF(RT_TAG_RUNTIME, "[achievements] Reset failed: %s\n", problem.c_str());
+        return false;
+    }
+    for (auto& recorded : g_recorded) recorded.store(false, std::memory_order_relaxed);
+    RT_LOGF(RT_TAG_RUNTIME, "[achievements] Reset: every local unlock removed\n");
+    return true;
 }
 
 void SubscribeEvents(EventCallbacks callbacks) { g_events.Subscribe(callbacks); }

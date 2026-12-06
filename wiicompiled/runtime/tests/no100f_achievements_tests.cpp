@@ -88,6 +88,25 @@ int main(int argc, char** argv) {
         }
         Require(ReadMarker(root, "all-snacks", ec) == Marker::Error, "malformed marker is not unlocked");
         Require(!Unlock(root, "all-snacks", ec), "malformed marker is not overwritten");
+        {
+            std::string problem;
+            const std::vector<std::string> ids{"Map", "Spring", "Shovel", "all-snacks"};
+            Require(!ResetMarkers(root, ids, problem) && problem.find("all-snacks") != std::string::npos,
+                    "a reset stops at a marker that isn't a folder");
+            Require(ReadMarker(root, "Map", ec) == Marker::Unlocked && ReadMarker(root, "Spring", ec) == Marker::Unlocked,
+                    "a stopped reset removes nothing");
+            std::filesystem::create_directories(root / "Shovel" / "inside");
+            Require(!ResetMarkers(root, std::vector<std::string>{"Map", "Shovel"}, problem) &&
+                        problem.find("not empty") != std::string::npos && ReadMarker(root, "Map", ec) == Marker::Unlocked,
+                    "a reset stops at a marker that isn't empty");
+            std::filesystem::remove_all(root / "Shovel", ec);
+            Require(ResetMarkers(root, std::vector<std::string>{"Map", "Spring", "Shovel"}, problem) && problem.empty(),
+                    "a reset passes over missing markers");
+            Require(ReadMarker(root, "Map", ec) == Marker::Locked && ReadMarker(root, "Spring", ec) == Marker::Locked,
+                    "a reset locks the achievements again");
+            Require(Unlock(root, "Map", ec, &created) && created, "an achievement unlocks again after a reset");
+            Require(ResetMarkers(root / "missing", ids, problem), "a reset without an achievements folder is fine");
+        }
 
         struct Events {
             std::vector<std::string> seen;

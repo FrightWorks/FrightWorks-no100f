@@ -127,6 +127,10 @@ struct ConfirmPrompt {
     std::function<void()> action;
 };
 ConfirmPrompt g_confirm;
+// Match my controller looks at the pads again (ApplyMatchedLayout): at the start, and when one comes or goes.
+bool g_padsChanged = true;
+// The open board's footer line (window y, last frame): a notice goes above it, so it covers no prompt.
+float g_boardFooterRule = 0.0f;
 // The quit prompt asks about a restart only ("Restart now", for the settings that wait for one).
 bool g_exitPromptRestart = false;
 // HDR is read once, at start: the row is tagged while the saved value differs.
@@ -1093,6 +1097,12 @@ void DrawGamepadSettings(uint32_t selectedGamePort) {
                        "White soap bubble (LB), Black sneak (RB), Start pause; Black and White work together with the "
                        "triggers. The hints say so too from the next level load.\n\nOff (GameCube): B head smash and back, X "
                        "dig, Z + L bubble, Z + R sneak.\n\nGamepads only; Gamepad buttons stays in GameCube buttons either way.");
+    if (bool automatic = RuntimeConfigFile::AutoControllerLayout(); MenuRows::Toggle("Match my controller", &automatic)) {
+        RuntimeConfigFile::SetAutoControllerLayout(automatic);
+        g_padsChanged = true;
+    }
+    MenuRows::Describe("Original Xbox controls for an Xbox controller, GameCube controls for a GameCube controller, "
+                       "until you choose them yourself. Other or mixed controllers leave them as they are.");
     if (RuntimeConfigFile::XboxOriginalLayout()) {
         DrawXboxButtonSettings();
     }
@@ -2075,7 +2085,9 @@ void DrawConfirmPrompt() {
     ImGui::PopFont();
     ImGui::PushFont(Row());
     ImGui::PushStyleColor(ImGuiCol_Text, Vec(Colour::CreamDim));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + Px(640));  // a longer text wraps instead of widening the card
     ImGui::TextUnformatted(g_confirm.text.c_str());
+    ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, Px(8)));
@@ -2339,6 +2351,8 @@ void DrawAchievementsPage() {
     // The markers are folders on disk: read them about once a second, not every frame.
     static std::array<ach::Marker, ach::kCount> markers{};
     static std::chrono::steady_clock::time_point nextRead{};
+    static bool reread = false;  // after a reset
+    if (std::exchange(reread, false)) nextRead = {};
     const auto now = std::chrono::steady_clock::now();
     if (now >= nextRead) {
         nextRead = now + std::chrono::seconds(1);
@@ -2354,6 +2368,21 @@ void DrawAchievementsPage() {
         MenuRows::Note("Achievements are off while Developer tools is on, and saves made in this run can't unlock them.");
     else if (ach::Ineligible())
         MenuRows::Note("This save was made with Developer tools on, so this run can't unlock achievements.");
+    if (MenuRows::Action("Reset local achievements")) {
+        g_confirm = {true, "RESET LOCAL ACHIEVEMENTS?",
+                     "Every unlock this installation keeps is removed for good. Your saves are not changed: "
+                     "what a save has already earned unlocks again as you play it.",
+                     "RESET", [] {
+                         std::string problem;
+                         if (no100f_achievements::ResetAll(problem)) {
+                             ShowNotice("Local achievements reset");
+                         } else {
+                             ShowNotice("Couldn't reset the achievements: " + problem);
+                         }
+                         reread = true;
+                     }};
+    }
+    MenuRows::Describe("Permanently removes this installation's achievement unlocks. Your saves are not changed.");
     const char* group = nullptr;
     for (size_t i = 0; i < ach::kCount; ++i) {
         const auto& entry = ach::kEntries[i];
@@ -3197,6 +3226,7 @@ void DrawTopBar() {
         const float promptHeight = std::round(Body()->FontSize + Px(12));
         const float footerTop = std::round(p1.y - Px(20) - devMark - promptHeight);
         const float footerRule = footerTop - Px(14);
+        g_boardFooterRule = footerRule;
         list->AddLine(ImVec2(left, footerRule), ImVec2(right, footerRule), UiCol(Colour::Purple, 0.6f), Px(1));
 
         // Body: the rows, and the details of the selected one beside them (under them in a narrow window).
@@ -3430,9 +3460,11 @@ void DrawNotice() {
     constexpr float kMargin = 10.0f;
     const ImGuiIO& io = ImGui::GetIO();
     // Above the DEV mark when it shares the corner.
-    const float bottom = no100f_devmenu::Enabled()
-                             ? io.DisplaySize.y - kMargin - OverlayTheme::Heading()->FontSize - OverlayTheme::Px(14)
-                             : io.DisplaySize.y - kMargin;
+    float bottom = no100f_devmenu::Enabled()
+                       ? io.DisplaySize.y - kMargin - OverlayTheme::Heading()->FontSize - OverlayTheme::Px(14)
+                       : io.DisplaySize.y - kMargin;
+    const bool board = g_topBarVisible || g_setupScreen;
+    if (board && g_boardFooterRule > 0.0f) bottom = std::min(bottom, g_boardFooterRule - OverlayTheme::Px(8));
     ImGui::SetNextWindowPos(ImVec2(kMargin, bottom), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.55f);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_AlwaysAutoResize |
@@ -3443,6 +3475,8 @@ void DrawNotice() {
                                         ImGuiWindowFlags_NoSavedSettings;
     const bool clickable = !g_noticeFile.empty();
     if (ImGui::Begin("Notice", nullptr, clickable ? kFlags : kFlags | ImGuiWindowFlags_NoInputs)) {
+        // In front of the F10 board, which takes the whole window: a notice from one of its rows showed behind it.
+        if (board) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         ImGui::TextUnformatted(g_noticeText.c_str());
         if (clickable && ImGui::IsWindowHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -3559,13 +3593,45 @@ bool BackButtonBound() {
     return false;
 }
 
+// Match my controller (Controls): the connected pads' layout, sorted as the launcher's ControllerLayout.Match does.
+std::string ConnectedPadsLayout() {
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    std::string match;
+    for (int i = 0; ids && i < count; ++i) {
+        const SDL_GamepadType type = SDL_GetGamepadTypeForID(ids[i]);
+        const char* layout = type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE ? "xbox_original"
+                             : type == SDL_GAMEPAD_TYPE_GAMECUBE                                  ? "gamecube"
+                                                                                                  : nullptr;
+        if (!layout || (!match.empty() && match != layout)) {
+            match.clear();
+            break;
+        }
+        match = layout;
+    }
+    SDL_free(ids);
+    return match;
+}
+
+void ApplyMatchedLayout() {
+    if (!std::exchange(g_padsChanged, false)) return;
+    const bool xboxBefore = RuntimeConfigFile::XboxOriginalLayout();
+    if (RuntimeConfigFile::ApplyDetectedControllerLayout(ConnectedPadsLayout()) &&
+        RuntimeConfigFile::XboxOriginalLayout() != xboxBefore) {
+        ShowNotice(xboxBefore ? "GameCube controls, to match your controller"
+                              : "Original Xbox controls, to match your controller");
+    }
+}
+
 void HandleEvents(const AuroraEvent* events) noexcept {
     if (!events) {
         return;
     }
+    ApplyMatchedLayout();  // for the pads the last events added or removed
     for (const AuroraEvent* ev = events; ev->type != AURORA_NONE; ++ev) {
         if (ev->type == AURORA_CONTROLLER_ADDED || ev->type == AURORA_CONTROLLER_REMOVED) {
             g_configuredControllerIndices.fill(std::numeric_limits<int32_t>::min());
+            g_padsChanged = true;
         }
         if (ev->type != AURORA_SDL_EVENT) {
             continue;
