@@ -1527,9 +1527,12 @@ int RuntimeMain(int argc, char** argv) {
         }
         RuntimeConfigFile::LogLoadedConfig();
         // The player's own extracted game (game_folder.h). Without one the window opens on the setup screen
-        // (game_setup.h) instead of the game, which then starts again with the disc.
+        // (game_setup.h) instead of the game, which then starts again with the disc; so it does after F10 > Extras >
+        // Discs (the disc page), where the disc and the extras change before the game reads them.
         std::string gameProblem;
         const bool haveGame = GameFolder::Check(gameProblem);
+        const bool discPage = haveGame && GameSetup::TakeDiscPageRequest();
+        const bool loadGame = haveGame && !discPage;
         if (!haveGame && RuntimeConfigFile::StartedByRecompLauncher()) {
             // RecompLauncher's setup step chose the disc and shows its own message for this code: not a crash, so no
             // fatal popup or crash file from the exit handler.
@@ -1539,7 +1542,7 @@ int RuntimeMain(int argc, char** argv) {
             return GameFolder::kNoGameExitCode;
         }
         std::future<void> achievementIcons;
-        if (haveGame) {
+        if (loadGame) {
             const auto achievementDisc = RuntimeConfigFile::ResolvedDvdRoot();
             const auto achievementCache = no100f_achievement_icons::CacheDirectory();
             achievementIcons = std::async(std::launch::async, [achievementDisc, achievementCache] {
@@ -1608,13 +1611,13 @@ int RuntimeMain(int argc, char** argv) {
             }
             NetplaySession::SetStallHandler(&NetplayUi::OnSessionStall);
         }
-        if (haveGame && RuntimeConfigFile::DiscordPresenceEnabled() && !RuntimeConfigFile::DiscordClientId().empty()) {
+        if (loadGame && RuntimeConfigFile::DiscordPresenceEnabled() && !RuntimeConfigFile::DiscordClientId().empty()) {
             DiscordPresence::Initialize(RuntimeConfigFile::DiscordClientId(), "FrightWorks: Night of 100 Frights");
         }
         // RecompLauncher's achievements channel: only when it started the game (RL_SESSION).
         no100f_recomplauncher::Start();
         // Loads the game's code and data from the disc: the setup screen runs without them.
-        if (haveGame) SystemBridge::Initialize();
+        if (loadGame) SystemBridge::Initialize();
         TranslatedFunctionRegistry::Finalize();
 
         // Initialize Aurora (graphics backend)
@@ -1803,7 +1806,7 @@ int RuntimeMain(int argc, char** argv) {
         RT_LOG(RT_TAG_RUNTIME) << "graphics adapter: " << GraphicsInfo::Name() << ", compatibility fixes "
                   << (auroraInfo.gpuCompatActive ? "on" : "off") << std::endl;
         SystemReport::LogVideoDriver();
-        if (haveGame) {
+        if (loadGame) {
             aurora_set_frame_worker_wait_callback(ServiceGuestTimingDuringAuroraFrameWait);
             GxGuestWrite::InstallAuroraHooks();
         }
@@ -1820,10 +1823,11 @@ int RuntimeMain(int argc, char** argv) {
                   << auroraInfo.windowSize.native_fb_height << std::endl;
         g_auroraInitialized.store(true, std::memory_order_release);
 
-        if (!haveGame) {
-            // Returns once the disc is set up (quitting leaves through CloseRequested); the game then starts again,
-            // reading the new Config.toml from the start (main(), GameRestart).
-            if (GameSetup::Run(gameProblem)) GameRestart::Request();
+        if (!loadGame) {
+            // Returns once the disc is set up, or the player leaves the disc page (quitting leaves through
+            // CloseRequested); the game then starts again, reading Config.toml and the extras from the start (main(),
+            // GameRestart).
+            if (GameSetup::Run(gameProblem, discPage)) GameRestart::Request();
             WindowPlacementPersistence::Flush(true);
             if (aurora::window_owner::enabled()) AudioBackend::Instance().Shutdown();
             aurora_shutdown();

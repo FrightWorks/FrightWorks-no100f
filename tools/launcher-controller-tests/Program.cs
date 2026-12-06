@@ -547,6 +547,25 @@ static class LauncherControllerTests
               "--packs took an unknown pack or job.");
         Directory.Delete(packsDir, true);
 
+        // ----- The disc page's extras jobs (F10 > Extras > Discs runs this exe with --extras; ExtrasJobs.cs): status counts
+        // them, add needs the GameCube disc first and says so, remove takes them all -----
+        (int code, string[] lines) Extras(params string[] a)
+        {
+            var text = new StringWriter();
+            int exit = ExtrasJobs.Run(new[] { ExtrasJobs.Flag }.Concat(a).ToArray(), text);
+            return (exit, text.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray());
+        }
+        var cutscenes = Ps2Cutscenes.Dir(paths.UserData);
+        Directory.CreateDirectory(cutscenes);
+        File.WriteAllText(Path.Combine(cutscenes, "cin_1.csn"), "synthetic");
+        var status = Extras("status", paths.UserData);
+        Check(status.code == 0 && status.lines.SequenceEqual(new[] { "extras 1 0 0" }), "--extras status: " + string.Join(" | ", status.lines));
+        var noDisc = Extras("add", paths.UserData, Path.Combine(paths.UserData, "no-disc"), Path.Combine(paths.UserData, "none.iso"));
+        Check(noDisc.code == 1 && noDisc.lines.Single().StartsWith("error Set up the GameCube disc first", StringComparison.Ordinal),
+              "--extras add without a GameCube disc: " + string.Join(" | ", noDisc.lines));
+        Check(Extras("remove", paths.UserData).code == 0 && !Directory.Exists(cutscenes), "--extras remove left the cutscenes.");
+        Check(Extras("frob", paths.UserData).code == 2 && Extras("add", paths.UserData).code == 2, "--extras took an unknown job.");
+
         var question = Dialogs.YesNo(w, "Synthetic safe-focus question.");
         var modal = w.navigation.Modal!;
         Check(((PlankButton?)modal.FocusManager?.GetFocusedElement())?.Text == "No", "Question did not initially focus the safe answer.");

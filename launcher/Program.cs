@@ -18,6 +18,9 @@ static class Program
         // Headless: the game's texture pack jobs (F10 > Extras > Texture packs; PackJobs.cs).
         if (args.Length > 0 && args[0] == PackJobs.Flag) return PackJobs.Run(args);
 
+        // Headless: the PS2 and Xbox extras for the game's disc page (F10 > Extras > Discs; ExtrasJobs.cs).
+        if (args.Length > 0 && args[0] == ExtrasJobs.Flag) return ExtrasJobs.Run(args);
+
         // Headless: "--extract <image> <outdir>" writes <outdir>/extract.log; exit 0 ok, 2 holes, 3 wrong disc, 1 error.
         if (args.Length == 3 && args[0] == "--extract")
         {
