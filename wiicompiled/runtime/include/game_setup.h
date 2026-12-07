@@ -26,7 +26,7 @@ struct State {
     Page page = Page::Setup;
     bool fromGame = false;     // opened from F10 (there is a disc): Back to the game
     bool helperFound = false;  // the launcher program is beside the game: images can be set up
-    bool choosing = false;     // the system's file or folder dialog is open
+    bool choosing = false;     // a file or folder dialog is open (the system's, or the controller's browser)
     enum class Job { None, Disc, Extras, RemoveExtras, Mods } job = Job::None;  // what the launcher program is doing
     Job last = Job::None;      // what `error` and `note` are about (a folder choice: Disc)
     float fraction = 0.0f;     // of the work, while a job runs
@@ -47,18 +47,20 @@ struct State {
 
 State Get();
 
-// The system's file dialog for a disc image (.iso, .gcm, .ciso), then the launcher program sets it up.
-void ChooseImage();
-// The system's folder dialog for a folder Dolphin extracted the disc to.
-void ChooseFolder();
-// The system's file dialog for a PS2 or Xbox disc image, then the launcher program copies the extras from it.
-void ChooseExtrasImage();
+// Each Choose... opens the system's file or folder dialog for the mouse and keyboard, and the overlay's own browser
+// (file_browser.h) when `pad`: the row was chosen with a controller, which can't drive the system's dialog.
+// A disc image (.iso, .gcm, .ciso), then the launcher program sets it up.
+void ChooseImage(bool pad);
+// A folder Dolphin extracted the disc to.
+void ChooseFolder(bool pad);
+// A PS2 or Xbox disc image, then the launcher program copies the extras from it.
+void ChooseExtrasImage(bool pad);
 // Removes the PS2 and Xbox extras.
 void RemoveExtras();
-// The mods page: switches a mod on or off, adds one from its zip (the system's file dialog), lists them again (the
+// The mods page: switches a mod on or off, adds one from its zip (a file dialog, as above), lists them again (the
 // launcher's Refresh). Each lists the mods again, which builds their level patches.
 void SwitchMod(const std::string& name, bool on);
-void ChooseModZip();
+void ChooseModZip(bool pad);
 // The answer to "replace it?" (State::replaceMod).
 void ReplaceMod(bool replace);
 void RefreshMods();

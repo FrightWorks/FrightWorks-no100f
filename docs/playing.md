@@ -30,6 +30,10 @@ restarts the game on the same page, now called Discs, to choose another disc or 
 extras](ps2-xbox-extras.md). **F10 > Extras > Mods** does the same for your mods: switch them on or off, or add one
 from its zip, before the game uses them.
 
+With a mouse or keyboard, these pages open your system's file and folder dialogs. With a controller they open a file
+browser of their own: each drive is a tab (**LB** / **RB**), **A** opens a folder or chooses a file, **X** goes up a
+folder and **B** goes back. Your Downloads, Desktop, Documents and home folders are listed at the end.
+
 ## Updates
 
 The FrightWorks Launcher looks for new versions of your games when it starts and asks before updating; **Games**

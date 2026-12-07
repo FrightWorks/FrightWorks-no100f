@@ -27,6 +27,7 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "runtime_config.h"
 #include "settings_table.h"
 #include "game_restart.h"
+#include "file_browser.h"
 #include "game_setup.h"
 #include "texture_packs.h"
 #include "display_settings.h"
@@ -63,6 +64,7 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <functional>
 #include <vector>
 
 #if defined(_WIN32)
@@ -108,6 +110,7 @@ const char* GraphicsApiDisplayName() {
 bool g_topBarVisible = false;
 // The game started without a usable disc: the board shows only the setup page (DrawSetupPage) and can't be closed.
 bool g_setupScreen = false;
+int g_setupRowBeforeBrowser = 0;  // the setup page's row that opened the controller browser, selected again after it
 // A page inside a page (HDR calibration in Display, the button list in Controls...): B, Esc or Back go back to the
 // page, on the row that opened it.
 enum class SubPage {
@@ -2646,7 +2649,10 @@ void DrawModsPage(const GameSetup::State& state) {
         MenuRows::Note(state.error.c_str());
     }
     ImGui::BeginDisabled(busy || !state.helperFound);
-    if (MenuRows::Action("Add a mod (zip)")) GameSetup::ChooseModZip();
+    if (MenuRows::Action("Add a mod (zip)")) {
+        g_setupRowBeforeBrowser = MenuRows::Selected();
+        GameSetup::ChooseModZip(MenuRows::PadInput());
+    }
     ImGui::EndDisabled();
     MenuRows::Describe("Choose a mod's zip file to add it.");
     static const std::filesystem::path modsFolder = RuntimeConfigFile::ApplicationDataDirectory() / "mods";
@@ -2717,7 +2723,8 @@ void DrawSetupPage() {
     ImGui::BeginDisabled(busy || !state.helperFound);
     if (MenuRows::Action(state.fromGame ? "Choose another disc image" : "Choose disc image",
                          state.job == Job::Disc ? percent.c_str() : nullptr)) {
-        GameSetup::ChooseImage();
+        g_setupRowBeforeBrowser = MenuRows::Selected();
+        GameSetup::ChooseImage(MenuRows::PadInput());
     }
     ImGui::EndDisabled();
     MenuRows::Describe("Your own disc, dumped as .iso or .ciso, for example with CleanRip on a Wii. The game files are "
@@ -2730,7 +2737,8 @@ void DrawSetupPage() {
 
     ImGui::BeginDisabled(busy);
     if (MenuRows::Action(state.fromGame ? "Choose another extracted folder" : "Choose an extracted folder")) {
-        GameSetup::ChooseFolder();
+        g_setupRowBeforeBrowser = MenuRows::Selected();
+        GameSetup::ChooseFolder(MenuRows::PadInput());
     }
     ImGui::EndDisabled();
     MenuRows::Describe("A folder Dolphin made from your disc: in Dolphin, right-click the game, Properties, Filesystem, "
@@ -2764,7 +2772,8 @@ void DrawSetupPage() {
     ImGui::BeginDisabled(busy || !state.helperFound || state.cutscenes < 0);
     if (MenuRows::Action(any ? "Choose another PS2 or Xbox disc image" : "Choose PS2 or Xbox disc image",
                          state.job == Job::Extras ? percent.c_str() : nullptr)) {
-        GameSetup::ChooseExtrasImage();
+        g_setupRowBeforeBrowser = MenuRows::Selected();
+        GameSetup::ChooseExtrasImage(MenuRows::PadInput());
     }
     ImGui::EndDisabled();
     MenuRows::Describe("Plays the story scenes in the game itself instead of as movies. An Xbox disc also brings the ending "
@@ -2785,6 +2794,68 @@ void DrawSetupPage() {
     if (MenuRows::Action("Back to the game")) GameSetup::BackToGame();
     ImGui::EndDisabled();
     MenuRows::Describe("The game starts again, with the disc and the extras as they are now.");
+}
+
+// The controller's file browser (file_browser.h) in place of the setup screen's page: the drives are the header's tabs.
+// Rows in FileBrowser::View's order.
+void DrawBrowserPage() {
+    if (MenuRows::SecondPressed()) FileBrowser::Up();  // X; Backspace is read from its event (HandleSdlEvent)
+    const FileBrowser::View& view = FileBrowser::Current();
+    if (const int row = FileBrowser::TakeSelectRow(); row >= 0) MenuRows::Select(row);
+    MenuRows::Section(view.title.c_str());
+    if (view.tabs.empty()) {
+        MenuRows::Note(view.error.c_str());
+        return;
+    }
+    const FileBrowser::Tab& tab = view.tabs[static_cast<size_t>(view.tab)];
+    const std::string where = RuntimeConfigFile::PathToUtf8(tab.folder) + (tab.about.empty() ? "" : "   (" + tab.about + ")");
+    MenuRows::Note(where.c_str());
+    if (view.mode == FileBrowser::Mode::Folder) {
+        if (MenuRows::Action("Use this folder")) FileBrowser::Choose(tab.folder);
+        MenuRows::Describe("Chooses the folder shown above. It is the folder that holds sys and files: the game reads it "
+                           "every time, so keep it.");
+    }
+    const std::string extensions = FileBrowser::ExtensionList(view);
+    if (view.loading) {
+        MenuRows::Note("Reading the folder...");
+    } else if (!view.error.empty()) {
+        MenuRows::Note(view.error.c_str());
+    } else if (view.entries.empty()) {
+        const std::string none = view.mode == FileBrowser::Mode::Folder ? std::string("No folders here.")
+                                 : view.showAll                         ? std::string("No files here.")
+                                                                        : "No " + view.what + "s here (" + extensions + ").";
+        MenuRows::Note(none.c_str());
+    }
+    // A row's text outlives the frame (the details panel keeps it): built once per row.
+    const std::string chooses = "Chooses this " + view.what + ".";
+    for (size_t i = 0; i < view.entries.size(); ++i) {
+        const FileBrowser::Entry& entry = view.entries[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (entry.folder) {
+            if (MenuRows::Action(entry.name.c_str(), "Folder")) FileBrowser::OpenFolder(entry.path);
+            MenuRows::Describe("Opens this folder. X goes back up.");
+        } else {
+            const std::string size = FileBrowser::SizeText(entry.size);
+            if (MenuRows::Action(entry.name.c_str(), size.c_str())) FileBrowser::Choose(entry.path);
+            MenuRows::Describe(chooses.c_str());
+        }
+        ImGui::PopID();
+    }
+    if (view.mode == FileBrowser::Mode::File) {
+        bool all = view.showAll;
+        if (MenuRows::Toggle("Show all files", &all)) FileBrowser::ToggleShowAll();
+        const std::string about = "Lists every file, not only " + view.what + "s (" + extensions + ").";
+        MenuRows::Describe(about.c_str());
+    }
+    if (!view.places.empty()) {
+        MenuRows::Section("Your folders");
+        for (size_t i = 0; i < view.places.size(); ++i) {
+            ImGui::PushID(1000000 + static_cast<int>(i));
+            if (MenuRows::Action(view.places[i].name.c_str())) FileBrowser::OpenFolder(view.places[i].path);
+            MenuRows::Describe(RuntimeConfigFile::PathToUtf8(view.places[i].path).c_str());
+            ImGui::PopID();
+        }
+    }
 }
 
 void DrawExtrasPage() {
@@ -2907,7 +2978,7 @@ constexpr float kMenuMaxWidth = 1320.0f;
 
 // A button prompt at the bottom of the menu (or beside the tabs): the button's pictures, then what it does. Without
 // the pictures the button's name sits on a little chip. A click on it does the same as the button.
-enum class PromptAction { None, Resume, Page, Quit, Restart };
+enum class PromptAction { None, Resume, Page, Quit, Restart, BrowseUp, BrowseBack, BrowseDrive };
 struct Prompt {
     std::vector<ButtonIcon> icons;
     std::string chip;
@@ -3033,6 +3104,25 @@ Prompt KeyPrompt(const PromptSources& sources, std::initializer_list<const char*
 std::vector<Prompt> FooterPrompts(const PromptSources& sources) {
     std::vector<Prompt> prompts;
     const MenuRows::Kind kind = MenuRows::SelectedKind();
+    // The controller's file browser: rows to open or choose, a folder up, back to the page, and the drives.
+    if (g_setupScreen && FileBrowser::IsOpen()) {
+        const bool tabs = FileBrowser::Current().tabs.size() > 1;
+        if (sources.pad) {
+            if (kind == MenuRows::Kind::Action) prompts.push_back(PadPrompt(sources, {"south"}, "Select"));
+            if (kind == MenuRows::Kind::Toggle) prompts.push_back(PadPrompt(sources, {"south"}, "Switch"));
+            prompts.push_back(PadPrompt(sources, {"west"}, "Up a folder", PromptAction::BrowseUp));
+            prompts.push_back(PadPrompt(sources, {"east"}, "Back", PromptAction::BrowseBack));
+            if (tabs) prompts.push_back(PadPrompt(sources, {"left_shoulder", "right_shoulder"}, "Drive", PromptAction::BrowseDrive));
+        } else {
+            prompts.push_back(KeyPrompt(sources, {"arrows_vertical"}, "Up / Down", "Move"));
+            if (kind == MenuRows::Kind::Action) prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Select"));
+            if (kind == MenuRows::Kind::Toggle) prompts.push_back(KeyPrompt(sources, {"enter"}, "Enter", "Switch"));
+            prompts.push_back(KeyPrompt(sources, {}, "Backspace", "Up a folder", PromptAction::BrowseUp));
+            prompts.push_back(KeyPrompt(sources, {"escape"}, "Esc", "Back", PromptAction::BrowseBack));
+            if (tabs) prompts.push_back(KeyPrompt(sources, {"q", "e"}, "Q / E", "Drive", PromptAction::BrowseDrive));
+        }
+        return prompts;
+    }
     // The setup screen: its rows are actions (and the mods page's switches), and the board stays until the disc is set
     // up or the player quits.
     if (g_setupScreen) {
@@ -3136,6 +3226,9 @@ void RunPromptAction(PromptAction action, int direction = 1) {
         g_exitPromptRestart = true;
         g_exitPromptOpen = true;
         break;
+    case PromptAction::BrowseUp: FileBrowser::Up(); break;
+    case PromptAction::BrowseBack: FileBrowser::Cancel(); break;
+    case PromptAction::BrowseDrive: FileBrowser::StepTab(direction); break;
     case PromptAction::None: break;
     }
 }
@@ -3187,9 +3280,27 @@ void DrawTopBar() {
         // The list has the pad and keys unless a prompt, a popup or a text field has them.
         const bool input = !g_rebind.active && !g_exitPromptOpen && !g_confirm.open && !controller_mapping_wizard::IsActive() &&
                            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !ImGui::IsAnyItemActive();
+        // The controller's browser closed (a choice, or backing out): the page's row that opened it again.
+        static bool browsing = false;
+        const bool browser = g_setupScreen && FileBrowser::IsOpen();
+        if (browser) FileBrowser::Update();
+        if (browsing && !browser) MenuRows::Select(g_setupRowBeforeBrowser);
+        browsing = browser;
         // While a texture pack is carried its row has the buttons (B puts it back): the page's own wait.
         // The setup screen has one page and stays open: Y (Quit) is its only button besides the rows'.
-        if (input && g_setupScreen) {
+        if (input && browser) {
+            // A opens or chooses (the rows), X or Backspace go up a folder (DrawBrowserPage, HandleSdlEvent), B backs out,
+            // the shoulders switch drives.
+            if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel)) {
+                FileBrowser::Cancel();
+            } else if (MenuRows::Pressed(ImGuiKey_GamepadL1) || MenuRows::Pressed(ImGuiKey_Q) ||
+                       MenuRows::Pressed(ImGuiKey_PageUp)) {
+                FileBrowser::StepTab(-1);
+            } else if (MenuRows::Pressed(ImGuiKey_GamepadR1) || MenuRows::Pressed(ImGuiKey_E) ||
+                       MenuRows::Pressed(ImGuiKey_PageDown)) {
+                FileBrowser::StepTab(1);
+            }
+        } else if (input && g_setupScreen) {
             if (MenuRows::Pressed(ImGuiKey_GamepadFaceUp)) RunPromptAction(PromptAction::Quit);
             if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel) && GameSetup::Get().fromGame) RunPromptAction(PromptAction::Resume);
         } else if (input && !MenuRows::Carrying()) {
@@ -3226,17 +3337,34 @@ void DrawTopBar() {
                                                               : "SETUP";
         const ImVec2 titleSize = title->CalcTextSizeA(title->FontSize, FLT_MAX, 0.0f, kTitle);
         OutlinedText(list, title, ImVec2(left, origin.y), UiCol(Colour::Lime), UiCol(Colour::Ink), Px(3), kTitle);
-        // The setup screen has no other pages: no tabs.
         float headerBottom = origin.y + titleSize.y;
-        if (!g_setupScreen) {
+        // The tabs: F10's pages, or the controller browser's drives. The setup screen's own page has none.
+        std::vector<std::string> tabLabels;
+        int tabSelected = -1;
+        std::function<void(int)> selectTab, stepTab;
+        if (browser) {
+            const FileBrowser::View& view = FileBrowser::Current();
+            for (const auto& tab : view.tabs) tabLabels.push_back(tab.name);
+            tabSelected = view.tab;
+            selectTab = [](int i) { FileBrowser::SelectTab(i); };
+            stepTab = [](int direction) { FileBrowser::StepTab(direction); };
+        } else if (!g_setupScreen) {
+            for (size_t i = 0; i < kPages.size(); ++i) {
+                std::string label = kPages[i].label;
+                std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
+                tabLabels.push_back(std::move(label));
+                if (kPages[i].page == g_page) tabSelected = static_cast<int>(i);
+            }
+            selectTab = [](int i) { SetPage(kPages[static_cast<size_t>(i)].page); };
+            stepTab = [](int direction) { StepPage(direction); };
+        }
+        if (!tabLabels.empty()) {
             ImFont* tabFont = Tab();
             float labelsWidth = 0.0f;
-            for (const auto& item : kPages) {
-                std::string label = item.label;
-                std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
+            for (const std::string& label : tabLabels) {
                 labelsWidth += tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
             }
-            const float gaps = static_cast<float>(kPages.size() - 1);
+            const float gaps = static_cast<float>(tabLabels.size() - 1);
             const float shoulderHeight = std::round(tabFont->FontSize + Px(2));
             Prompt previous = sources.pad ? PadPrompt(sources, {"left_shoulder"}, "", PromptAction::Page)
                                           : KeyPrompt(sources, {"q"}, "Q", "", PromptAction::Page);
@@ -3256,14 +3384,9 @@ void DrawTopBar() {
             const bool compactTabs = tabGap == 0.0f;
             if (compactTabs) tabGap = Px(30);
             float tabsWidth = labelsWidth + tabGap * gaps;
-            if (compactTabs) {
-                for (const auto& item : kPages) {
-                    if (item.page != g_page) continue;
-                    std::string label = item.label;
-                    std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
-                    tabsWidth = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
-                    break;
-                }
+            if (compactTabs && tabSelected >= 0) {
+                const std::string& label = tabLabels[static_cast<size_t>(tabSelected)];
+                tabsWidth = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str()).x;
             }
             const float stripWidth = promptWidth + tabsWidth;
             float stripX = std::round(p0.x + (ImGui::GetWindowWidth() - stripWidth) * 0.5f);
@@ -3277,20 +3400,20 @@ void DrawTopBar() {
             }
             float x = stripX;
             if (DrawPrompt(list, ImVec2(x, stripY + (tabFont->FontSize - shoulderHeight) * 0.5f), shoulderHeight, previous, "##tabprev")) {
-                StepPage(-1);
+                stepTab(-1);
             }
             x += PromptWidth(previous, shoulderHeight) + shoulderGap;
-            for (const auto& item : kPages) {
-                if (compactTabs && item.page != g_page) continue;
-                std::string label = item.label;
-                std::transform(label.begin(), label.end(), label.begin(), [](unsigned char c) { return std::toupper(c); });
+            int clicked = -1;
+            for (size_t i = 0; i < tabLabels.size(); ++i) {
+                if (compactTabs && static_cast<int>(i) != tabSelected) continue;
+                const std::string& label = tabLabels[i];
                 const ImVec2 size = tabFont->CalcTextSizeA(tabFont->FontSize, FLT_MAX, 0.0f, label.c_str());
                 ImGui::SetCursorScreenPos(ImVec2(x - Px(6), stripY - Px(6)));
-                ImGui::PushID(static_cast<int>(item.page));
-                if (ImGui::InvisibleButton("##tab", ImVec2(size.x + Px(12), size.y + Px(16)))) SetPage(item.page);
+                ImGui::PushID(static_cast<int>(i));
+                if (ImGui::InvisibleButton("##tab", ImVec2(size.x + Px(12), size.y + Px(16)))) clicked = static_cast<int>(i);
                 const bool hovered = ImGui::IsItemHovered();
                 ImGui::PopID();
-                const bool selected = item.page == g_page;
+                const bool selected = static_cast<int>(i) == tabSelected;
                 list->AddText(tabFont, tabFont->FontSize, ImVec2(x, stripY),
                               selected ? UiCol(Colour::Lime) : hovered ? UiCol(Colour::Cream) : UiCol(Colour::CreamDim, 0.75f),
                               label.c_str());
@@ -3302,8 +3425,9 @@ void DrawTopBar() {
             }
             x += shoulderGap - tabGap;
             if (DrawPrompt(list, ImVec2(x, stripY + (tabFont->FontSize - shoulderHeight) * 0.5f), shoulderHeight, next, "##tabnext")) {
-                StepPage(1);
+                stepTab(1);
             }
+            if (clicked >= 0) selectTab(clicked);
             headerBottom = std::max(headerBottom, stripY + tabFont->FontSize + Px(8));
         }
         const float headerRule = std::round(headerBottom + Px(14));
@@ -3373,7 +3497,8 @@ void DrawTopBar() {
                               ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoBackground)) {
             MenuRows::Begin(input);
             ImGui::PushID(static_cast<int>(g_page) + 100 * static_cast<int>(g_subPage));
-            if (g_setupScreen) DrawSetupPage();
+            if (browser) DrawBrowserPage();
+            else if (g_setupScreen) DrawSetupPage();
             else DrawPage(g_page);
             ImGui::PopID();
             MenuRows::End();
@@ -3762,6 +3887,11 @@ void HandleEvents(const AuroraEvent* events) noexcept {
             AudioBackend::Instance().SetMuted(g_audioMuted);
             RuntimeConfigFile::SetAudioMuted(g_audioMuted);
         }
+        // The controller's browser: Backspace goes up a folder (ImGui doesn't get it here).
+        if (!g_rebind.active && g_setupScreen && FileBrowser::IsOpen() && !g_exitPromptOpen && !g_confirm.open &&
+            IsToggleKey(ev->sdl, SDL_SCANCODE_BACKSPACE)) {
+            FileBrowser::Up();
+        }
         // Escape is the game's + (its pause menus, Keybinds); here it only closes the F10 bar
         // or the quit prompt.
         // A carried texture pack: Esc puts it back (MenuRows::Order reads it).
@@ -3770,6 +3900,8 @@ void HandleEvents(const AuroraEvent* events) noexcept {
                 g_confirm.open = false;
             } else if (g_exitPromptOpen) {
                 g_exitPromptOpen = false;
+            } else if (g_setupScreen && FileBrowser::IsOpen()) {
+                FileBrowser::Cancel();  // back to the page that opened it
             } else if (g_setupScreen) {
                 // The disc page goes back to the game; the first start's setup screen has nothing to go back to.
                 RunPromptAction(GameSetup::Get().fromGame ? PromptAction::Resume : PromptAction::Quit);
