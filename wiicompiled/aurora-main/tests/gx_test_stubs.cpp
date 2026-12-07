@@ -91,7 +91,29 @@ bool wanted() noexcept { return false; }
 void note_camera(const Mat4x4<float>&, const webgpu::Viewport&) noexcept {}
 void note_solid_surface(HashType) noexcept {}
 bool is_solid_surface(HashType) noexcept { return false; }
+// Reimagined (the relighting experiment): off in the tests, so no view votes or shadow uniform copies.
+void note_world_matrix(const float*, float, float) noexcept {}
+void note_shadow_uniform(size_t) noexcept {}
+uint32_t lamp_shadow_slots() noexcept { return 0; }
+void note_lamp_shadow_uniform(uint32_t, size_t) noexcept {}
+bool relighting() noexcept { return false; }
+unsigned relight_generation() noexcept { return 0; }
+bool is_unlit_texture(const std::string&) noexcept { return false; }
+bool is_hidden_texture(const std::string&) noexcept { return false; }
+bool is_opaque_texture(const std::string&) noexcept { return false; }
+bool is_spin_texture(const std::string&) noexcept { return false; }
+bool spin_angle(const float*, float, float, float&) noexcept { return false; }
+uint8_t emissive_strength(const std::string&) noexcept { return 0; }
+uint8_t emissive_halo(const std::string&) noexcept { return 0; }
+std::array<uint8_t, 3> emissive_tint(const std::string&) noexcept { return {}; }
 } // namespace aurora::gfx::scene_stage
+
+// The lighting probe (NO100F_LIGHT_LOG, gx.cpp): off in the tests.
+namespace aurora::gx {
+ProbeVerts g_probeVerts;
+bool lighting_probe_sampling() noexcept { return false; }
+void log_lighting_probe(const ShaderInfo&, GXPrimitive, u32) noexcept {}
+} // namespace aurora::gx
 
 namespace aurora::gfx::bloom {
 bool wanted() noexcept { return false; }
