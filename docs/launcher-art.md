@@ -14,7 +14,8 @@ What's needed:
   Scooby and Shaggy, and the rest of the gang is welcome too. One that looks like the Mastermind would be great, and
   any of the monsters are welcome.
 
-The current pieces are in [`launcher/art`](../launcher/art), so you can see the sizes and layout.
+The current pieces are in the launcher's repository, under
+[`art`](https://github.com/FrightWorks/FrightWorks-launcher/tree/main/art), so you can see the sizes and layout.
 
 ![The launcher](screenshots/launcher.gif)
 

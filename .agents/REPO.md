@@ -87,7 +87,9 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 - PR bodies mention other PRs only if they were tested together, with conflict status.
   No tool-generated footer.
 - Only @-mention someone who needs to act.
-- There is no CI: never check or report CI status.
+- No CI builds or tests the game: builds and tests are run locally, and the PR says what was run.
+  The workflows here are CodeQL (the org's default setup, on PRs and `main`) and `release-dispatch.yml` (when a release is published).
+  The launcher repo runs its own tests on its PRs.
 - Before editing a PR or issue body, fetch the current one and edit that: someone may have added media.
 - `gh` still cannot upload attachments.
   Screenshots go through `tools/debug/pr-media.py` to FrightWorks/pr-media, which needs write access to that repo.
@@ -482,7 +484,7 @@ To build old source there, set only the paths that differ with `git restore --so
 - The settings it shows are listed in `recomplauncher.json` with the values F10 writes: a new or renamed setting changes it too.
 - Achievements: started by RecompLauncher (`RL_SESSION`), the game reports them on a local pipe (`include/no100f_recomplauncher.h`; the client `launcher_channel.h` is written from RecompLauncher's public `docs/SPEC.md` v1 only: never copy code from the RecompAchievements SDK, whose licence doesn't allow it here).
   The list it hosts is `recomplauncher-achievements.json` at the repo root, pasted into its developer hub by a maintainer; `no100f_recomplauncher_tests` checks it against the catalog. A new achievement gets the next free `id`; never change or reuse a published one.
-  Not released or published yet (2026-12-05): the first release with the client publishes the list (Releases, step 1 and step 4). RecompLauncher sends `quiet` to every game it starts, list or not, and the game then hides its own notifications, so a release with the client and no published list leaves RecompLauncher players with no notification at all.
+  The client shipped in v1.3.0; the list isn't published yet (2026-12-07): it waits for RecompLauncher's team to accept it, and a maintainer publishes it then (Releases, step 4). RecompLauncher sends `quiet` to every game it starts, list or not, and the game then hides its own notifications, so a release with the client and no published list leaves RecompLauncher players with no notification at all.
 
 **Patch mods** (format and error handling: `docs/mod-patches.md`)
 - A mod's `patch.json` adds models and objects to a level with no game data in the mod: the launcher (`launcher/ModPatches/`) builds the level from the player's own disc into `UserData/mods/!patched`, and the game reads that like any other mod.

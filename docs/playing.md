@@ -50,20 +50,20 @@ themselves: extract the new one over the old folder, or let the FrightWorks Laun
 | Settings, mods, logs, files from your disc | `%LOCALAPPDATA%\FrightWorks-Data` | `data\UserData`, `data\Disc` | `~/.local/share/WiiCompiled` |
 | Screenshots (**F2**) / videos (**F3**) | `Pictures\FrightWorks` / `Videos\FrightWorks` | `Screenshots` / `Videos` beside `FrightWorks-No100F.exe` | `FrightWorks` in your Pictures / Videos folders |
 
-**Extras > Folders** opens these, can move the saves to another folder (say, one that's backed up), and copies saves and
-settings over from an earlier version.
+In the FrightWorks Launcher, **Extras > Folders** opens these, can move the saves to another folder (say, one that's
+backed up), and copies saves and settings over from an earlier version. In game, **F10 > Extras** opens the folders.
 
 ## Coming from an earlier version or Refrightened
 
 When it shows the game, the FrightWorks Launcher looks for an earlier FrightWorks zip or Scooby-Doo: Refrightened
 folder (in Downloads, Desktop and Documents) and offers to copy your saves, settings, controls,
-mods and disc files over. The old folder is left as it is. If it isn't found: **Extras > Folders > Copy from an earlier
-version**. Old saves are converted, with a backup.
+mods and disc files over. The old folder is left as it is. If it isn't found: its **Extras > Folders > Copy from an
+earlier version**. Old saves are converted, with a backup.
 
 ## Settings and keys
 
-Settings are in the launcher (**Settings**) and in game (**F10**, or the controller's **Back**/**Select** as long as no
-mapping uses it). The title screen and main menu list the keys in a corner. In play, F10 pauses the game (a cutscene
+Settings are in game (**F10**, or the controller's **Back**/**Select** as long as no mapping uses it) and in the
+FrightWorks Launcher (**Settings**). The title screen and main menu list the keys in a corner. In play, F10 pauses the game (a cutscene
 finishes first, then it pauses) and closing it carries on.
 
 F10 is made for a controller: **LB**/**RB** (or **Q**/**E**) change the page, the D-pad or left stick picks a setting and
@@ -86,13 +86,13 @@ is lost, as when you quit.
 | **F8** | Dev menu (Developer tools) |
 | **F1** | The project page |
 
-With more than one monitor, **Settings > Display > Fullscreen monitor** (or **F10 > Display**) picks the one fullscreen
-uses.
+With more than one monitor, **F10 > Display** (or the FrightWorks Launcher's **Settings > Display > Fullscreen
+monitor**) picks the one fullscreen uses.
 
-The launcher opens in borderless fullscreen. **Settings > Display > Launcher window** shows it in a window or maximized
-instead; it opens that way next time. **F11** in the launcher switches fullscreen too.
+The FrightWorks Launcher opens in borderless fullscreen. Its **Settings > Display > Launcher window** shows it in a
+window or maximized instead; it opens that way next time. **F11** in the launcher switches fullscreen too.
 
-**Texture packs.** **Extras > Textures** lists every pack in `UserData\texture_packs`: the ones the launcher downloads
+**Texture packs.** The FrightWorks Launcher's **Extras > Textures** lists every pack in `UserData\texture_packs`: the ones the launcher downloads
 and any pack folder you put there yourself (**Open the texture packs folder**). Higher in the list wins. Left/right
 switch a pack off or on; A picks it up to move it (up/down, then A to put it down, B to put it back), or drag it by its
 name with the mouse. The textures from your own Xbox disc are a pack here too ([PS2 and Xbox extras](ps2-xbox-extras.md)).
@@ -112,8 +112,8 @@ Machine the big picture is a painting of the area, and hovering over it names th
 shows the level's Snacks found and your Monster Tokens. Friends also see two buttons to
 get the game (Discord doesn't show you your own buttons), and clicking either picture opens the game's page. On Linux,
 the Flatpak and Snap builds of Discord work too. The launcher and the game only talk to the Discord app on your PC. Discord's **User
-Settings > Activity Privacy** decides who sees it; **Settings > Game > Show in my Discord status** in the launcher
-switches it off (`[discord] enabled = false` in `UserData\Config.toml`).
+Settings > Activity Privacy** decides who sees it; **Discord status** in F10, or **Settings > Game > Show in my Discord
+status** in the FrightWorks Launcher, switches it off (`[discord] enabled = false` in `UserData\Config.toml`).
 The game uses the existing FrightWorks Discord application by default. An optional `[discord] client_id` overrides
 the game's application ID; custom IDs need their own Discord application and matching art assets. The launcher
 continues to use the FrightWorks application. If Discord isn't running, presence retries in the background.
@@ -133,7 +133,7 @@ ends when the category's goal is reached: for Any%, the instant the Mastermind i
 loads under it. When a run ends, its splits go to `Speedruns` in your saves folder, as a spreadsheet (CSV) and a
 LiveSplit splits file to compare your next runs against. speedrun.com still times runs from your video.
 
-**Achievements.** The launcher lists them in **Extras > Achievements**; select one to see how to unlock it. The game
+**Achievements.** The FrightWorks Launcher lists them in **Extras > Achievements**; select one to see how to unlock it. The game
 also lists them in **F10 > Game > Achievements**.
 Unlocks are local to this installation, shared across saves and kept with settings through updates. Loading an existing
 save can recover collected power-ups, all snacks, all warp gates and the bosses it has beaten: the Mastermind from the
@@ -143,13 +143,12 @@ from your extracted game files and cached in the settings folder's `Cache/achiev
 To permanently clear this installation's unlocks, use **Reset local achievements** in **F10 > Game > Achievements**, or
 in the launcher with the game closed. This does not change saves; existing save progress can unlock some achievements
 again, in game as soon as you play the loaded save.
-Nothing unlocks while **Developer tools** is on (launcher **Extras > Game**). Saves written while it is on are marked,
+Nothing unlocks while **Developer tools** is on (**F10 > Extras**, or the FrightWorks Launcher's **Extras > Game**). Saves written while it is on are marked,
 so playing one of them later doesn't unlock anything for that game run either; saving over that slot in a normal run
 clears the mark. The marks are empty folders in the saves folder's `FrightWorks/achievements-ineligible`.
 
-**Achievements on RecompLauncher.** Not in a release yet: this comes with the release after v1.2.1, and RecompLauncher
-shows FrightWorks' achievements from then on. Only when [RecompLauncher](https://recomplauncher.com) started the game, the game
-also tells it about your achievements, through a pipe (a local socket on Linux) on your own PC; started any other way,
+**Achievements on RecompLauncher.** Since v1.3.0, only when [RecompLauncher](https://recomplauncher.com) started the
+game, the game also tells it about your achievements, through a pipe (a local socket on Linux) on your own PC; started any other way,
 it sends nothing. What it sends:
 - each achievement as the game unlocks it (by its name, such as `powerup-map`), and again after loading a save, for the
   ones that save's progress already has;
@@ -164,10 +163,13 @@ it sends nothing. What it sends:
 
 The game itself never goes online for this. RecompLauncher shows the unlock notification itself, so the game shows none
 of its own (it still keeps its local unlocks); it can save your unlocks to your RecompLauncher account and sync them.
+RecompLauncher's side isn't live yet: its team has to accept FrightWorks' achievement list first. Until then, playing
+through RecompLauncher shows no achievement pop-ups; they still unlock and show in **F10 > Game > Achievements**.
 
 ## Controllers and keyboard
 
-Gamepads work right away. Remap them in the launcher (**Settings > Controls**) or in game (**F10 > Controls**). Button
+Gamepads work right away. Remap them in game (**F10 > Controls**) or in the FrightWorks Launcher (**Settings >
+Controls**). Button
 prompts match your Xbox, PlayStation or Nintendo controller and follow remapped face buttons.
 
 Default keyboard: WASD move, arrows camera, Space A, Left Shift B, R X, F Y, C Z, Q/E L/R, Enter Start, IJKL D-pad.
@@ -179,7 +181,7 @@ triggers, as on the Xbox); the prompts and tutorial hints follow. Black and Whit
 Xbox controllers to the Original Xbox layout and GameCube adapters to GameCube, in game also when one is plugged in. Other or mixed controllers leave the layout alone, custom bindings are kept, and choosing a layout
 yourself stops the matching (the **Match my controller** switch turns it back on).
 
-**The launcher with a controller.** Settings, Mods and Extras work like F10: the D-pad or left stick picks a row and
+**The FrightWorks Launcher with a controller.** Settings, Mods and Extras work like F10: the D-pad or left stick picks a row and
 left/right changes it, South switches or opens it (Xbox A, PlayStation Cross, Nintendo B), East goes back, the bumpers
 (or **Q**/**E**) change the page and the right stick scrolls; the bar at the bottom shows the buttons for the selected
 row. On the keyboard: arrows, Enter, Esc. File and folder choosers open the launcher's own browser with an on-screen keyboard; with a mouse you get
@@ -206,10 +208,10 @@ Video recording and the fullscreen monitor choice aren't there yet on Linux.
 
 ## Developer tools
 
-**Extras > Game > Developer tools** turns on:
+**Developer tools** (**F10 > Extras**, or the FrightWorks Launcher's **Extras > Game**) turns on, from the next start:
 
 - the **F8** dev menu: go to any level, saved spots, free camera, god mode, power-ups on/off, texture finder;
-- **F3** video recording (needs [ffmpeg](https://ffmpeg.org); the launcher offers to download it);
+- **F3** video recording (needs [ffmpeg](https://ffmpeg.org); the FrightWorks Launcher can download it);
 - a **DEV** mark with the build in the corner.
 
 The build (version, and the branch and commit of a test build) is also on the F10 **About** page and at the top of

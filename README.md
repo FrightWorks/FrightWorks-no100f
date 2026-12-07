@@ -42,7 +42,7 @@
 | **Your own disc** | Night of 100 Frights for GameCube, **USA v1.01**: Game ID `GIHE78`, revision 1 |
 | **As a disc image** | `.iso`, `.gcm` or `.ciso`. Not `.rvz`, `.gcz`, `.wia` or NKit: [how to convert one](docs/disc.md) |
 
-No game data is included. The launcher checks your disc image when you choose it; see
+No game data is included. The game checks your disc image when you choose it, and so does the FrightWorks Launcher; see
 [which disc version do I have?](docs/disc.md)
 
 ### 2. Pick a download
@@ -73,7 +73,7 @@ first time, the game asks for your disc image.
 | **F10** (or the controller's **Back**/**Select**) | Settings |
 | **F11** | Fullscreen |
 | **F2** / **F3** | Screenshot / video (video needs Developer tools) |
-| **F8** | Dev menu (needs **Extras > Game > Developer tools**) |
+| **F8** | Dev menu (needs **F10 > Extras > Developer tools**) |
 | **F1** | Opens this page |
 
 ## Features
@@ -167,8 +167,9 @@ Scooby-Doo: Refrightened by JosiahG, changed by Loneranger419 from 2026-10-31 on
 
 Not covered by the GPL (these stay under their owners' terms):
 
-- `launcher/fonts/LuckiestGuy-Regular.ttf` and `wiicompiled/runtime/assets/fonts/LuckiestGuy-Regular.ttf`: the Luckiest
-  Guy font by Astigmatic, Apache License 2.0 ([`launcher/fonts/LuckiestGuy-LICENSE.txt`](launcher/fonts/LuckiestGuy-LICENSE.txt))
+- `wiicompiled/runtime/assets/fonts/LuckiestGuy-Regular.ttf`, and the launcher's copy of it (`fonts/` in the
+  `launcher/` submodule): the Luckiest Guy font by Astigmatic, Apache License 2.0
+  ([`LuckiestGuy-LICENSE.txt`](wiicompiled/runtime/assets/fonts/LuckiestGuy-LICENSE.txt))
 - `wiicompiled/runtime/assets/fonts/Roboto-Medium.ttf`: the Roboto font by Christian Robertson, Apache License 2.0
 - `docs/`: screenshots of the game and the launcher
 
