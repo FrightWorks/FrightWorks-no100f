@@ -54,7 +54,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 | `launcher-game/game.json` | This game's profile for the FrightWorks Launcher and its helper: exe and folder names, disc, package id, update repo, Discord, texture packs, achievement list, game-only pages (the launcher's `docs/game-profile.md`). Releases ship it as `data/game.json` (with the list as `data/achievements.inc`): the launcher reads it from the installed game |
 | `tools/`, `tools/debug/` | Build scripts; debug kit, listed in `tools/debug/README.md` |
 | `docs/testing.md` | How to build, test and debug |
-| `docs/playing.md`, `disc.md`, `ps2-xbox-extras.md`, `building.md`, `launcher-art.md` | Player and builder pages linked from the README (keep the README short: details go here) |
+| `docs/playing.md`, `disc.md`, `ps2-xbox-extras.md`, `building.md` | Player and builder pages linked from the README (keep the README short: details go here) |
 | `Disc/`, `Play/`, `autotest/`, `tools/debug/local/` | Git-ignored: disc files, build output, work data, machine-local files |
 
 ## Rules
