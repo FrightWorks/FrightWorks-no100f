@@ -139,6 +139,10 @@ inline constexpr Setting kSettings[] = {
                  "Fireworks and decorations outside Mystic Manor and in the playground, on their real dates, or on the "
                  "day you pick here.",
                  detail::kHoliday, "\"auto\"", Apply::NextStart),
+    detail::Make("reimagined", "game", "reimagined", "Reimagined (experimental)",
+                 "A new look for the levels that have one: a moonlit night sky, new lamps, real shadows and a campfire. "
+                 "Only the playground so far; the other levels look as they always did.",
+                 detail::kOffOn, "false", Apply::Live),
     detail::Make("discord", "discord", "enabled", "Discord status",
                  "With the Discord app running, your status shows the level you're on, your completion and Snacks, with "
                  "buttons for friends to get the game. Discord's Activity Privacy settings decide who sees it.",

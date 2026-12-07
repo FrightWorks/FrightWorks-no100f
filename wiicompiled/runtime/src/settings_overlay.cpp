@@ -2910,6 +2910,20 @@ void DrawExtrasPage() {
               "is in use, and again when you go back.",
               "Under RecompLauncher: set the mods up in the FrightWorks launcher.");
 
+    MenuRows::Section("Reimagined");
+    {
+        // Switches at once and is saved for the next start (no100f_devmenu keeps this run's state).
+        static constexpr const SettingsTable::Setting& reimagined = TableSetting("reimagined");
+        bool on = no100f_devmenu::ReimaginedOn();
+        if (MenuRows::Toggle(reimagined.label, &on)) {
+            no100f_devmenu::SetReimagined(on);
+            if (!RuntimeConfigFile::WriteSetting(reimagined.section, reimagined.key, on ? "true" : "false")) {
+                ShowNotice("Couldn't save the setting (see the log)");
+            }
+        }
+        MenuRows::Describe(reimagined.help);
+    }
+
     MenuRows::Section("Developer");
     DrawNextStartSetting("dev_tools");
     if (const char* env = std::getenv("NO100F_DEV_TOOLS"); env != nullptr && *env != '\0') {

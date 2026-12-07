@@ -62,7 +62,7 @@ struct RuntimeUserConfig {
     std::optional<bool> fps60;
     std::optional<std::string> holiday;  // NO100F [game] holiday: "auto" (today), "off", "confetti" or "MM-DD"
     std::optional<bool> devTools;        // NO100F [game] dev_tools: F8 dev menu + DEV build mark (launcher Extras)
-    std::optional<bool> reimagined;      // NO100F [game] reimagined: the experimental new look (launcher Extras)
+    std::optional<bool> reimagined;      // NO100F [game] reimagined: the experimental new look (F10 > Extras)
     std::optional<bool> recordAudio;     // NO100F [game] record_audio: F3 videos (dev tools) include the game's sound
     std::optional<bool> captureOverlay;  // NO100F [game] capture_overlay: F2/F3 captures show the F8/F10 menus (dev tools)
     std::optional<uint32_t> msaa;
@@ -1392,7 +1392,8 @@ inline bool DevTools() {
 }
 
 // NO100F [game] reimagined: the experimental new look, for the levels with a light file (reimagined/<level>.txt beside
-// the game). Read at startup (the launcher's Extras option); the dev menu's "reimagined 0|1" switches it in the game.
+// the game). Read at startup; F10 > Extras > Reimagined switches it at once and saves it, and so does RecompLauncher's
+// setting. The dev menu's "reimagined 0|1" switches it for this run only.
 inline bool Reimagined() {
     return Get().reimagined.value_or(false);
 }

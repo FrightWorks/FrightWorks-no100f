@@ -208,9 +208,10 @@ Video recording and the fullscreen monitor choice aren't there yet on Linux.
 
 ## Reimagined (experimental)
 
-**Extras > Game > Reimagined** gives a level a new look: a moonlit night sky, new lamps, real shadows and a campfire.
-Only the playground (the second hub area) has one so far; other levels look as they always did. It takes effect from
-the next game start. Each level's look is a text file in `reimagined` beside the game.
+**Reimagined** (**F10 > Extras**, or RecompLauncher's settings) gives a level a new look: a moonlit night sky, new
+lamps, real shadows and a campfire.
+Only the playground (the second hub area) has one so far; other levels look as they always did. F10 switches it at
+once, and the game keeps it for the next start. Each level's look is a text file in `reimagined` beside the game.
 
 ## Developer tools
 

@@ -349,6 +349,17 @@
       "defaults": { "game/holiday": "\"auto\"" }
     },
     {
+      "id": "reimagined",
+      "group": "Game",
+      "label": "Reimagined (experimental)",
+      "help": "A new look: moonlit night sky, new lamps, real shadows and a campfire. Only the playground so far.",
+      "choices": [
+        { "label": "Off", "set": { "game/reimagined": "false" } },
+        { "label": "On", "set": { "game/reimagined": "true" } }
+      ],
+      "defaults": { "game/reimagined": "false" }
+    },
+    {
       "id": "discord",
       "group": "Game",
       "label": "Discord status",

@@ -19,10 +19,11 @@ look and play exactly as the original. So far one level has one: **h002** (the p
   drawn unlit (sky band, painted backdrops) or drawn solid (cypresses);
 - each Scooby snack on the ground starts its spin at its own angle.
 
-**Turning it on**: the launcher's **Extras > Game > Reimagined (experimental)** writes `[game] reimagined = true` to
-`Config.toml`; the game reads it at start (`RuntimeConfigFile::Reimagined()`). In the game only the dev menu switches
-it (`reimagined 0|1`): there is no hotkey, on purpose (the maintainer's rule: players switch it in the launcher). A test
-run's `NO100F_REIMAGINED=<file>` turns it on and uses that file for every level.
+**Turning it on**: **F10 > Extras > Reimagined (experimental)** switches it at once and writes `[game] reimagined` to
+`Config.toml`; the game reads that at start (`RuntimeConfigFile::Reimagined()`). RecompLauncher's settings screen has
+the same setting (`recomplauncher.json`). The FrightWorks launcher is a shared submodule with no per-game option for it.
+There is no hotkey, on purpose (the maintainer's rule). The dev menu's `reimagined 0|1` switches it for the run without
+saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file for every level.
 
 ## Where the code is
 
@@ -33,9 +34,9 @@ run's `NO100F_REIMAGINED=<file>` turns it on and uses that file for every level.
 | Per-draw texture rules, snack spin | `wiicompiled/aurora-main/lib/gx/command_processor.cpp` | `hide`/`unlit`/`opaque`/`spin` per draw; the spun position matrix round `build_uniform` |
 | Shadow uniform copies | `wiicompiled/aurora-main/lib/gx/shader_info.cpp` | Each lit solid draw gets a uniform copy for the moon's map and one per lamp map; `pipeline.hpp` keeps their ranges on the draw |
 | Public API | `wiicompiled/aurora-main/include/aurora/aurora.h`, `lib/aurora.cpp` | `aurora_set_reimagined(0/1/2 reload)`, `aurora_get_reimagined()` (-1 = no file for this level), `aurora_set_reimagined_file(path)`, texture sources |
-| Per-level file, entity moves, dev commands | `wiicompiled/runtime/src/no100f_devmenu.cpp` | `UpdateReimagined()` (runs every frame for everyone, at the top of `Draw()`, before the dev-tools check), `ReimaginedFileFor`, `move`/`shift`/`moontex` |
-| Setting | `wiicompiled/runtime/include/runtime_config.h` | `[game] reimagined` |
-| Launcher option | `launcher/MainWindow.cs` | `ReimaginedBox()` in Extras > Game |
+| Per-level file, entity moves, on/off, dev commands | `wiicompiled/runtime/src/no100f_devmenu.cpp` | `UpdateReimagined()` (runs every frame for everyone, at the top of `Draw()`, before the dev-tools check), `ReimaginedOn`/`SetReimagined` (this run's state: aurora's `-1` in a level with no file says nothing about on or off), `ReimaginedFileFor`, `move`/`shift`/`moontex` |
+| Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
+| F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt` (repo root) | One per level; `tools/stage-assets.py` copies them into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 

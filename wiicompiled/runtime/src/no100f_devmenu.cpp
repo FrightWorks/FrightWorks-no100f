@@ -431,15 +431,22 @@ void ReloadReimaginedMoves() {
     LoadReimaginedMoves();
 }
 
+// Whether Reimagined is on for this run: from [game] reimagined, or on for a test run's NO100F_REIMAGINED, until F10's
+// row or the dev menu's "reimagined 0|1" switches it. Kept here, not read back from aurora: aurora says -1 in a level
+// without a file, which says nothing about on or off.
+bool StartsReimagined() {
+    const char* env = std::getenv("NO100F_REIMAGINED");
+    const bool test = (env != nullptr && *env != '\0') || std::getenv("NO100F_RELIGHT") != nullptr;
+    return test || RuntimeConfigFile::Reimagined();
+}
+bool g_reimaginedOn = false;
+bool g_reimaginedStarted = false;
+
 void UpdateReimagined() {
-    // On or off from the launcher's option ([game] reimagined), or on for a test run's NO100F_REIMAGINED; the dev menu's
-    // "reimagined 0|1" switches it afterwards.
-    static bool started = false;
-    if (!started) {
-        started = true;
-        const char* env = std::getenv("NO100F_REIMAGINED");
-        const bool test = (env != nullptr && *env != '\0') || std::getenv("NO100F_RELIGHT") != nullptr;
-        aurora_set_reimagined(test || RuntimeConfigFile::Reimagined() ? 1 : 0);
+    if (!g_reimaginedStarted) {
+        g_reimaginedStarted = true;
+        g_reimaginedOn = StartsReimagined();
+        aurora_set_reimagined(g_reimaginedOn ? 1 : 0);
     }
     // Each level its own file: a new level's is read once its scene is there (between levels the last one stays).
     if (const uint32_t id = CurrentSceneId(); id != 0) {
@@ -1841,7 +1848,11 @@ void PollCommandFile() {
             g_status = "scene stage view " + std::to_string(aurora_get_scene_stage_view());
         } else if (cmd == "reimagined" || cmd == "relight") {  // Reimagined experiment: 0 | 1 | reload
             if (arg == "reload") ReloadReimaginedMoves();
-            aurora_set_reimagined(arg == "reload" ? 2 : std::atoi(arg.c_str()));
+            else {
+                g_reimaginedStarted = true;
+                g_reimaginedOn = std::atoi(arg.c_str()) != 0;
+            }
+            aurora_set_reimagined(arg == "reload" ? 2 : g_reimaginedOn ? 1 : 0);
             const int state = aurora_get_reimagined();
             g_status = state < 0 ? "reimagined: no file for this level"
                                  : std::string("reimagined ") + (state ? "on" : "off") +
@@ -2636,6 +2647,14 @@ void GalleryConditionalCallback(CpuContext* ctx) {
 bool Enabled() noexcept {
     static const bool enabled = RuntimeConfigFile::DevTools();
     return enabled;
+}
+
+bool ReimaginedOn() noexcept { return g_reimaginedStarted ? g_reimaginedOn : StartsReimagined(); }
+
+void SetReimagined(bool on) noexcept {
+    g_reimaginedStarted = true;
+    g_reimaginedOn = on;
+    aurora_set_reimagined(on ? 1 : 0);
 }
 
 void HandleSdlEvent(const SDL_Event& event, bool settingsOpen) noexcept {

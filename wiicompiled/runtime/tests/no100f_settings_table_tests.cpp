@@ -78,6 +78,7 @@ bool ReaderTook(const Setting& setting, const RuntimeUserConfig& config, const s
     if (id == "holiday") return text(config.holiday);
     if (id == "discord") return flag(config.discordPresenceEnabled);
     if (id == "dev_tools") return flag(config.devTools);
+    if (id == "reimagined") return flag(config.reimagined);
     Require(false, Name(setting) + " has no line in settings_table_tests' ReaderTook");
     return false;
 }

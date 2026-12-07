@@ -12,6 +12,10 @@ struct CpuContext;
 namespace no100f_devmenu {
 // [game] dev_tools, read once.
 bool Enabled() noexcept;
+// Reimagined, the experimental new look ([game] reimagined, F10 > Game): on or off for this run, and switching it
+// (at once; the levels without a light file look as made either way). Game thread.
+bool ReimaginedOn() noexcept;
+void SetReimagined(bool on) noexcept;
 // settingsOpen: F10 is open (LB is its page switch there, so it doesn't toggle the menu).
 void HandleSdlEvent(const SDL_Event& event, bool settingsOpen) noexcept;
 // Called from settings_overlay::Draw (game thread, once per GXCopyDisp, inside the ImGui frame).
