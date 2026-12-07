@@ -7,12 +7,13 @@
 
 struct SDL_Process;
 
-// The FrightWorks launcher program run with no window for a file job the game itself doesn't do: texture packs
-// (`--packs`, texture_packs.h) and setting up the disc from an image (`--prepare`, game_setup.h). The jobs live in
-// launcher/PackJobs.cs and launcher/Prepare.cs; each prints its progress as lines.
+// The game's helper, FrightWorks-No100F (built from the FrightWorks launcher's helper/), run with no window for a file
+// job the game itself doesn't do: texture packs (`--packs`, texture_packs.h), setting up the disc from an image
+// (`--prepare`, game_setup.h), mods and extras. The jobs live in launcher/PackJobs.cs, launcher/Prepare.cs and the
+// files beside them; each prints its progress as lines.
 namespace LauncherHelper {
 
-// The launcher program beside the game, empty when there is none.
+// The helper beside the game (or, from an older release, its launcher), empty when there is none.
 const std::filesystem::path& Path();
 
 // Runs it with `args` and waits for it: every line it prints goes to `line` (stdout only). With `input` its standard
