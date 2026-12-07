@@ -1,6 +1,7 @@
 #include "game_setup.h"
 
 #include "aurora_events.h"
+#include "file_browser.h"
 #include "game_folder.h"
 #include "game_restart.h"
 #include "hle_stubs.h"
@@ -73,12 +74,35 @@ void SDLCALL Picked(void* userdata, const char* const* files, int) {
     S().picked.emplace(pick, std::string(files[0]));
 }
 
-// SDL's dialogs belong to the thread that owns the window (aurora's window owner on Windows).
-void ShowDialog(Pick pick) {
+// A pick started from a controller: the overlay's own browser (file_browser.h), which a pad can drive.
+void ShowBrowser(Pick pick) {
+    using Mode = FileBrowser::Mode;
+    const auto done = [pick](std::optional<std::string> chosen) {
+        std::lock_guard lock(S().mutex);
+        S().state.choosing = false;
+        if (chosen) S().picked.emplace(pick, std::move(*chosen));
+    };
+    switch (pick) {
+    case Pick::Image:
+        FileBrowser::Open(Mode::File, "Choose your disc image", "disc image", {".iso", ".gcm", ".ciso"}, done);
+        break;
+    case Pick::Folder: FileBrowser::Open(Mode::Folder, "Choose the folder Dolphin extracted", "", {}, done); break;
+    case Pick::Extras: FileBrowser::Open(Mode::File, "Choose a PS2 or Xbox disc image", "disc image", {".iso"}, done); break;
+    case Pick::ModZip: FileBrowser::Open(Mode::File, "Choose a mod's zip", "mod zip", {".zip"}, done); break;
+    }
+}
+
+// The system's file dialog for the mouse and keyboard, the overlay's browser for a controller. SDL's dialogs belong to
+// the thread that owns the window (aurora's window owner on Windows).
+void ShowDialog(Pick pick, bool pad) {
     {
         std::lock_guard lock(S().mutex);
         if (S().state.choosing || S().state.working() || S().state.ready) return;
         S().state.choosing = true;
+    }
+    if (pad) {
+        ShowBrowser(pick);
+        return;
     }
     aurora::window_owner::submit([pick] {
         SDL_Window* window = SDL_GetKeyboardFocus();
@@ -336,9 +360,9 @@ State Get() {
     return S().state;
 }
 
-void ChooseImage() { ShowDialog(Pick::Image); }
-void ChooseFolder() { ShowDialog(Pick::Folder); }
-void ChooseExtrasImage() { ShowDialog(Pick::Extras); }
+void ChooseImage(bool pad) { ShowDialog(Pick::Image, pad); }
+void ChooseFolder(bool pad) { ShowDialog(Pick::Folder, pad); }
+void ChooseExtrasImage(bool pad) { ShowDialog(Pick::Extras, pad); }
 
 void RemoveExtras() {
     std::lock_guard lock(S().mutex);
@@ -350,7 +374,7 @@ void SwitchMod(const std::string& name, bool on) {
     S().switchMod.emplace(name, on);
 }
 
-void ChooseModZip() { ShowDialog(Pick::ModZip); }
+void ChooseModZip(bool pad) { ShowDialog(Pick::ModZip, pad); }
 
 void ReplaceMod(bool replace) {
     std::lock_guard lock(S().mutex);
