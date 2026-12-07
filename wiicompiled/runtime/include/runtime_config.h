@@ -105,6 +105,13 @@ struct RuntimeUserConfig {
     // used by the base product; a mod supplies its own ID through the
     // standard Dolphin /dev/dolphin interface.
     std::optional<std::string> discordClientId;
+    // NO100F [speedrun]: the speedrun overlay and its settings (F10 > Game > Speedrun timer; no100f_speedrun.h).
+    std::optional<bool> speedrunOverlay;
+    std::optional<std::string> speedrunCategory;
+    std::optional<int32_t> speedrunSplits;
+    std::optional<bool> speedrunLoadless;
+    std::optional<std::string> speedrunCorner;
+    std::optional<bool> speedrunSaveRuns;
     std::optional<std::string> nandRoot;
     std::optional<std::string> dvdRoot;
     // [paths] saves_dir: where the saves go instead of the default (SavesDirectory).
@@ -120,6 +127,10 @@ struct RuntimeUserConfig {
     std::optional<bool> rumbleEnabled;
     // [controller] layout: "gamecube" (default) or "xbox_original" (hle/no100f_xbox_layout.h).
     std::optional<std::string> controllerLayout;
+    // [launcher] auto_controller_layout and auto_controller_layout_value: Match my controller, and the layout it set
+    // last (launcher/ControllerLayout.cs, whose rules AutoControllerLayout and ApplyDetectedControllerLayout follow).
+    std::optional<bool> autoControllerLayout;
+    std::optional<std::string> autoControllerLayoutValue;
     // [controller] xbox_black / xbox_white: the pad button for Xbox Black (sneak) / White (soap bubble) with the
     // original Xbox layout, as a controller_button_names.h name ("right_shoulder", "north", "disabled", ...).
     std::array<std::optional<std::string>, 2> xboxButtons;
@@ -433,11 +444,11 @@ inline void EnsureConfigFile() {
               "[network]\n"
               "enabled = true\n\n"
               "[discord]\n"
-              "# Rich Presence talks only to a locally-running Discord client.\n"
-              "# Off until client_id names a Discord application: FrightWorks has none\n"
-              "# of its own yet.\n"
+              "# Shows what you're playing in your Discord status (level, completion,\n"
+              "# Snacks). Talks only to the Discord app running on this PC; Discord's own\n"
+              "# Activity Privacy settings still apply. false turns it off.\n"
               "enabled = true\n"
-              "# client_id = \"123456789012345678\"\n\n"
+              "# client_id = \"1575956576467165184\"\n\n"
               "[paths]\n"
               "# dvd_root = \"D:\\\\Games\\\\ScoobyDoo\\\\DATA\"\n"
               "# nand_root = \"D:\\\\WiiNand\"\n"
@@ -518,6 +529,8 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
 
     config.rumbleEnabled = FindConfigValue<bool>(document, "controller", "rumble");
     config.controllerLayout = FindConfigValue<std::string>(document, "controller", "layout");
+    config.autoControllerLayout = FindConfigValue<bool>(document, "launcher", "auto_controller_layout");
+    config.autoControllerLayoutValue = FindConfigValue<std::string>(document, "launcher", "auto_controller_layout_value");
     config.xboxButtons[0] = FindConfigValue<std::string>(document, "controller", "xbox_black");
     config.xboxButtons[1] = FindConfigValue<std::string>(document, "controller", "xbox_white");
     if (auto value = FindConfigInt(document, "audio", "mute_key")) {
@@ -658,6 +671,12 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.networkEnabled = FindConfigValue<bool>(document, "network", "enabled");
     config.discordPresenceEnabled = FindConfigValue<bool>(document, "discord", "enabled");
     config.discordClientId = FindConfigValue<std::string>(document, "discord", "client_id");
+    config.speedrunOverlay = FindConfigValue<bool>(document, "speedrun", "overlay");
+    config.speedrunCategory = FindConfigValue<std::string>(document, "speedrun", "category");
+    config.speedrunSplits = FindConfigInt(document, "speedrun", "splits");
+    config.speedrunLoadless = FindConfigValue<bool>(document, "speedrun", "loadless");
+    config.speedrunCorner = FindConfigValue<std::string>(document, "speedrun", "corner");
+    config.speedrunSaveRuns = FindConfigValue<bool>(document, "speedrun", "save_runs");
 
     config.nandRoot = FindConfigValue<std::string>(document, "paths", "nand_root");
     config.dvdRoot = FindConfigValue<std::string>(document, "paths", "dvd_root");
@@ -978,8 +997,54 @@ inline bool XboxOriginalLayout() {
 inline bool SetXboxOriginalLayout(bool value) {
     Mutable().controllerLayout = value ? "xbox_original" : "gamecube";
     // An explicit F10 choice, including the already-selected preset, ends launcher auto-selection.
+    Mutable().autoControllerLayout = false;
     const bool wroteIntent = WriteSetting("launcher", "auto_controller_layout", "false");
     return WriteSetting("controller", "layout", FormatString(*Mutable().controllerLayout)) && wroteIntent;
+}
+
+// Match my controller: on when chosen, and by default until a layout is chosen by hand.
+inline bool AutoControllerLayout() {
+    const auto& config = Get();
+    return config.autoControllerLayout ? *config.autoControllerLayout : !config.controllerLayout;
+}
+
+inline bool SetAutoControllerLayout(bool value) {
+    auto& config = Mutable();
+    config.autoControllerLayout = value;
+    bool ok = WriteSetting("launcher", "auto_controller_layout", value ? "true" : "false");
+    if (value) {
+        // The launcher drops the last value here. The game can't remove a key, so it writes the layout in use: a stale
+        // one would read as a change by hand and switch this off again.
+        const std::string layout = config.controllerLayout.value_or("gamecube");
+        config.controllerLayout = layout;
+        config.autoControllerLayoutValue = layout;
+        ok = WriteSetting("controller", "layout", FormatString(layout)) && ok;
+        ok = WriteSetting("launcher", "auto_controller_layout_value", FormatString(layout)) && ok;
+    }
+    return ok;
+}
+
+// The connected pads' layout (`match`: "xbox_original" or "gamecube", empty for none, other or mixed pads) while
+// Match my controller is on. True when the layout or the setting changed.
+inline bool ApplyDetectedControllerLayout(std::string_view match) {
+    if (!AutoControllerLayout()) return false;
+    auto& config = Mutable();
+    const auto current = config.controllerLayout;
+    const auto last = config.autoControllerLayoutValue;
+    if (last && current != last) {
+        // Changed by something that doesn't write the setting (an older F10): that counts as choosing by hand.
+        config.autoControllerLayout = false;
+        WriteSetting("launcher", "auto_controller_layout", "false");
+        return true;
+    }
+    if (match.empty() || (current == match && last == match)) return false;
+    config.controllerLayout = std::string(match);
+    config.autoControllerLayout = true;
+    config.autoControllerLayoutValue = std::string(match);
+    WriteSetting("controller", "layout", FormatString(match));
+    WriteSetting("launcher", "auto_controller_layout", "true");
+    WriteSetting("launcher", "auto_controller_layout_value", FormatString(match));
+    return true;
 }
 
 // 0 = Black (sneak, default right bumper), 1 = White (soap bubble, default left bumper).
@@ -1305,6 +1370,11 @@ inline bool SkipIntro(bool fallback = false) {
     return Get().skipIntro.value_or(fallback);
 }
 
+inline bool SetSkipIntro(bool value) {
+    Mutable().skipIntro = value;
+    return WriteSetting("video", "skip_intro", value ? "true" : "false");
+}
+
 // NO100F: the date the hubs' holiday events see (launcher "Holidays"): "auto" = today, "off" = none, "confetti" = Jan 1
 // with confetti firework bursts, "MM-DD" = that day.
 inline std::string Holiday() {
@@ -1342,6 +1412,40 @@ inline bool SetRecordAudio(bool value) {
 // notices too; off (default) = only the DEV stamp. The dev menu's toggle writes it.
 inline bool CaptureOverlay() {
     return Get().captureOverlay.value_or(false);
+}
+
+// [speedrun]: the speedrun overlay (F10 > Game > Speedrun timer). category: an id from no100f_speedrun.h kCategories; splits: how
+// many of the last splits the overlay lists (0-8); corner: top-left, top-right, bottom-left or bottom-right; save_runs:
+// each finished run goes to Saves/Speedruns as CSV and LiveSplit splits.
+inline bool SpeedrunOverlay() { return Get().speedrunOverlay.value_or(false); }
+inline bool SetSpeedrunOverlay(bool value) {
+    Mutable().speedrunOverlay = value;
+    return WriteSetting("speedrun", "overlay", value ? "true" : "false");
+}
+inline std::string SpeedrunCategory() { return Get().speedrunCategory.value_or("any"); }
+inline bool SetSpeedrunCategory(const std::string& value) {
+    Mutable().speedrunCategory = value;
+    return WriteSetting("speedrun", "category", FormatString(value));
+}
+inline int SpeedrunSplits() { return std::clamp<int>(Get().speedrunSplits.value_or(3), 0, 8); }
+inline bool SetSpeedrunSplits(int value) {
+    Mutable().speedrunSplits = value;
+    return WriteSetting("speedrun", "splits", std::to_string(value));
+}
+inline bool SpeedrunLoadless() { return Get().speedrunLoadless.value_or(true); }
+inline bool SetSpeedrunLoadless(bool value) {
+    Mutable().speedrunLoadless = value;
+    return WriteSetting("speedrun", "loadless", value ? "true" : "false");
+}
+inline std::string SpeedrunCorner() { return Get().speedrunCorner.value_or("top-left"); }
+inline bool SetSpeedrunCorner(const std::string& value) {
+    Mutable().speedrunCorner = value;
+    return WriteSetting("speedrun", "corner", FormatString(value));
+}
+inline bool SpeedrunSaveRuns() { return Get().speedrunSaveRuns.value_or(true); }
+inline bool SetSpeedrunSaveRuns(bool value) {
+    Mutable().speedrunSaveRuns = value;
+    return WriteSetting("speedrun", "save_runs", value ? "true" : "false");
 }
 
 inline bool SetCaptureOverlay(bool value) {
@@ -1388,6 +1492,26 @@ inline std::string GraphicsApi(std::string fallback = "auto") {
 
 inline std::string DisplayMode(std::string fallback = "borderless") {
     return Get().displayMode.value_or(std::move(fallback));
+}
+
+// RecompLauncher (recomplauncher.com, recomplauncher.json at the zip's top) starts the game with RECOMPLAUNCHER=1, and
+// RECOMPLAUNCHER_MODE=bigpicture when Play was pressed in its full-screen controller view.
+inline bool StartedByRecompLauncher() {
+    const char* env = std::getenv("RECOMPLAUNCHER");
+    return env != nullptr && std::string_view(env) == "1";
+}
+
+inline bool RecompLauncherBigPicture() {
+    const char* env = std::getenv("RECOMPLAUNCHER_MODE");
+    return StartedByRecompLauncher() && env != nullptr && std::string_view(env) == "bigpicture";
+}
+
+// The display mode the game opens in: the saved one, except that a start from RecompLauncher's Big Picture mode (a
+// controller on the couch, maybe no mouse in reach) opens borderless full screen even when a window was saved. Only for
+// this run: nothing is written unless the player changes the mode.
+inline std::string StartDisplayMode() {
+    std::string mode = DisplayMode("borderless");
+    return mode == "windowed" && RecompLauncherBigPicture() ? std::string("borderless") : mode;
 }
 
 inline std::string FullscreenDisplay(std::string fallback = "auto") {
@@ -1536,7 +1660,7 @@ inline void UseDvdRootForThisRun(const std::filesystem::path& path) {
     Mutable().dvdRoot = PathToUtf8(path);
 }
 
-// The game folder the player picked at first start (GameFolder::EnsureConfigured).
+// The game folder the player picked on the setup screen (GameFolder::Use), or the "game" folder beside the program.
 inline bool SetDvdRoot(const std::filesystem::path& path) {
     const std::string value = PathToUtf8(path);
     Mutable().dvdRoot = value;
@@ -1552,9 +1676,10 @@ inline bool DiscordPresenceEnabled(bool fallback = true) {
     return Get().discordPresenceEnabled.value_or(fallback);
 }
 
-// No default application: FrightWorks has no Discord app of its own yet, so base-game presence only starts when
-// [discord] client_id is set (WiiCompiled's app ID was 1543984562369990706).
-inline std::string DiscordClientId(std::string fallback = "") {
+// The "FrightWorks - No100F" Discord application (Developer Portal; its art asset names: no100f_discord_status.h).
+// [discord] client_id overrides it (WiiCompiled's app ID was 1543984562369990706).
+inline constexpr const char* kDefaultDiscordClientId = "1575956576467165184";
+inline std::string DiscordClientId(std::string fallback = kDefaultDiscordClientId) {
     return Get().discordClientId.value_or(std::move(fallback));
 }
 

@@ -15,9 +15,9 @@ You need Python 3.8 or newer and Git, plus your own **Night of 100 Frights, Game
 build downloads its own compiler, CMake and Ninja into `toolchain\` the first time.
 
 ```powershell
-# Build the launcher and use it to extract your disc image into Disc\DATA
-powershell -ExecutionPolicy Bypass -File tools\build-launcher.ps1
-& "launcher\publish\FrightWorks.exe" --extract "C:\path\to\game.iso" Disc\DATA
+# Build the game's helper and use it to extract your disc image into Disc\DATA
+powershell -ExecutionPolicy Bypass -File tools\build-helper.ps1
+& "launcher\helper\publish\FrightWorks-No100F.exe" --extract "C:\path\to\game.iso" Disc\DATA
 
 # First full build of the game (translates main.dol, then compiles) -> Play\
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1
@@ -39,7 +39,7 @@ when his hat leaves view, then repeat in Original 4:3. Do not change or load an 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools                  # full build
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -SkipTranslate   # faster: native code only
-& "Play\FrightWorks Game.exe"
+& "Play\FrightWorks-No100F-Game.exe"
 ```
 
 - Every build also puts the button prompt icons into `Play\button_icons`, beside the game like a release
@@ -48,12 +48,18 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   `Play\texture_replacements\ScoobyHD` is removed (links the debug kit made are left alone).
 - **HD texture packs** are an opt-in download in the launcher (**Extras > Textures**, `launcher\TexturePacks.cs`):
   it downloads the pack, checks its hash, unpacks it (RAR through Windows' `tar.exe`, bsdtar, 7-Zip or unrar) into
-  `UserData\texture_packs\<NN-name>` (Scooby-HD is `50-scoobyhd`, the menu pack `40-menu`) and sets `[video] texture_replacements = true`.
+  `UserData\texture_packs\<NN-name>` (Scooby-HD comes as `50-scoobyhd`, the menu pack `40-menu`, then placed above the
+  first catalogue pack that comes after it) and sets `[video] texture_replacements = true`. The Textures page lists every
+  folder there, the player's own too, and renumbers them (`10-`, `20-`, ...) when one is moved; a pack is known by the
+  name after its number.
   The game indexes `UserData\texture_replacements` and mods first, then the packs, lower folder name first (it wins);
   a `disabled` file in a pack's folder skips it, and the log names each pack it uses (`Texture pack: 50-scoobyhd`).
   The game reads the folders once at start; with developer tools on, **Reload texture packs** in the dev menu's Textures
   tab (or `texreload` in `Play\devmenu.txt`) reads them again and redraws every texture from them, so pack files added,
-  removed or edited show without a restart (only when HD textures were on at start).
+  removed or edited show without a restart (only when HD textures were on at start). **F10 > Extras > Texture packs**
+  does the Textures page's jobs in game through the launcher exe (`--packs list|order|remove|download <UserData>`,
+  `launcher\PackJobs.cs`) and reloads the same way; the launcher controller tests run those jobs on synthetic folders.
+  To try one by hand: `& "launcher\helper\publish\FrightWorks-No100F.exe" --packs list <a scratch UserData> | Out-String`.
   dogerki's Smuggler's Cove sign has no alpha channel (#107: the small ship's sails on its roof drew as opaque planks):
   the game adds the alpha from the disc's own texture as it loads (`add_original_alpha` in `texture_replacement.cpp`,
   log line "Smuggler's Cove sign: alpha from the original added").
@@ -73,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   (the XDG Pictures and Videos folders, `~/Pictures` and `~/Videos` when xdg-user-dirs isn't set up). `[paths] saves_dir`
   in Config.toml moves the saves in either layout (the launcher's **Extras > Folders** sets it). To test the installed layout without an installer,
   copy `Play\`'s exe, DLLs, `dsp_coef.bin` and `button_icons` into a folder named `data`
-  (no `portable.txt`), with `FrightWorks.exe` beside it.
+  (no `portable.txt`), with `FrightWorks-No100F.exe` (the helper) beside it.
 - Packaging a release zip: `tools\package-scooby.ps1 -Build -Zip` → `dist\` (`-Build` also brings the pinned dependencies up to date). It also needs ImageMagick (`magick`) on
   PATH. No HD texture pack and no disc data go into the package.
 - **Installer** (Velopack): `tools\package-scooby.ps1 -Installer` → `dist\installer\`: `FrightWorks-win-Setup.exe`,
@@ -83,16 +89,22 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   `dist\.vpk`. The installer puts the game in `%LOCALAPPDATA%\FrightWorks` (`current\` = the program, replaced on
   every update; the whole folder goes on uninstall) with Start menu and desktop shortcuts; the game's own data goes to
   the installed layout above.
-  The launcher asks to update on start (Update now / Not now / Skip this version; **Extras** has the `[launcher] check_updates` toggle); the zip's launcher only links to the release page.
+  The installer's main program is the helper (`FrightWorks-No100F.exe`): the Start menu entry starts the game, and the
+  first start of an install with no FrightWorks Launcher offers it once (`launcher/helper/LauncherOffer.cs`; the
+  answer is kept in `%LOCALAPPDATA%\FrightWorks-Data\UserData\launcher-offer.txt`). The FrightWorks Launcher finds the
+  install, reads its `data\game.json`, checks for updates on start (its Games menu) and applies them with Velopack's
+  delta packages; the package id stays `FrightWorks`, so an install from a release with the game's own launcher
+  updates to the helper.
   The update log of an installed copy is `%LOCALAPPDATA%\velopack\velopack_FrightWorks.log`.
 - **Testing an update without GitHub** (a local feed): pack two versions into one folder, install the first, point the
-  launcher at the folder.
+  FrightWorks Launcher at the folder (`FRIGHTWORKS_GAMES_SOURCE=<folder holding no100f\>`: put the feed in a `no100f`
+  folder).
   ```powershell
   tools\package-scooby.ps1 -Installer -Version 1.0.5-test.1 -Feed dist\testfeed -NoDownload
-  dist\testfeed\FrightWorks-win-Setup.exe --silent       # installs only (--silent doesn't start the launcher)
+  dist\testfeed\FrightWorks-win-Setup.exe --silent       # installs, then starts the helper (the game, or the launcher offer)
   tools\package-scooby.ps1 -Installer -Version 1.0.5-test.2 -Feed dist\testfeed -NoDownload   # makes the delta too
-  $env:FRIGHTWORKS_UPDATE_SOURCE = "$PWD\dist\testfeed"
-  & "$env:LOCALAPPDATA\FrightWorks\current\FrightWorks.exe"   # asks to update to test.2
+  $env:FRIGHTWORKS_GAMES_SOURCE = "$PWD\dist"    # the launcher looks in dist\no100f: copy or rename testfeed to that
+  & "$env:LOCALAPPDATA\FrightWorks-Launcher\current\FrightWorks-Launcher.exe"   # Games > no100f: update to test.2
   ```
   Uninstall afterwards in Windows Settings > Apps (or `%LOCALAPPDATA%\FrightWorks\Update.exe --uninstall`); the data
   folders stay (delete `%LOCALAPPDATA%\FrightWorks-Data` and `Saved Games\FrightWorks` by hand for a clean slate).
@@ -162,23 +174,25 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
 
 ## 3. Unit tests
 
-**Avalonia launcher (.NET 10).** The suites use Avalonia's headless platform with CPU Skia drawing and disposable
+**Avalonia launcher (.NET 10).** The suites live in the launcher repo, `launcher/tests/` (the FrightWorks-launcher
+submodule), and run from this repo's root. They use Avalonia's headless platform with CPU Skia drawing and disposable
 portable data. Windows and Linux use the same managed test projects; no disc/game is needed. Run with an existing
 .NET 10 SDK and an owned scratch directory:
 
 ```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-controller-tests\LauncherControllerTests.csproj -c Release -- autotest\launcher-controller
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-layout-tests\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\controller\LauncherControllerTests.csproj -c Release -- autotest\launcher-controller
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\layout\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout
 ```
 
 Test windows must pass their owned `DataPaths` and `enableServices: false`. That skips SDL/controller polling, game
 launching, updates and OS animation lookup; tests inject controller samples/foreground state rather than OS input.
-The controller suite checks neutral/repeat/deadzone gates, bumper tab switching (and the old bumper focus move where there are no tabs), owned modal routing, menu accessibility, settings and
-same-value native selection intent, cancellation, browsing/text/folder creation, scrolling and persisted auto/manual
+The controller suite checks neutral/repeat/deadzone gates, the menus' rows (up/down stop at the ends, left/right wrap, A
+steps a short choice and opens a long one's list, switches), bumper page switching (and the bumper focus move in
+dialogs), owned modal routing, menu accessibility, settings and same-value list choices, cancellation, browsing/text/folder creation, scrolling and persisted auto/manual
 layout policy. Generic navigation regressions cover narrow buttons beneath wide fields, horizontal button rows,
 ordinary slider precision and opt-in `ControllerSlider` coarse steps. Coarse steps retain the selected device's input
 source, give horizontal D-pad input precision priority, clamp to bounds and preserve repeat/ownership/neutral gates.
-The HDR window is covered too: the pad opens it from Display, the left stick steps paper white by 10 nits and peak by 100,
+The HDR window is covered too: the pad opens it from Display's HDR row, the left stick steps paper white by 10 nits and peak by 100,
 the D-pad by 0.1, ends clamp, the dropdown uses the themed popup and Back closes it.
 The layout suite deliberately provokes save/background/UI faults to check error routing; those expected
 errors appear on stderr even when the suite passes. Screenshots are synthetic headless evidence, not a hardware test.
@@ -193,7 +207,7 @@ On Linux (bash) put `DOTNET_CLI_TELEMETRY_OPTOUT=1` in front of `dotnet` instead
 The HDR launcher checks run with an existing .NET 10 SDK and an owned scratch directory:
 
 ```powershell
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-hdr-tests\LauncherHdrTests.csproj -c Release -- autotest\launcher-hdr
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\hdr\LauncherHdrTests.csproj -c Release -- autotest\launcher-hdr
 ```
 
 They use services-disabled portable fixtures and CPU-rendered Avalonia windows, not SDL/game/GPU input. Windows display
@@ -450,6 +464,73 @@ A difference names the retrace; `--dump <retrace>[,...]` writes both runs' memor
 Diff before trusting "different": when a function goes from native back to translated code, stale stack bytes can end up in structure padding and differ for good while everything else matches. A control that breaks the change on purpose shows whether the run reaches the changed code at all.
 Measured on one PC (2026-11-18): `i004` with two A presses, same build twice, identical at 60 and 30 fps; a control with one extra press differed from the first hash after it.
 
+## 4e. RecompLauncher
+
+`recomplauncher.json` at the repo root tells [RecompLauncher](https://recomplauncher.com) how to set up, configure and start the game; the packaging copies it to the top of the zip and the Linux tarball (`.agents/REPO.md`, "RecompLauncher").
+After changing it:
+1. Check it against the schema, with any JSON Schema (draft 7) validator: https://recomplauncher.com/schema/recomplauncher.json.
+2. Try the setup step without RecompLauncher, from a packaged folder (`dist\FrightWorks`, or an unzipped release with the new `FrightWorks-No100F.exe` copied in), never from `Play\`, which it refuses:
+   ```powershell
+   .\FrightWorks-No100F.exe --prepare "--game=<your .iso>" | Out-String   # progress lines, then "progress 1 Ready to play"; $LASTEXITCODE 0
+   ```
+   It extracts the disc into `data\Disc\DATA` (disc data: keep the folder local) and sets `dvd_root`.
+   On a PC with the installed game, a fresh folder also gets its saves and settings (`data\UserData\imported.txt` says from where).
+   A second run with the same image prints "Your disc is already unpacked" and finishes at once.
+   Don't add `--remove-installed` on a PC whose installed game you want to keep: it uninstalls it. Its checks run without that:
+   ```powershell
+   dotnet run --project launcher\tests\removal\LauncherRemovalTests.csproj -c Release -- <scratch folder>   # a stand-in uninstaller
+   ```
+3. In RecompLauncher: Settings > Developers > Developer tools, then "Add a build" on that folder. Its Developer tab checks the file and shows each setting's current choice; set up with your disc, change a setting and check that only those keys changed in `data\UserData\Config.toml`, then Play (the game starts without the FrightWorks launcher).
+
+**Achievements channel.** When RecompLauncher starts the game it sets `RL_SESSION` to a local pipe (a socket path on
+Linux and macOS), and the game reports achievements on it (`include/no100f_recomplauncher.h` says what and when; the
+client is `launcher_channel.h`, written from RecompLauncher's public spec, `elripalda/RecompAchievements`
+`docs/SPEC.md` version 1, with no SDK code). Without `RL_SESSION`, or with one that isn't a pipe on this PC or an
+absolute socket path, nothing runs. The list RecompLauncher hosts is `recomplauncher-achievements.json` at the repo
+root, pasted into its developer hub (PC recomps, Achievements); its ids never change once published.
+Its tests, all in CTest, need no launcher:
+- `launcher_channel_protocol_tests`: the lines the game writes, the launcher's lines it reads (quiet, ignored types,
+  junk, a line over 1 MiB, deep nesting) and which `RL_SESSION` values it accepts (`\\host\pipe\...` is refused: it
+  would open a network connection).
+- `launcher_channel_tests`: hosts the launcher's side itself (a named pipe, or a Unix socket) and checks the lines,
+  quiet, a busy pipe, reconnecting with hello again, a launcher that stops reading (the 250 ms write timeout), shutdown
+  with a stalled launcher (at most half a second) and refused addresses.
+- `no100f_recomplauncher_tests`: what the game's events become (save_loaded right before the first progress scan after
+  a load, then that save's achievements; casual `dev_tools` or `dev_tools_save` and no events after it; casual
+  `netplay` once, with events still sent; presence only on change), and that the list's events, titles and descriptions are the catalog's (`no100f_achievement_catalog.inc`).
+- `no100f_achievements_tests`: the local toast waits up to 2 s for the launcher's quiet, and after quiet shows none.
+- `no100f_settings_table_tests`: every setting in `runtime/include/settings_table.h` (the list F10 draws) has values the
+  game's reader takes, and `recomplauncher.json` offers the same setting with the same label, choices, values and
+  default; a setting in one and not the other fails.
+
+Without RecompLauncher, a stand-in is the test's own launcher side. A real session needs RecompLauncher signed in to an
+account (achievements are an open beta) and a list to test against:
+1. Package the branch (`tools\package-scooby.ps1 -Build`), copy `Disc\DATA` into `dist\FrightWorks\data\Disc\DATA` once
+   (later builds keep `data\Disc` and `data\UserData`), and add it as a build as in step 3. RecompLauncher matches it to
+   the `frightworks-no100f` listing, so it uses that listing's achievements.
+2. In the developer hub (PC recomps, Achievements), paste `recomplauncher-achievements.json` as a draft without its
+   `"versions"` line, and press Start Testing. A local build has no release tag, so RecompLauncher reads its version as
+   0 and would leave the list out of the session.
+3. Play from RecompLauncher and check its Achievements tab and dev log: hello with `game` `frightworks-no100f`; a live
+   unlock shows RecompLauncher's notification and no game toast; `save_loaded` comes right before a loaded save's
+   achievements, which count as Casual; with Developer tools on, casual and nothing else. The game's log says
+   `RecompLauncher channel: connected` when it got in.
+
+To clear the test unlocks, use the dev tools' "Reset This Game's Unlocks" on a regular FrightWorks install, not on the
+added build: on an added build it doesn't find them (seen 2026-12-05), while the unlocks are kept under the listing's id,
+so a reset there clears both. Loading a save sends what it already has again: use a new game, or a save from before,
+to see unlocks arrive live.
+
+The local achievement code's `SubscribeEvents` is the integration point: register on the game thread before gameplay,
+and dispatch callbacks without throwing. It reports stable catalog IDs, progress observations (with a callback right
+before each progress scan), boss defeats, whether a local marker was created, full save reads and a per-frame callback.
+A created marker can represent restored save progress, not necessarily a live unlock. Each progress observation is
+reported once until the next save read, while boss defeats can recur.
+
+A run with Developer tools on unlocks nothing and marks every save slot it writes (see playing.md). The debug kit sets
+`NO100F_DEV_TOOLS=1`, so a kit run that should unlock achievements needs `NO100F_DEV_TOOLS=0`, and a slot the kit saved
+keeps its mark until a run without Developer tools saves over it.
+
 ## 5. Dev menu (F8)
 
 The dev menu is part of the game, off unless **Extras > Game > Developer tools** is on in the launcher (`[game] dev_tools =
@@ -545,9 +626,23 @@ useful:
 
 ## 7. Logs, scripted input and other switches
 
+- **What a player's log tells you**: near the top, `[system]` lines (operating system and memory; how the game was
+  started: Steam, gamescope, Wayland or X11, AppImage, Flatpak, RecompLauncher, Wine/Proton; the SDL video driver),
+  the graphics adapter and driver, and `[audio] output:` (SDL audio driver and device format). On a crash: the signal
+  or exception, the game's CPU state, `crash_<reason>.txt` beside the log and a host stack trace (on Linux each frame
+  is `module!symbol` plus `module+0x...`: look the offset up in the same build with `llvm-symbolizer
+  --obj="FrightWorks-No100F-Game" 0x...`). A freeze leaves `[hang] no new frame for N s` with the game mode, the movie
+  playing and the guest threads; each Bink movie logs `[movie] playing` and `[movie] closed`. The dev menu's `stall`
+  and `crash` commands (`game-logic-debug` skill) make these happen on purpose. A run that ended normally finishes
+  with `process transcript ended: <how>` (window closed, the game reset, an error it reported); a log without that line
+  and without a `crash_*.txt` was ended from outside: killed, out of memory, or power lost. The player's home folder is written
+  as `~` (Linux, macOS) or `%USERPROFILE%` (Windows; under Wine or Proton the Linux home, `Z:\home\<name>`, becomes
+  `~` too) in `console.log` and the crash files, so their user name stays
+  out of what they send (`runtime/include/log_privacy.h`, tested by `recomp_log_privacy_tests`); the copy on the
+  terminal (stderr) keeps the real paths.
 - **Logs**: `Play\UserData\Logs\<time>\console.log`; the newest one shows which level files load (`[dvdread] ...
   xNNN.HIP`). Runtime messages (`RT_LOGF`) go to stderr: launch with
-  `Start-Process "Play\FrightWorks Game.exe" -WorkingDirectory Play -RedirectStandardError err.txt`.
+  `Start-Process "Play\FrightWorks-No100F-Game.exe" -WorkingDirectory Play -RedirectStandardError err.txt`.
 - **Scripted input** (no controller needed): set `NO100F_INPUT_SCRIPT` before starting the game, e.g.
   `$env:NO100F_INPUT_SCRIPT = '10000:PLUS,12000:DOWN,13500:A'` = press Start at 10 s, D-pad down at 12 s, A at 13.5 s
   (ms after the game first reads input; optional third field = hold time in ms, default 150). Buttons: `A`, `B`,
@@ -564,22 +659,24 @@ useful:
   Don't pipe `manual-session start` into `Select-Object -First`: it kills the session. `texhunt\look.ps1 -Hd` refuses once `Play\` already has the HD pack; use `manual-session start -HdTextures`.
   `manual-session stop` kills anything started from `autotest\`.
   `NO100F_PASS_LOG=1` prints which staging buffer forced a frame split (bytes used of each), for the first splits.
-- **Launcher screenshots** without opening it: `& "launcher\publish\FrightWorks.exe" --shots <dir>` (Linux:
-  `launcher/publish/FrightWorks --shots <dir>`) draws every page to `<dir>\<Page>.png`. The window takes the size the
+- **Launcher screenshots** without opening it: the FrightWorks Launcher (built in its own repo, or `dotnet build launcher`
+  here) with `--shots <dir>` draws every page to `<dir>\<Page>.png`, with the game installed on this PC (none: only Games). The window takes the size the
   window manager gives it (a minimized window gives one 160x28 picture); for fixed sizes use the layout regression below.
-  With no game exe in `Play\` (a fresh worktree) it falls back to the real installed config: build the game first, or point it at a fake release folder (the launcher exe, `data\FrightWorks Game.exe` as any stub file, and `data\portable.txt`).
+  With no game exe in `Play\` (a fresh worktree) it falls back to the real installed config: build the game first, or point it at a fake release folder (the launcher exe, `data\FrightWorks-No100F-Game.exe` as any stub file, and `data\portable.txt`).
   `docs/launcher.png` is `Main.png` at 100% scaling, cropped to 1180x830 from x=8, y=31.
   A connected Xbox pad opens a modal layout question in the launcher unless `[controller] layout` is set. `vpk` keeps one Portable zip per output folder.
-- **Patch mods** (`docs/mod-patches.md`): `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\hip-patch-tests` builds levels from made-up data and
+- **Patch mods** (`docs/mod-patches.md`): `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\hip-patch` builds levels from made-up data and
   tries bad recipes, wrong discs, clashes, killed builds and hostile zips. Needs only dotnet; the disc modes are in that page.
 - **Isolated launcher layout regression** (Windows or Linux, .NET 10 SDK or newer):
-  `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project tools\launcher-layout-tests\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout`
-  (Linux: `DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet run --project tools/launcher-layout-tests/LauncherLayoutTests.csproj -c Release -- autotest/launcher-layout`).
+  `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; dotnet run --project launcher\tests\layout\LauncherLayoutTests.csproj -c Release -- autotest\launcher-layout`
+  (Linux: `DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet run --project launcher/tests/layout/LauncherLayoutTests.csproj -c Release -- autotest/launcher-layout`).
   It runs the launcher's real window on Avalonia's headless platform (no screen needed, drawn with Skia like on
-  screen) and checks every tab of Settings (Display, Graphics, Controls), Mods and Extras (Discs, Game, Folders, About) at 1180x830, the 960x680 minimum, 820x600 and 500x547
-  (what a tiling window manager can force): nothing wider than its page, no horizontal scrolling, usable drop-downs,
-  reopening keeps the layout, the wheel over a closed drop-down never changes a setting, long mod names, transparent
-  plank corners (normal, hover, pressed, disabled), keyboard activation and accessible names, the Xbox-only rows, the
+  screen) and checks every page of Settings (Display, Graphics, Controls), Mods and Extras (Discs, Textures, Game, Folders, About) at 1180x830, the 960x680 minimum, 820x600 and 500x547
+  (what a tiling window manager can force): the menu fills the window with its header, list, details and prompts apart,
+  room for at least two rows, nothing wider than its page, no horizontal scrolling, rows wide enough for a name and a
+  value, the first row selected, in view and named in the details, reopening keeps the layout, the wheel over a choice
+  never changes a setting, long mod names, the menus' keys (Q/E, arrows, Esc) and accessible roles, transparent plank
+  corners on the dialogs' buttons (normal, hover, pressed, disabled), the Xbox-only rows, the
   fullscreen monitor row (Windows only), and that custom HDR and unknown config values survive. On Linux it also clicks
   Play with stand-in scripts for the game: it starts in its folder and the launcher minimises, and a game that
   exits with an error brings the launcher back with a message. It uses

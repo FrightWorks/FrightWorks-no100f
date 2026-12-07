@@ -223,6 +223,11 @@ set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/src/hle/no100f_map_backdr
     SKIP_PRECOMPILE_HEADERS ON
     COMPILE_OPTIONS "-fno-finite-math-only")
 set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/src/no100f_resources.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+# Model coordinates and UVs come from disc data and must be checked for NaN/Inf.
+set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/src/no100f_achievement_icons.cpp" PROPERTIES
+    SKIP_UNITY_BUILD_INCLUSION ON
+    SKIP_PRECOMPILE_HEADERS ON
+    COMPILE_OPTIONS "-fno-fast-math")
 # Match the optimization policy of the translated callers as well as their FP policy.
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/ppc_quantized.cpp" APPEND PROPERTY
     COMPILE_OPTIONS -O2 -fno-slp-vectorize)
@@ -421,6 +426,11 @@ target_include_directories(recomp_monitor_labels_tests PRIVATE "${CMAKE_CURRENT_
 target_compile_features(recomp_monitor_labels_tests PRIVATE cxx_std_20)
 add_test(NAME recomp_monitor_labels_tests COMMAND recomp_monitor_labels_tests)
 
+add_executable(recomp_log_privacy_tests "${CMAKE_CURRENT_LIST_DIR}/tests/log_privacy_tests.cpp")
+target_include_directories(recomp_log_privacy_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(recomp_log_privacy_tests PRIVATE cxx_std_20)
+add_test(NAME recomp_log_privacy_tests COMMAND recomp_log_privacy_tests)
+
 add_executable(recomp_hdr_presentation_tests "${CMAKE_CURRENT_LIST_DIR}/tests/hdr_presentation_tests.cpp")
 target_include_directories(recomp_hdr_presentation_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../aurora-main/lib")
 target_compile_features(recomp_hdr_presentation_tests PRIVATE cxx_std_17)
@@ -517,6 +527,87 @@ add_executable(no100f_xbox_layout_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_
 target_include_directories(no100f_xbox_layout_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
 target_compile_features(no100f_xbox_layout_tests PRIVATE cxx_std_17)
 add_test(NAME no100f_xbox_layout_tests COMMAND no100f_xbox_layout_tests)
+
+add_executable(no100f_discord_status_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_discord_status_tests.cpp")
+target_include_directories(no100f_discord_status_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_discord_status_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_discord_status_tests COMMAND no100f_discord_status_tests)
+
+add_executable(no100f_speedrun_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_speedrun_tests.cpp")
+target_include_directories(no100f_speedrun_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_speedrun_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_speedrun_tests COMMAND no100f_speedrun_tests)
+
+add_executable(discord_activity_json_tests "${CMAKE_CURRENT_LIST_DIR}/tests/discord_activity_json_tests.cpp")
+target_include_directories(discord_activity_json_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(discord_activity_json_tests PRIVATE cxx_std_17)
+add_test(NAME discord_activity_json_tests COMMAND discord_activity_json_tests)
+if(WIN32)
+    add_executable(discord_presence_ipc_tests
+        "${CMAKE_CURRENT_LIST_DIR}/tests/discord_presence_ipc_tests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/discord_presence.cpp")
+    target_include_directories(discord_presence_ipc_tests PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/tests/discord_test_support" "${CMAKE_CURRENT_LIST_DIR}/include")
+    target_compile_features(discord_presence_ipc_tests PRIVATE cxx_std_17)
+    target_compile_definitions(discord_presence_ipc_tests PRIVATE DISCORD_IPC_TEST_PIPE)
+    add_test(NAME discord_presence_ipc_tests COMMAND discord_presence_ipc_tests)
+endif()
+
+# RecompLauncher achievements channel: the wire format, then the client against a pipe/socket server the test hosts.
+add_executable(launcher_channel_protocol_tests "${CMAKE_CURRENT_LIST_DIR}/tests/launcher_channel_protocol_tests.cpp")
+target_include_directories(launcher_channel_protocol_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(launcher_channel_protocol_tests PRIVATE cxx_std_17)
+add_test(NAME launcher_channel_protocol_tests COMMAND launcher_channel_protocol_tests)
+if(NOT ANDROID)
+    add_executable(launcher_channel_tests
+        "${CMAKE_CURRENT_LIST_DIR}/tests/launcher_channel_tests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/src/launcher_channel.cpp")
+    target_include_directories(launcher_channel_tests PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/tests/discord_test_support" "${CMAKE_CURRENT_LIST_DIR}/include")
+    target_compile_features(launcher_channel_tests PRIVATE cxx_std_17)
+    find_package(Threads REQUIRED)
+    target_link_libraries(launcher_channel_tests PRIVATE Threads::Threads)
+    add_test(NAME launcher_channel_tests COMMAND launcher_channel_tests)
+    set_tests_properties(launcher_channel_tests PROPERTIES TIMEOUT 120)
+endif()
+
+add_executable(no100f_progress_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_progress_tests.cpp")
+target_include_directories(no100f_progress_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_progress_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_progress_tests COMMAND no100f_progress_tests)
+
+add_executable(no100f_achievements_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_achievements_tests.cpp")
+target_include_directories(no100f_achievements_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_achievements_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_achievements_tests COMMAND no100f_achievements_tests "${CMAKE_CURRENT_BINARY_DIR}")
+
+# What the game sends RecompLauncher, and the list file it hosts (repo root) against the achievement catalog.
+add_executable(no100f_recomplauncher_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_recomplauncher_tests.cpp")
+target_include_directories(no100f_recomplauncher_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_recomplauncher_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_recomplauncher_tests COMMAND no100f_recomplauncher_tests
+    "${CMAKE_CURRENT_LIST_DIR}/../../recomplauncher-achievements.json")
+
+# F10's settings table against RecompLauncher's settings screen and the config reader.
+add_executable(no100f_settings_table_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_settings_table_tests.cpp")
+target_include_directories(no100f_settings_table_tests PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/include"
+    "${CMAKE_CURRENT_LIST_DIR}/third_party/toml11")
+target_compile_features(no100f_settings_table_tests PRIVATE cxx_std_20)
+add_test(NAME no100f_settings_table_tests COMMAND no100f_settings_table_tests
+    "${CMAKE_CURRENT_LIST_DIR}/../../recomplauncher.json")
+
+add_executable(no100f_achievement_icons_tests
+    "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_achievement_icons_tests.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/src/no100f_achievement_icons.cpp")
+target_include_directories(no100f_achievement_icons_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_achievement_icons_tests PRIVATE cxx_std_20)
+add_test(NAME no100f_achievement_icons_tests COMMAND no100f_achievement_icons_tests "${CMAKE_CURRENT_BINARY_DIR}")
+
+add_executable(no100f_unlock_sound_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_unlock_sound_tests.cpp")
+target_include_directories(no100f_unlock_sound_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+target_compile_features(no100f_unlock_sound_tests PRIVATE cxx_std_17)
+add_test(NAME no100f_unlock_sound_tests COMMAND no100f_unlock_sound_tests)
 
 add_executable(no100f_title_backdrop_tests "${CMAKE_CURRENT_LIST_DIR}/tests/no100f_title_backdrop_tests.cpp")
 target_include_directories(no100f_title_backdrop_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")

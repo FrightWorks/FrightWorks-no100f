@@ -11,6 +11,8 @@ void InitializeRuntimeSettings() noexcept;
 // Draw the F10 settings bar before each Aurora present.
 void HandleEvents(const AuroraEvent* events) noexcept;
 void Draw() noexcept;
+// The setup screen (game_setup.h): from now on Draw shows the F10 board with only the disc page, which stays open.
+void ShowSetupScreen() noexcept;
 // Put host controllers back to a neutral state before the process ends.
 void ReleaseControllers() noexcept;
 // Pad 1 buttons F10 presses for the game (Start for its pause menu while F10 is open), ORed in by PADRead after the

@@ -1,0 +1,60 @@
+{
+  "id": "no100f",
+  "name": "FrightWorks",
+  "title": "FrightWorks: Night of 100 Frights",
+  "shortTitle": "Night of 100 Frights",
+  "sceneTitle": ["FRIGHTWORKS", "NIGHT OF", "100 FRIGHTS"],
+  "exePrefix": "FrightWorks-No100F",
+  "repo": "FrightWorks/FrightWorks-no100f",
+  "page": "https://frightworks.dev/games/no100f/",
+  "disc": {
+    "id": "GIHE78",
+    "revision": 1,
+    "name": "Scooby-Doo! Night of 100 Frights",
+    "region": "USA",
+    "help": "Your own USA disc (GIHE78, version 1.01), dumped as .iso or .ciso, for example with CleanRip on a Wii."
+  },
+  "folders": { "data": "FrightWorks-Data", "user": "FrightWorks", "linux": "WiiCompiled" },
+  "installer": { "packId": "FrightWorks" },
+  "oldGameExes": ["FrightWorks Game", "Scooby-Doo Refrightened", "Scooby-Doo Re-Masked"],
+  "oldLauncherExes": ["FrightWorks"],
+  "configMatch": ["Night of 100 Frights", "Scooby"],
+  "discord": {
+    "appId": "1575956576467165184",
+    "largeImage": "frightworks-no100f-icon",
+    "largeText": "Night of 100 Frights",
+    "smallImage": "frightworks-pfp",
+    "smallText": "FrightWorks",
+    "url": "https://frightworks.dev/games/no100f/",
+    "help": "With the Discord app running, your status shows the launcher, or the level you're on, your completion and Snacks, with buttons for friends to get the game. Discord's Activity Privacy settings decide who sees it.",
+    "buttons": [
+      { "label": "Get the Recomp", "url": "https://frightworks.dev/games/no100f/" },
+      { "label": "Get it on RecompLauncher", "url": "https://recomplauncher.com/game/frightworks-no100f" }
+    ]
+  },
+  "achievements": "wiicompiled/runtime/include/no100f_achievement_catalog.inc",
+  "texturePacks": [
+    {
+      "folder": "50-scoobyhd",
+      "name": "Scooby-HD",
+      "credit": "dogerki",
+      "about": "Nearly every texture in the game redrawn at 6x with AI upscaling (1670 textures).",
+      "bytes": 633339904,
+      "url": "https://archive.org/download/dolphin-scooby-doo-night-of-100-frights-hd-texture-pack/Dolphin%20Scooby%20Doo%20Night%20of%20100%20Frights%20HD%20Texture%20Pack.rar",
+      "hash": "sha1:1E55E7F802BD0E5AD00538FB21D17A66417F723B",
+      "archive": "rar"
+    },
+    {
+      "folder": "40-menu",
+      "name": "Menu pack",
+      "credit": "Loneranger419",
+      "about": "The menu screens (title, main menu, options, pause menu and maps) redrawn at 8x, and the HD Creeper window in the hub.",
+      "bytes": 53277774,
+      "url": "https://archive.org/download/no100f-menu-pack-1.0.0/no100f-menu-pack-1.0.0.zip",
+      "hash": "sha256:349AD55E74C68CCCB2BE66725676D543508CD46F1F2B4D2E3AD3568F85AD88D0",
+      "archive": "zip"
+    }
+  ],
+  "features": ["discExtras", "xboxLayout", "holidays", "modPatches"],
+  "credits": "By Loneranger419 with the help of BitsofBitsofBits and Junkaholic55, based on Scooby-Doo: Refrightened by JosiahG. Built on WiiCompiled (GPLv3) and Aurora (MIT). Scooby-HD texture pack (optional download) by dogerki. Button prompts by Kenney (CC0). Lettering in Luckiest Guy by Astigmatic and in-game menu text in Roboto by Christian Robertson (both Apache 2.0); the launcher bundles Inter by Rasmus Andersson (SIL Open Font License), which it uses for text on Linux. Scooby-Doo is a trademark of Hanna-Barbera / Warner Bros.; this is an unofficial fan project."
+}

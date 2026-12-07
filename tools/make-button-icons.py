@@ -56,7 +56,7 @@ EXTRAS = {
                  "dpad_vertical": "switch_dpad_vertical"},
 }
 # Keys the hotkey guide and the F10 menu's prompts show (white keycaps, dark lettering).
-KEYBOARD = ["f1", "f2", "f3", "f8", "f10", "f11", "escape", "q", "e", "enter", "arrows_horizontal", "arrows_vertical"]
+KEYBOARD = ["f1", "f2", "f3", "f8", "f10", "f11", "escape", "q", "e", "r", "enter", "arrows_horizontal", "arrows_vertical"]
 
 
 # The atlas's size and its four buttons' bounding boxes (x0, y0, x1, y1), by quadrant: Y top-left, X top-right, A

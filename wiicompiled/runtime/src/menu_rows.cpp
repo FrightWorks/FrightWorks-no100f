@@ -2,6 +2,9 @@
 
 #include "overlay_theme.h"
 
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_stdinc.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -26,6 +29,8 @@ struct State {
     bool activate = false;
     bool second = false;
     bool scroll = false;  // bring the selected row into view
+    float listHeight = 0.0f;  // the list's height last frame: when it changes, the selected row comes back into view
+    bool padX = true;  // the pad's X was down last frame (true at first: a held X isn't a press)
     bool pad = false;
     bool lastRowSelected = false;
     Kind selectedKind = Kind::None;
@@ -34,6 +39,14 @@ struct State {
     // A section title right above the next row: scrolled into view with it.
     float sectionTop = 0.0f;
     int sectionRow = -1;
+    std::string tag;  // for the next row (Tag)
+    std::string secondLabel;  // the selected row's second action (SecondAction)
+    bool remove = false;  // Delete this frame
+    // An Order row being carried: up / down this frame, B or Esc, and whether the row was drawn selected this frame.
+    bool carrying = false;
+    int carryMove = 0;
+    bool carryCancel = false;
+    bool carrySeen = false;
 } s;
 
 // Keys the list reads itself while it has input (ImGui's navigation must not act on them too).
@@ -43,7 +56,8 @@ constexpr ImGuiKey kOwnedKeys[] = {
     ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceRight, ImGuiKey_GamepadFaceLeft, ImGuiKey_GamepadFaceUp,
     ImGuiKey_GamepadL1, ImGuiKey_GamepadR1, ImGuiKey_GamepadStart,
     ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow,
-    ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_Q, ImGuiKey_E, ImGuiKey_PageUp, ImGuiKey_PageDown,
+    ImGuiKey_Enter, ImGuiKey_KeypadEnter, ImGuiKey_Space, ImGuiKey_Q, ImGuiKey_E, ImGuiKey_R, ImGuiKey_PageUp,
+    ImGuiKey_PageDown,
 };
 
 constexpr ImGuiInputFlags kMoveRepeat = ImGuiInputFlags_Repeat | ImGuiInputFlags_RepeatRateNavMove;
@@ -90,10 +104,13 @@ std::string Visible(const char* label) { return std::string(label, ImGui::FindRe
 
 // Lays out, numbers and draws the background and name of a row. False when it is out of view (nothing to draw), but
 // the row still counts and still takes its input.
-bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags = 0, bool allowOverlap = false) {
+bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags = 0, bool allowOverlap = false,
+              ImTextureID icon = {}) {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const int index = s.next++;
+    const std::string tag = std::move(s.tag);
+    s.tag.clear();
     r.selected = index == s.selected;
     r.disabled = (g.CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
     s.lastRowSelected = r.selected;
@@ -109,6 +126,9 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
         ImRect target = r.bb;
         if (s.sectionRow == index) target.Min.y = std::min(target.Min.y, s.sectionTop);
         if (index == 0) target.Min.y = window->DC.CursorStartPos.y - window->WindowPadding.y;  // the first row: the very top
+        // In a list too short for all of that (a small window), the row itself comes first.
+        const float room = window->InnerRect.GetHeight() - g.Style.ItemSpacing.y * 2.0f;
+        target.Min.y = std::min(r.bb.Min.y, std::max(target.Min.y, target.Max.y - room));
         ImGui::ScrollToRectEx(window, target, ImGuiScrollFlags_KeepVisibleEdgeY);
         s.scroll = false;
     }
@@ -130,6 +150,7 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
     if (r.selected) {
         s.title = Visible(label);
         s.text.clear();
+        s.secondLabel.clear();
         s.selectedKind = kind;
     }
     r.activate = !r.disabled && ((r.selected && s.activate) || r.clicked);
@@ -149,13 +170,33 @@ bool BeginRow(const char* label, Kind kind, RowFrame& r, ImGuiButtonFlags flags 
     ImFont* font = Row();
     const std::string name = Visible(label);
     const float textY = std::round((r.bb.Min.y + r.bb.Max.y - font->FontSize) * 0.5f);
-    const ImVec2 textMin(r.bb.Min.x + Px(22), textY);
-    const ImVec2 textMax(r.value.Min.x - Px(12), textY + font->FontSize);
+    float labelX = r.bb.Min.x + Px(22);
+    if (icon) {
+        const float side = std::min(Px(34), r.bb.GetHeight() - Px(8));
+        const ImVec2 top(labelX, r.bb.Min.y + (r.bb.GetHeight() - side) * 0.5f);
+        list->AddImage(icon, top, ImVec2(top.x + side, top.y + side));
+        labelX += side + Px(10);
+    }
+    // A tag sits right after the name, which gives way to it when the two don't fit.
+    ImFont* tagFont = Small();
+    const float tagWidth =
+        tag.empty() ? 0.0f : tagFont->CalcTextSizeA(tagFont->FontSize, FLT_MAX, 0.0f, tag.c_str()).x + Px(16);
+    const ImVec2 textMin(labelX, textY);
+    const ImVec2 textMax(r.value.Min.x - Px(12) - (tag.empty() ? 0.0f : tagWidth + Px(10)), textY + font->FontSize);
     ImGui::PushFont(font);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(Col(r.selected ? Colour::Cream : Colour::CreamDim)));
     ImGui::RenderTextEllipsis(list, textMin, textMax, textMax.x, textMax.x, name.c_str(), nullptr, nullptr);
     ImGui::PopStyleColor();
     ImGui::PopFont();
+    if (!tag.empty()) {
+        const float nameWidth = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, name.c_str()).x;
+        const float x = std::round(std::min(labelX + nameWidth, textMax.x) + Px(10));
+        const float h = std::round(tagFont->FontSize + Px(6));
+        const float y = std::round((r.bb.Min.y + r.bb.Max.y - h) * 0.5f);
+        list->AddRect(ImVec2(x, y), ImVec2(x + tagWidth, y + h), UiCol(Colour::Gold, 0.9f), h * 0.5f, 0, Px(1.2f));
+        list->AddText(tagFont, tagFont->FontSize, ImVec2(x + Px(8), std::round(y + (h - tagFont->FontSize) * 0.5f)),
+                      UiCol(Colour::Gold), tag.c_str());
+    }
     return true;
 }
 
@@ -204,6 +245,28 @@ ImRect Pill(ImDrawList* list, ImVec2 min, ImVec2 max, const char* text, bool lit
 
 } // namespace
 
+// The pad's X (the button printed X: west on most pads, the top one on Nintendo's). Aurora keeps it from ImGui
+// (imgui_sdl_owner.cpp: ImGui's own use of it leaves child windows in the other menus), so the list reads it from the
+// pads itself, as the rebind prompt does. Not while another window has the keyboard focus.
+static bool PadXDown() {
+    if (SDL_GetKeyboardFocus() == nullptr) return false;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    bool down = false;
+    for (int i = 0; ids != nullptr && i < count && !down; ++i) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);  // only pads already open (aurora opens them)
+        if (pad == nullptr) continue;
+        SDL_GamepadButton x = SDL_GAMEPAD_BUTTON_WEST;
+        for (const SDL_GamepadButton face : {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
+                                             SDL_GAMEPAD_BUTTON_NORTH}) {
+            if (SDL_GetGamepadButtonLabel(pad, face) == SDL_GAMEPAD_BUTTON_LABEL_X) x = face;
+        }
+        down = SDL_GetGamepadButton(pad, x);
+    }
+    SDL_free(ids);
+    return down;
+}
+
 void Begin(bool input) {
     ImGuiContext& g = *GImGui;
     s.input = input;
@@ -215,8 +278,20 @@ void Begin(bool input) {
     s.title.clear();
     s.text.clear();
     s.sectionRow = -1;
+    s.tag.clear();
+    s.secondLabel.clear();
+    s.remove = false;
+    s.carryMove = 0;
+    s.carryCancel = false;
+    s.carrySeen = false;
+    // The list got shorter or taller (a strip above it came or went, the window was resized).
+    if (const float height = ImGui::GetWindowHeight(); height != s.listHeight) {
+        s.listHeight = height;
+        s.scroll = true;
+    }
     if (!input) {
         ReleaseKeys();
+        s.padX = true;  // an X held while a prompt or popup had the input isn't a press when the list gets it back
         return;
     }
     for (const ImGuiKey key : kOwnedKeys) {
@@ -233,12 +308,17 @@ void Begin(bool input) {
     s.activate = KeyPressed(ImGuiKey_NavGamepadActivate, ImGuiInputFlags_None) || KeyPressed(ImGuiKey_Enter, ImGuiInputFlags_None) ||
                  KeyPressed(ImGuiKey_KeypadEnter, ImGuiInputFlags_None) || KeyPressed(ImGuiKey_Space, ImGuiInputFlags_None);
     s.second = KeyPressed(ImGuiKey_GamepadFaceLeft, ImGuiInputFlags_None);
+    const bool padX = PadXDown();
+    const bool padXPressed = padX && !s.padX;
+    s.padX = padX;
+    if (padXPressed) s.second = true;
 
     // Which prompts to show: the last thing used.
     for (int key = ImGuiKey_Gamepad_BEGIN; key < ImGuiKey_Gamepad_END; ++key) {
         if (key >= ImGuiKey_GamepadLStickLeft && key <= ImGuiKey_GamepadRStickDown) continue;  // a drifting stick isn't a use
         if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) s.pad = true;
     }
+    if (padXPressed) s.pad = true;
     if (ImGui::GetKeyData(ImGuiKey_GamepadLStickUp)->Down || ImGui::GetKeyData(ImGuiKey_GamepadLStickDown)->Down ||
         ImGui::GetKeyData(ImGuiKey_GamepadLStickLeft)->Down || ImGui::GetKeyData(ImGuiKey_GamepadLStickRight)->Down) {
         s.pad = true;
@@ -247,6 +327,16 @@ void Begin(bool input) {
         if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) s.pad = false;
     }
 
+    s.remove = KeyPressed(ImGuiKey_Delete, ImGuiInputFlags_None);
+
+    // A carried row takes up / down, A, B and Esc; left / right and X do nothing meanwhile.
+    if (s.carrying) {
+        s.carryMove = move;
+        s.carryCancel = KeyPressed(ImGuiKey_NavGamepadCancel, ImGuiInputFlags_None) || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        s.adjust = s.adjustFast = 0;
+        s.second = s.remove = false;
+        return;
+    }
     if (move != 0 && s.count > 0) {
         s.selected = std::clamp(s.selected + move, 0, s.count - 1);
         s.scroll = true;
@@ -254,6 +344,8 @@ void Begin(bool input) {
 }
 
 void End() {
+    // The carried row wasn't drawn selected (its page closed, the mouse picked another row): it is put back.
+    if (s.carrying && !s.carrySeen) s.carrying = false;
     s.count = s.next;
     if (s.count > 0 && s.selected >= s.count) {
         s.selected = s.count - 1;
@@ -270,10 +362,13 @@ int Selected() { return s.selected; }
 
 void Release() {
     s.input = false;
+    s.carrying = false;
     ReleaseKeys();
 }
 
 bool Pressed(ImGuiKey key, bool repeat) { return KeyPressed(key, repeat ? kMoveRepeat : ImGuiInputFlags_None); }
+
+bool SecondPressed() { return s.input && s.second; }
 
 bool PadInput() { return s.pad; }
 void SetPadInput(bool pad) { s.pad = pad; }
@@ -453,34 +548,58 @@ bool SliderInt(const char* label, int* value, int min, int max, int step, const 
     return true;
 }
 
+// On / off drawn the console way, like a two-value Choice (the D-pad sets it, so no pill switch): an arrow each side of
+// On or Off and two pips (Off, On). Left turns it off and right on, so the arrow that would do nothing now is dimmed. A
+// click on an arrow does what that direction does; elsewhere on the row (and A) flips it.
 bool Toggle(const char* label, bool* value) {
     RowFrame r;
     const bool visible = BeginRow(label, Kind::Toggle, r);
     const bool before = *value;
+    const float arrowZone = Px(34);
     if (r.adjust < 0) *value = false;
     if (r.adjust > 0) *value = true;
-    if (r.activate) *value = !*value;
+    if (r.activate) {
+        const float mouseX = ImGui::GetIO().MousePos.x;
+        if (r.clicked && mouseX >= r.value.Min.x && mouseX < r.value.Min.x + arrowZone) *value = false;
+        else if (r.clicked && mouseX <= r.value.Max.x && mouseX > r.value.Max.x - arrowZone) *value = true;
+        else *value = !*value;
+    }
     const bool changed = *value != before;
     if (changed) ImGui::MarkItemEdited(r.id);
     if (!visible) return changed;
 
     ImDrawList* list = ImGui::GetCurrentWindow()->DrawList;
-    const float height = Px(26);
-    const float width = Px(50);
-    const float y = std::round((r.bb.Min.y + r.bb.Max.y) * 0.5f);
-    const ImVec2 a(r.value.Max.x - width, y - height * 0.5f);
-    const ImVec2 b(r.value.Max.x, y + height * 0.5f);
-    list->AddRectFilled(a, b, *value ? UiCol(Colour::LimeDeep) : UiCol(Colour::Field), height * 0.5f);
-    list->AddRect(a, b, *value ? UiCol(Colour::Lime) : UiCol(Colour::Purple, 0.9f), height * 0.5f, 0, Px(1.5f));
-    const float knob = height * 0.5f - Px(4);
-    list->AddCircleFilled(ImVec2(*value ? b.x - height * 0.5f : a.x + height * 0.5f, y), knob,
-                          *value ? UiCol(Colour::Cream) : UiCol(Colour::CreamDim, 0.85f));
-    ImFont* font = Row();
-    const char* text = *value ? "On" : "Off";
-    const ImVec2 size = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, text);
-    list->AddText(font, font->FontSize, ImVec2(std::round(a.x - Px(14) - size.x), std::round(y - size.y * 0.5f)),
-                  *value ? UiCol(Colour::Cream) : UiCol(Colour::CreamDim), text);
+    const float arrowSize = Px(14);
+    const float midY = std::round((r.value.Min.y + r.value.Max.y) * 0.5f - Px(4));
+    const auto arrow = [&](bool live) {
+        return live ? UiCol(r.selected ? Colour::Lime : Colour::CreamDim, r.selected ? 1.0f : 0.45f) : UiCol(Colour::CreamDim, 0.18f);
+    };
+    Arrow(list, ImVec2(r.value.Min.x + arrowZone * 0.5f, midY), arrowSize, false, arrow(*value));
+    Arrow(list, ImVec2(r.value.Max.x - arrowZone * 0.5f, midY), arrowSize, true, arrow(!*value));
+    const ImRect text(ImVec2(r.value.Min.x + arrowZone, r.value.Min.y), ImVec2(r.value.Max.x - arrowZone, r.value.Max.y));
+    CentredText(list, Row(), text, *value ? UiCol(Colour::Cream) : UiCol(Colour::CreamDim), *value ? "On" : "Off", -Px(4));
+    const float gap = Px(11);
+    const float y = r.value.Max.y - Px(9);
+    const float x = std::round((r.value.Min.x + r.value.Max.x) * 0.5f - gap * 0.5f);
+    for (int n = 0; n < 2; ++n) {
+        const bool on = (n == 1) == *value;
+        list->AddCircleFilled(ImVec2(x + gap * static_cast<float>(n), y), on ? Px(3) : Px(2.2f),
+                              on ? UiCol(Colour::Lime) : UiCol(Colour::CreamDim, 0.4f));
+    }
     return changed;
+}
+
+void Status(const char* label, const char* value, ImTextureID icon) {
+    RowFrame r;
+    if (!BeginRow(label, Kind::None, r, 0, false, icon)) return;
+    ImDrawList* list = ImGui::GetCurrentWindow()->DrawList;
+    const float y = std::round((r.bb.Min.y + r.bb.Max.y) * 0.5f);
+    ImFont* font = Body();
+    const float width = std::min(font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, value).x + Px(28),
+                                 r.value.GetWidth());
+    const float h = std::round(font->FontSize + Px(12));
+    Pill(list, ImVec2(r.value.Max.x - width, y - h * 0.5f), ImVec2(r.value.Max.x, y + h * 0.5f),
+         value, r.selected);
 }
 
 bool Action(const char* label, const char* value) {
@@ -563,6 +682,85 @@ bool TextField(const char* label, std::string& text) {
     window->DC.CursorPos = after;
     return committed;
 }
+
+OrderAction Order(const char* label, bool on, bool movable) {
+    RowFrame r;
+    const bool carried = s.carrying && s.selected == s.next;  // the row BeginRow is about to number
+    const bool visible = BeginRow(label, Kind::Order, r);
+    OrderAction action = OrderAction::None;
+    const float arrowZone = Px(34);
+    if (carried && r.selected) {
+        s.carrySeen = true;
+        if (s.carryCancel) action = OrderAction::PutBack;
+        else if (r.activate) action = OrderAction::Drop;
+        else if (s.carryMove < 0) action = OrderAction::Up;
+        else if (s.carryMove > 0) action = OrderAction::Down;
+        if (action == OrderAction::PutBack || action == OrderAction::Drop) s.carrying = false;
+    } else if (!carried) {
+        if ((r.adjust < 0 && on) || (r.adjust > 0 && !on)) action = OrderAction::Switch;
+        if (r.activate) {
+            // A click on the switch does what Toggle's does (left arrow off, right arrow on, between them flips it); on
+            // the name, like A, it picks the row up.
+            const float mouseX = ImGui::GetIO().MousePos.x;
+            const bool onSwitch = r.clicked && mouseX >= r.value.Min.x && mouseX <= r.value.Max.x;
+            if (onSwitch) {
+                if (mouseX < r.value.Min.x + arrowZone) action = on ? OrderAction::Switch : OrderAction::None;
+                else if (mouseX > r.value.Max.x - arrowZone) action = on ? OrderAction::None : OrderAction::Switch;
+                else action = OrderAction::Switch;
+            } else if (movable) {
+                action = OrderAction::Lift;
+                s.carrying = true;
+                s.carrySeen = true;
+            } else {
+                action = OrderAction::Switch;
+            }
+        }
+        if (r.selected && !r.disabled && (s.second || s.remove)) action = OrderAction::Second;
+    }
+    if (!visible) return action;
+
+    ImDrawList* list = ImGui::GetCurrentWindow()->DrawList;
+    const bool carrying = s.carrying && r.selected;
+    if (carrying) {
+        // Lifted: a gold edge, and up / down arrows in place of the switch.
+        list->AddRect(r.bb.Min, r.bb.Max, UiCol(Colour::Gold, 0.95f), Px(10), 0, Px(2.5f));
+        const float x = std::round((r.value.Min.x + r.value.Max.x) * 0.5f);
+        const float y = std::round((r.value.Min.y + r.value.Max.y) * 0.5f);
+        const float w = Px(7), h = Px(6), gap = Px(9);
+        list->AddTriangleFilled(ImVec2(x - w, y - gap + h * 0.5f), ImVec2(x + w, y - gap + h * 0.5f), ImVec2(x, y - gap - h * 0.5f),
+                                UiCol(Colour::Gold));
+        list->AddTriangleFilled(ImVec2(x - w, y + gap - h * 0.5f), ImVec2(x, y + gap + h * 0.5f), ImVec2(x + w, y + gap - h * 0.5f),
+                                UiCol(Colour::Gold));
+        return action;
+    }
+    const float arrowSize = Px(14);
+    const float midY = std::round((r.value.Min.y + r.value.Max.y) * 0.5f - Px(4));
+    const auto arrow = [&](bool live) {
+        return live ? UiCol(r.selected ? Colour::Lime : Colour::CreamDim, r.selected ? 1.0f : 0.45f) : UiCol(Colour::CreamDim, 0.18f);
+    };
+    Arrow(list, ImVec2(r.value.Min.x + arrowZone * 0.5f, midY), arrowSize, false, arrow(on));
+    Arrow(list, ImVec2(r.value.Max.x - arrowZone * 0.5f, midY), arrowSize, true, arrow(!on));
+    const ImRect text(ImVec2(r.value.Min.x + arrowZone, r.value.Min.y), ImVec2(r.value.Max.x - arrowZone, r.value.Max.y));
+    CentredText(list, Row(), text, on ? UiCol(Colour::Cream) : UiCol(Colour::CreamDim), on ? "On" : "Off", -Px(4));
+    const float gap = Px(11);
+    const float y = r.value.Max.y - Px(9);
+    const float x = std::round((r.value.Min.x + r.value.Max.x) * 0.5f - gap * 0.5f);
+    for (int n = 0; n < 2; ++n) {
+        const bool lit = (n == 1) == on;
+        list->AddCircleFilled(ImVec2(x + gap * static_cast<float>(n), y), lit ? Px(3) : Px(2.2f),
+                              lit ? UiCol(Colour::Lime) : UiCol(Colour::CreamDim, 0.4f));
+    }
+    return action;
+}
+
+bool Carrying() { return s.carrying; }
+
+void SecondAction(const char* label) {
+    if (s.lastRowSelected && label != nullptr) s.secondLabel = label;
+}
+const std::string& SelectedSecondAction() { return s.secondLabel; }
+
+void Tag(const char* text) { s.tag = text != nullptr ? text : ""; }
 
 void Describe(const char* text) {
     if (!s.lastRowSelected || text == nullptr || text[0] == '\0') return;

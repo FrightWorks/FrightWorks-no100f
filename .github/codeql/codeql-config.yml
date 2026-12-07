@@ -1,0 +1,9 @@
+# CodeQL settings merged into the org's default setup, which reads this file through the
+# repository property github-codeql-config-file (value: .github/codeql/codeql-config.yml).
+# C/C++ is scanned without a build (build-mode none), so paths-ignore applies to it.
+name: FrightWorks no100f
+
+paths-ignore:
+  # Vendored libraries (Crypto++, libco, pugixml, toml11): not our code. Their test programs
+  # aren't even compiled (see the Crypto++ filter in wiicompiled/runtime/CMakeLists.txt).
+  - wiicompiled/runtime/third_party/**

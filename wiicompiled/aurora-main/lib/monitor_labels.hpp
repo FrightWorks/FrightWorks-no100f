@@ -17,7 +17,7 @@ struct MonitorLabelInput {
 
 // "VS248 (1920x1080, above right)": name, size and place relative to the main monitor. Monitors whose labels would
 // match get a number, left to right, then top to bottom: "VS248 (1920x1080, right 2)". The launcher makes the same text
-// (Monitors.cs Labels); runtime/tests/monitor_labels_tests.cpp and tools/launcher-layout-tests check the same cases.
+// (Monitors.cs Labels); runtime/tests/monitor_labels_tests.cpp and launcher/tests/layout check the same cases.
 inline std::vector<std::string> monitor_labels(const std::vector<MonitorLabelInput>& monitors) {
   MonitorLabelInput mainMonitor;
   for (const auto& monitor : monitors) {

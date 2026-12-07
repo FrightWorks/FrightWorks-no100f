@@ -104,7 +104,7 @@ target_link_libraries(recomp_runtime_common PRIVATE
     aurora::gx aurora::pad aurora::si aurora::vi aurora::mtx aurora::card)
 target_link_libraries(recomp_runtime_common PRIVATE recomp_platform recomp::pugixml recomp::toml11 recomp::cryptopp recomp::mbedtls)
 if(RECOMP_PLATFORM_WINDOWS)
-    # ole32/uuid: the first-start game folder picker (game_folder.cpp).
+    # ole32/uuid: SHGetKnownFolderPath's CoTaskMemFree and FOLDERID values (runtime_config.h, host_platform.cpp).
     target_link_libraries(recomp_runtime_common PRIVATE shell32 windowsapp ole32 uuid)
 elseif(RECOMP_PLATFORM_LINUX)
     # ${CMAKE_DL_LIBS} for music_attenuation.cpp's dlopen of libdbus-1 (MPRIS
@@ -348,8 +348,8 @@ recomp_configure_product(WiiCompiled)
 target_precompile_headers(WiiCompiled PRIVATE
     "${RECOMP_RUNTIME_SOURCE_DIR}/include/recomp_pch.h")
 if(RECOMP_PLATFORM_WINDOWS)
-    # The app icon (tools/launcher-art/make_launcher_art.py --icon): Explorer, the taskbar and, through SDL's
-    # default of the executable's first icon, the game window.
+    # The app icon (FrightWorks-launcher, tools/launcher-art/make_launcher_art.py --icon): Explorer, the taskbar and,
+    # through SDL's default of the executable's first icon, the game window.
     enable_language(RC)
     file(TO_CMAKE_PATH "${RECOMP_RUNTIME_SOURCE_DIR}/assets/icon/frightworks.ico" RECOMP_APP_ICON)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc" "1 ICON \"${RECOMP_APP_ICON}\"\n")

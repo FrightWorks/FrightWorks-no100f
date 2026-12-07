@@ -1,4 +1,4 @@
-// Simulated monitor layouts for the Fullscreen monitor labels. tools/launcher-layout-tests checks the launcher against
+// Simulated monitor layouts for the Fullscreen monitor labels. launcher/tests/layout checks the launcher against
 // the same cases and expected text: change both together.
 #include "monitor_labels.hpp"
 

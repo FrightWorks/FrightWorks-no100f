@@ -9,8 +9,9 @@ PC, from the player's own disc.
       assets/thing.modl
       assets/thing.rwtx
 
-Players put the folder in the mods folder, or press **Add a mod (zip)** on the launcher's Mods page. The game needs no
-new code: the launcher writes the built level to `mods/!patched`, and the game reads that like any other mod. A folder
+Players put the folder in the mods folder, or press **Add a mod (zip)** on the launcher's Mods page or the game's (**F10 >
+Extras > Mods**). The game needs no new code: the launcher writes the built level to `mods/!patched`, and the game reads
+that like any other mod. A folder
 can have `files/` and `textures/` as well as `patch.json`.
 
 ## The recipe
@@ -83,7 +84,7 @@ Measured in hub level h002:
 
 ## When things go wrong
 
-A problem costs that mod and never the game. The Mods page shows the reason under the mod.
+A problem costs that mod and never the game. The Mods page (the launcher's or the game's) shows the reason under the mod.
 
 | Situation | Result |
 | --- | --- |
@@ -99,7 +100,8 @@ A problem costs that mod and never the game. The Mods page shows the reason unde
 
 ## When the level gets built
 
-The launcher checks when it opens, on a tick or Refresh, and before Play. It rebuilds only if something changed: the
+The launcher checks when it opens, on a tick or Refresh, and before Play. The game's mods page does the same on each
+change and Refresh, through the launcher program (`--mods`, `launcher/ModJobs.cs`), before the game reads any mod. It rebuilds only if something changed: the
 enabled mods, their files, or the disc levels they use. The work happens in `UserData/Cache/mod-build`, the result is
 read back and checked, then it replaces `mods/!patched` in one move. So the game never sees a half-written level, and
 the disc and the saves are never touched. A game started without the launcher uses the last build.
@@ -115,12 +117,12 @@ oversized contents, or a recipe or asset that fails the checks above.
 
 ## Tests
 
-`dotnet run --project tools/hip-patch-tests` needs only dotnet. Set `DOTNET_CLI_TELEMETRY_OPTOUT=1` first (PowerShell: `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'`; bash: `export DOTNET_CLI_TELEMETRY_OPTOUT=1`): the project has a no-telemetry rule. On a real disc, with results kept in a git-ignored folder:
+`dotnet run --project launcher/tests/hip-patch` needs only dotnet. Set `DOTNET_CLI_TELEMETRY_OPTOUT=1` first (PowerShell: `$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'`; bash: `export DOTNET_CLI_TELEMETRY_OPTOUT=1`): the project has a no-telemetry rule. On a real disc, with results kept in a git-ignored folder:
 
-    dotnet run --project tools/hip-patch-tests -- --disc DISC
-    dotnet run --project tools/hip-patch-tests -- --export DISC WORK
-    python tools/hip-patch-tests/reference.py DISC WORK
-    dotnet run --project tools/hip-patch-tests -- --recipe MODFOLDER --disc DISC --expect SHA256
+    dotnet run --project launcher/tests/hip-patch -- --disc DISC
+    dotnet run --project launcher/tests/hip-patch -- --export DISC WORK
+    python launcher/tests/hip-patch/reference.py DISC WORK
+    dotnet run --project launcher/tests/hip-patch -- --recipe MODFOLDER --disc DISC --expect SHA256
 
 They check that every level on the disc rebuilds byte for byte, that the launcher's code agrees byte for byte with
 `tools/debug/game/hipedit.py`, and that a mod builds to a known level.

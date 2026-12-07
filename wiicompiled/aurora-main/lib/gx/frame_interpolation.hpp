@@ -55,13 +55,22 @@ namespace detail {
 extern std::atomic_uint32_t g_frameInterpolationFps;
 } // namespace detail
 
-// 0 when interpolation is disabled; otherwise the configured target (120/180/240).
+// 0 when interpolation is disabled; otherwise the rate in use (120/180/240): the configured target, capped by the
+// display's refresh rate (set_frame_interpolation_display_refresh).
 inline uint32_t frame_interpolation_fps() noexcept {
   return detail::g_frameInterpolationFps.load(std::memory_order_acquire);
 }
 inline bool frame_interpolation_active() noexcept { return frame_interpolation_fps() != 0; }
 
 void set_frame_interpolation_fps(uint32_t targetFps) noexcept;
+// The refresh rate of the display the window is on (0 = unknown, no cap). A display can't show more images a second
+// than it refreshes: at 180 on a 144 Hz display it skips about one image in four, unevenly, and motion hitches. So
+// the rate in use is the highest supported one the display can show, and off below 120 Hz.
+void set_frame_interpolation_display_refresh(float refreshHz) noexcept;
+float frame_interpolation_display_refresh() noexcept;
+// The highest interpolation rate a display refreshing at refreshHz can show: a multiple of 60, with a little slack
+// for rates such as 119.88 Hz. 0 for an unknown rate (no cap).
+uint32_t interpolation_cap_for_refresh(float refreshHz) noexcept;
 
 // Feedback for the adaptive slot controller: whether the producer met its
 // retrace boundary for the frame that just presented.

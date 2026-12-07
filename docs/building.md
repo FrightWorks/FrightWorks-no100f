@@ -2,13 +2,23 @@
 
 Building needs your own disc image too: the build reads the game from it. Tests and debugging: [testing.md](testing.md).
 
+The launcher lives in its own repository, [FrightWorks-launcher](https://github.com/FrightWorks/FrightWorks-launcher),
+which is the `launcher/` submodule here. Clone with it:
+
+```sh
+git clone --recurse-submodules https://github.com/FrightWorks/FrightWorks-no100f.git
+```
+
+In a clone made without it, `git submodule update --init` fetches it (the launcher build scripts do that themselves).
+After a pull that moves the launcher, `git submodule update` brings `launcher/` to the commit this repo names.
+
 ## Windows
 
 Windows 10/11 x64 with Python 3.8 or newer and Git. The build downloads its own toolchain into the repo.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-launcher.ps1
-& "launcher\publish\FrightWorks.exe" --extract "C:\path\to\game.iso" Disc\DATA
+powershell -ExecutionPolicy Bypass -File tools\build-helper.ps1
+& "launcher\helper\publish\FrightWorks-No100F.exe" --extract "C:\path\to\game.iso" Disc\DATA
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1
 powershell -ExecutionPolicy Bypass -File tools\package-scooby.ps1 -Zip          # or -Installer (Velopack)
 ```
@@ -41,6 +51,6 @@ them by those names). These packages build SDL3 for X11 only.
 
 ```sh
 tools/build-no100f-linux.sh /path/to/game.iso   # extracts the disc the first time, then builds the game into Play/
-tools/build-launcher.sh                         # the launcher: launcher/publish/FrightWorks
-launcher/publish/FrightWorks                    # or start the game directly: "Play/FrightWorks Game"
+tools/build-helper.sh                           # the game's helper: launcher/helper/publish/FrightWorks-No100F
+Play/FrightWorks-No100F-Game                    # start the game
 ```

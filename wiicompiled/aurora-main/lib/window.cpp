@@ -1,6 +1,7 @@
 #include "window.hpp"
 
 #ifdef AURORA_ENABLE_GX
+#include "gx/frame_interpolation.hpp"
 #include "imgui.hpp"
 #include "webgpu/gpu.hpp"
 #endif
@@ -359,12 +360,55 @@ bool is_alt_enter_event(const SDL_Event& event) noexcept {
   return event.key.key == SDLK_RETURN && (event.key.mod & altMask) != 0;
 }
 
+// Frame interpolation can't usefully run faster than the display refreshes (gx::set_frame_interpolation_display_refresh).
+// Exclusive fullscreen picks a display mode near the interpolation rate, so there the cap is the fastest mode at the
+// desktop resolution; elsewhere it is the desktop's refresh rate.
+void note_display_refresh(SDL_DisplayID display, bool exclusive) noexcept {
+#ifdef AURORA_ENABLE_GX
+  if (display == 0) {
+    return;
+  }
+  const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
+  if (desktop == nullptr) {
+    return;
+  }
+  float refreshHz = desktop->refresh_rate;
+  if (exclusive) {
+    int count = 0;
+    if (SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &count)) {
+      for (int i = 0; i < count; ++i) {
+        if (modes[i]->w == desktop->w && modes[i]->h == desktop->h) {
+          refreshHz = std::max(refreshHz, modes[i]->refresh_rate);
+        }
+      }
+      SDL_free(modes);
+    }
+  }
+  gx::set_frame_interpolation_display_refresh(refreshHz);
+#else
+  (void)display;
+  (void)exclusive;
+#endif
+}
+
+void note_window_display_refresh() noexcept {
+  if (g_window != nullptr) {
+    note_display_refresh(SDL_GetDisplayForWindow(g_window),
+                         g_displayMode.load(std::memory_order_acquire) == AURORA_DISPLAY_MODE_EXCLUSIVE);
+  }
+}
+
 void process_event(SDL_Event& event) {
 #ifdef AURORA_ENABLE_GX
   imgui::process_event(event);
 #endif
 
   switch (event.type) {
+  case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+  case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+  case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+    note_window_display_refresh();
+    break;
   case SDL_EVENT_KEY_DOWN:
     if (is_alt_enter_event(event)) {
       set_display_mode(get_fullscreen() ? AURORA_DISPLAY_MODE_WINDOWED : AURORA_DISPLAY_MODE_BORDERLESS);
@@ -554,6 +598,7 @@ bool create_window(AuroraBackend backend) {
   SDL_SetWindowMinimumSize(g_window, 640, 480);
   g_displayMode.store(g_config.startFullscreen ? AURORA_DISPLAY_MODE_BORDERLESS : AURORA_DISPLAY_MODE_WINDOWED,
                       std::memory_order_release);
+  note_window_display_refresh();
 #if defined(_WIN32)
   install_window_proc_hook();
 #endif
@@ -1008,12 +1053,15 @@ void set_display_mode(AuroraDisplayMode mode) {
     const SDL_DisplayID target = fullscreen_target_display();
     const SDL_DisplayID display = target != 0 ? target : SDL_GetDisplayForWindow(g_window);
     const SDL_DisplayMode* desktop = display != 0 ? SDL_GetDesktopDisplayMode(display) : nullptr;
+    // The rate in use is capped by the fastest mode this display has, so the mode picked below matches it.
+    note_display_refresh(display, true);
     const uint32_t interpolationFps = aurora_get_frame_interpolation_fps();
     const float targetHz = interpolationFps > 60 ? static_cast<float>(interpolationFps) : 60.0f;
     SDL_DisplayMode closest{};
     if (desktop == nullptr ||
         !SDL_GetClosestFullscreenDisplayMode(display, desktop->w, desktop->h, targetHz, true, &closest)) {
       g_displayMode.store(currentMode, std::memory_order_release);
+      note_window_display_refresh();
       Log.warn("No exclusive fullscreen mode near {:.0f} Hz is available: {}", targetHz, SDL_GetError());
       return;
     }
@@ -1038,9 +1086,11 @@ void set_display_mode(AuroraDisplayMode mode) {
 
   if (!success) {
     g_displayMode.store(currentMode, std::memory_order_release);
+    note_window_display_refresh();
     Log.warn("Failed to change display mode: {}", SDL_GetError());
     return;
   }
+  note_window_display_refresh();
   g_nativeResizePending.store(true, std::memory_order_release);
   TRY_WARN(push_custom_event(CustomEvent::FutureResize), "Failed to queue fullscreen resize event: {}",
            SDL_GetError());

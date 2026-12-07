@@ -7,7 +7,10 @@
 #define BIT_64 0
 #endif
 
-#ifdef TARGET_PC
+// The GameCube typedefs are for the GameCube compiler only. On any other compiler, use the fixed-width types even when
+// TARGET_PC isn't defined (a tool that reads the code without its build, such as CodeQL's build-free scan), since
+// unsigned long is 64 bits on 64-bit Linux and macOS.
+#if defined(TARGET_PC) || !defined(__MWERKS__)
 #include <stdint.h>
 typedef int8_t s8;
 typedef int16_t s16;

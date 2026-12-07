@@ -2411,6 +2411,13 @@ uint32_t aurora_get_frame_interpolation_fps() {
   return 0;
 #endif
 }
+float aurora_get_frame_interpolation_display_hz() {
+#ifdef AURORA_ENABLE_GX
+  return aurora::gx::frame_interpolation_display_refresh();
+#else
+  return 0.0f;
+#endif
+}
 void aurora_request_frame_capture(uint32_t frame, const char* outputPath) {
   {
     std::lock_guard lock(aurora::g_captureMutex);

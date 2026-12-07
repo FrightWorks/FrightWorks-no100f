@@ -69,6 +69,7 @@ void aurora_get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnost
 
 // Generates transform-interpolated perspective frames between consecutive 60 Hz logical frames.
 // Supported targets are 0 (off), 120, 180 and 240. Guest simulation and VI timing are unchanged.
+// The rate in use is capped by the window's display: the highest of these it can show (off below 120 Hz).
 void aurora_set_frame_interpolation_fps(uint32_t targetFps);
 // V-Sync on (Fifo) or off (Immediate, else Mailbox); off by default.
 void aurora_set_vsync(bool enabled);
@@ -98,7 +99,10 @@ const char* aurora_get_hdr_display_name();
 // Calibration patches are independent of the live game-picture brightness.
 void aurora_set_hdr_calibration(const AuroraHdrCalibration* calibration);
 bool aurora_get_vsync();
+// The rate in use: the target above, capped by the display's refresh rate.
 uint32_t aurora_get_frame_interpolation_fps();
+// The refresh rate that cap comes from (the window's display; 0 = unknown, no cap).
+float aurora_get_frame_interpolation_display_hz();
 
 // Newly encountered GX pipelines compile on the bounded worker queue. Draws whose pipeline is not
 // ready are skipped rather than stalling submission, and pick it up once compilation finishes.

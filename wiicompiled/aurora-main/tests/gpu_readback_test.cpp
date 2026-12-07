@@ -1107,6 +1107,8 @@ int main(int argc, char** argv) {
   };
   const auto initialized = aurora_initialize(1, argv, &config);
   if (initialized.initializationStatus != AURORA_INITIALIZATION_SUCCESS) return 3;
+  // The tests below check 180 fps slot counts; the window's display would cap them on a monitor under 180 Hz.
+  gx::set_frame_interpolation_display_refresh(0.f);
   aurora_set_skip_unready_pipelines(true);
   aurora_set_guest_write_hooks(nullptr, [](const void*, size_t) {
     guestWrites.fetch_add(1, std::memory_order_release);

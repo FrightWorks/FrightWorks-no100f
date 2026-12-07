@@ -194,6 +194,57 @@ int main(int argc, char** argv) {
                      toml::find<std::string>(document, "future", "value") == "keep",
                      "HDR persistence changed manual intent or unrelated settings")) return 1;
         std::cout << "PASS HDR persistence and preservation of controller intent/custom bindings\n";
+
+        // Match my controller, with the launcher's rules (launcher/ControllerLayout.cs).
+        if (!Require(writeFixture(), "could not reinitialize fixture config for Match my controller")) return 1;
+        auto& config = RuntimeConfigFile::Mutable();
+        config.controllerLayout.reset();
+        config.autoControllerLayout.reset();
+        config.autoControllerLayoutValue.reset();
+        if (!Require(RuntimeConfigFile::AutoControllerLayout(), "no layout and no choice should match the controller"))
+            return 1;
+        config.controllerLayout = "gamecube";
+        if (!Require(!RuntimeConfigFile::AutoControllerLayout(), "a layout from before the setting is a choice by hand"))
+            return 1;
+        config.autoControllerLayout = true;
+        config.autoControllerLayoutValue = "gamecube";
+        if (!Require(!RuntimeConfigFile::ApplyDetectedControllerLayout(""), "no matching pads should change nothing"))
+            return 1;
+        if (!Require(RuntimeConfigFile::ApplyDetectedControllerLayout("xbox_original") &&
+                     RuntimeConfigFile::XboxOriginalLayout(), "an Xbox controller should pick the Xbox layout")) return 1;
+        {
+            const auto matched = toml::parse(expected.string());
+            if (!Require(toml::find<bool>(matched, "launcher", "auto_controller_layout") &&
+                         toml::find<std::string>(matched, "launcher", "auto_controller_layout_value") == "xbox_original" &&
+                         toml::find<std::string>(matched, "controller", "layout") == "xbox_original" &&
+                         toml::find<std::string>(matched, "controller", "a") == "north@30,east",
+                         "a matched layout was not saved as the launcher saves it")) return 1;
+        }
+        if (!Require(!RuntimeConfigFile::ApplyDetectedControllerLayout("xbox_original"),
+                     "the same controller again should change nothing")) return 1;
+        config.controllerLayout = "gamecube";  // changed without the setting, as an older F10 did
+        if (!Require(RuntimeConfigFile::ApplyDetectedControllerLayout("xbox_original") &&
+                     !RuntimeConfigFile::AutoControllerLayout() && !RuntimeConfigFile::XboxOriginalLayout() &&
+                     !toml::find<bool>(toml::parse(expected.string()), "launcher", "auto_controller_layout"),
+                     "a layout changed elsewhere should stop the matching and stay")) return 1;
+        if (!Require(!RuntimeConfigFile::ApplyDetectedControllerLayout("xbox_original"), "matching off changes nothing"))
+            return 1;
+        if (!Require(RuntimeConfigFile::SetAutoControllerLayout(true) && RuntimeConfigFile::AutoControllerLayout(),
+                     "switching Match my controller on failed")) return 1;
+        {
+            const auto on = toml::parse(expected.string());
+            if (!Require(toml::find<bool>(on, "launcher", "auto_controller_layout") &&
+                         toml::find<std::string>(on, "launcher", "auto_controller_layout_value") == "gamecube" &&
+                         toml::find<std::string>(on, "controller", "layout") == "gamecube",
+                         "switching it on should leave the launcher a last value it won't read as a change by hand"))
+                return 1;
+        }
+        if (!Require(!RuntimeConfigFile::ApplyDetectedControllerLayout("gamecube") &&
+                     RuntimeConfigFile::ApplyDetectedControllerLayout("xbox_original") &&
+                     RuntimeConfigFile::XboxOriginalLayout(), "matching after switching it on failed")) return 1;
+        if (!Require(RuntimeConfigFile::SetXboxOriginalLayout(false) && !RuntimeConfigFile::AutoControllerLayout(),
+                     "choosing a layout by hand should switch the matching off")) return 1;
+        std::cout << "PASS Match my controller\n";
     } else if (argc != 1) {
         std::cerr << "usage: runtime_config_tests [absolute portable fixture Config.toml]\n";
         return 1;

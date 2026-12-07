@@ -272,6 +272,33 @@ TEST(FrameInterpolationContract, RequiresStablePerspectiveDrawSequence) {
   resetInterpolation();
 }
 
+TEST(FrameInterpolationContract, DisplayRefreshCapsTheRate) {
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(0.f), 0u);
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(59.94f), 60u);
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(119.88f), 120u);
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(143.86f), 120u);
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(165.f), 120u);
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(179.f), 180u);
+  EXPECT_EQ(aurora::gx::interpolation_cap_for_refresh(239.76f), 240u);
+
+  aurora::gx::set_frame_interpolation_display_refresh(143.86f);
+  aurora::gx::set_frame_interpolation_fps(180);
+  EXPECT_EQ(aurora::gx::frame_interpolation_fps(), 120u);
+  aurora::gx::set_frame_interpolation_fps(120);
+  EXPECT_EQ(aurora::gx::frame_interpolation_fps(), 120u);
+  // The window moves to a faster display: back to the configured rate, and down again on a slower one.
+  aurora::gx::set_frame_interpolation_fps(180);
+  aurora::gx::set_frame_interpolation_display_refresh(240.f);
+  EXPECT_EQ(aurora::gx::frame_interpolation_fps(), 180u);
+  aurora::gx::set_frame_interpolation_display_refresh(60.f);
+  EXPECT_EQ(aurora::gx::frame_interpolation_fps(), 0u);
+  // An unknown refresh rate caps nothing.
+  aurora::gx::set_frame_interpolation_display_refresh(0.f);
+  EXPECT_EQ(aurora::gx::frame_interpolation_fps(), 180u);
+
+  aurora::gx::set_frame_interpolation_fps(0);
+}
+
 TEST(FrameInterpolationContract, DecomposesRotationScaleAndTranslation) {
   const aurora::Mat3x4<float> previous{
       {1.0f, 0.0f, 0.0f, 0.0f},

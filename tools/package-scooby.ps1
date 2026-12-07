@@ -1,35 +1,54 @@
-# Assembles dist\FrightWorks: one exe on top (the launcher, named "FrightWorks.exe"), README.txt, and
-# data\ with the game's runtime files. No disc data and no HD texture pack in the package (packs are an opt-in launcher
-# download, launcher\TexturePacks.cs).
+# Assembles dist\FrightWorks: one exe on top (the game's helper, "FrightWorks-No100F.exe": it starts the game and runs its file
+# jobs; tools\build-helper.ps1), README.txt, recomplauncher.json (for RecompLauncher), and data\ with the game's runtime files
+# and its profile for the FrightWorks Launcher (game.json and achievements.inc, launcher\GameProfile.cs). No disc data and no HD
+# texture pack in the package (packs are an opt-in download, launcher\TexturePacks.cs). The FrightWorks Launcher is released
+# from its own repo; it installs, updates and starts this game through the installer below.
 #   powershell -ExecutionPolicy Bypass -File tools\package-scooby.ps1 [-Build] [-Zip]
 #   powershell -ExecutionPolicy Bypass -File tools\package-scooby.ps1 -Installer [-Version <v>] [-Feed <dir>] [-NoDownload]
 # -Build first rebuilds the game (build-no100f.ps1, without -SkipTools: the pinned dependencies are brought up to date
-# first, so a changed pin is picked up) and the launcher.
-# -Zip also writes dist\FrightWorks.zip from a clean copy (never the player's disc, saves or settings).
+# first, so a changed pin is picked up) and the helper.
+# -Zip also writes dist\FrightWorks-<ver>-Windows-x64.zip, the release's zip under its release name, from a clean copy
+# (never the player's disc, saves or settings). The system and processor in the name are how RecompLauncher picks a
+# release file; frightworks.dev finds it with the zipPattern in FrightWorks-site (src/content/games/no100f.md).
 # Updating dist in place only replaces program files: data\Disc and data\UserData (saves, Config.toml, mods) are kept,
-# so a disc set up there by the launcher survives a repackage. An old Play\ layout is moved into data\ first.
+# so a disc set up there by the launcher survives a repackage. An old Play\ layout is moved into data\ first, and the old
+# launcher exe (FrightWorks-No100F-Launcher.exe, before the helper) is removed.
 # -Installer packs the same program files, without the portable marker, with Velopack (vpk, fetched into dist\.vpk) into
 # -Feed (default dist\installer): FrightWorks-win-Setup.exe, the full package, a delta from the previous release, and
-# releases.win.json, which the installed launcher reads from GitHub Releases. It first downloads the latest GitHub
+# releases.win.json, which the FrightWorks Launcher reads from GitHub Releases. The package id stays FrightWorks, so an
+# install from an older release (the game's own launcher on top) updates to this one. It first downloads the latest GitHub
 # release's package into the feed so the delta can be made (-NoDownload: use what the feed holds, for a local test feed).
-# -Version defaults to <Version> in the launcher's .csproj. Uploading is a separate step (docs/testing.md).
+# -Version (the zip's name and the installer's version) defaults to <Version> in version.props. Uploading is a
+# separate step (docs/testing.md).
 [CmdletBinding()] param([switch]$Build, [switch]$Zip, [switch]$Installer, [string]$Version, [string]$Feed, [switch]$NoDownload)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$launcher = "$root\launcher\publish\FrightWorks.exe"
-$VpkVersion = '1.2.161'  # keep in step with the Velopack PackageReference in the launcher's .csproj
+$helper = "$root\launcher\helper\publish\FrightWorks-No100F.exe"
+$VpkVersion = '1.2.161'  # keep in step with the Velopack PackageReference in the launcher's helper\FrightWorks.Helper.csproj
+if (-not $Version) {
+    $Version = ([xml](Get-Content -Raw "$root\version.props")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+}
 $RepoUrl = 'https://github.com/FrightWorks/FrightWorks-no100f'
-if ($Build) { & "$PSScriptRoot\build-no100f.ps1"; & "$PSScriptRoot\build-launcher.ps1" }
-elseif (-not (Test-Path -LiteralPath $launcher)) { & "$PSScriptRoot\build-launcher.ps1" }
+if ($Build) { & "$PSScriptRoot\build-no100f.ps1"; & "$PSScriptRoot\build-helper.ps1" }
+elseif (-not (Test-Path -LiteralPath $helper)) { & "$PSScriptRoot\build-helper.ps1" }
+# The game's profile for the FrightWorks Launcher: game.json and the achievement list it names.
+$gameProfile = Get-Content -Raw "$root\launcher-game\game.json" | ConvertFrom-Json
+$achievements = if ($gameProfile.achievements) { Join-Path $root $gameProfile.achievements } else { $null }
 
 # Program files only: what a new download replaces. -Installed: no portable marker (the game then keeps the player's
 # files in %LOCALAPPDATA%\FrightWorks-Data and Saved Games\FrightWorks), no UserData, no zip README.
 function Stage([string]$to, [switch]$Installed) {
     New-Item -ItemType Directory -Force "$to\data" | Out-Null
     if (-not $Installed) { New-Item -ItemType Directory -Force "$to\data\UserData\mods" | Out-Null }
-    Copy-Item -LiteralPath $launcher -Destination "$to\FrightWorks.exe" -Force
-    if (-not $Installed) { Copy-Item -LiteralPath "$PSScriptRoot\package-README.txt" -Destination "$to\README.txt" -Force }
-    $files = 'FrightWorks Game.exe', '*.dll', 'dsp_coef.bin', 'initial_pipeline_cache.db'
+    Copy-Item -LiteralPath $helper -Destination "$to\FrightWorks-No100F.exe" -Force
+    Copy-Item -LiteralPath "$root\launcher-game\game.json" -Destination "$to\data\game.json" -Force
+    if ($achievements) { Copy-Item -LiteralPath $achievements -Destination "$to\data\achievements.inc" -Force }
+    if (-not $Installed) {
+        Copy-Item -LiteralPath "$PSScriptRoot\package-README.txt" -Destination "$to\README.txt" -Force
+        # RecompLauncher reads it from the top of the zip, beside the program, to install, set up and start the game.
+        Copy-Item -LiteralPath "$root\recomplauncher.json" -Destination "$to\recomplauncher.json" -Force
+    }
+    $files = 'FrightWorks-No100F-Game.exe', '*.dll', 'dsp_coef.bin', 'initial_pipeline_cache.db'
     if (-not $Installed) { $files += 'portable.txt' }
     foreach ($f in $files) {
         if (Test-Path "$root\Play\$f") { Copy-Item "$root\Play\$f" "$to\data" -Force }
@@ -53,6 +72,7 @@ if (Test-Path "$dist\Play") {
     Remove-Item -Recurse -Force "$dist\Play", "$dist\Disc" -ErrorAction SilentlyContinue
     Remove-Item -Force "$dist\Scooby-Doo Refrightened Launcher.exe" -ErrorAction SilentlyContinue
 }
+Remove-Item -Force "$dist\FrightWorks-No100F-Launcher.exe" -ErrorAction SilentlyContinue  # the exe on top before the helper
 Stage $dist
 $size = [math]::Round((Get-ChildItem -LiteralPath $dist -Recurse -File | ? FullName -notmatch '\\data\\(Disc|UserData)\\' | Measure-Object Length -Sum).Sum / 1MB)
 Write-Host "DONE: $dist ($size MB of program files; data\Disc and data\UserData left as they were)"
@@ -63,8 +83,9 @@ if ($Zip) {
     # Entries with forward slashes (Compress-Archive in Windows PowerShell 5.1 writes backslashes, which some
     # unzip tools reject).
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-    $zipPath = "$root\dist\FrightWorks.zip"
+    $zipPath = "$root\dist\FrightWorks-$Version-Windows-x64.zip"
     Remove-Item -LiteralPath $zipPath -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath "$root\dist\FrightWorks.zip" -ErrorAction SilentlyContinue  # the name before v1.3.0
     $archive = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
     try {
         $base = Split-Path $clean
@@ -75,12 +96,9 @@ if ($Zip) {
         $archive.CreateEntry('FrightWorks/data/UserData/mods/') | Out-Null  # keep the empty mods folder
     } finally { $archive.Dispose() }
     Remove-Item -Recurse -Force (Split-Path $clean)
-    Write-Host "DONE: $root\dist\FrightWorks.zip"
+    Write-Host "DONE: $zipPath"
 }
 if ($Installer) {
-    if (-not $Version) {
-        $Version = ([xml](Get-Content -Raw "$root\launcher\FrightWorks.Launcher.csproj")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-    }
     if (-not $Feed) { $Feed = "$root\dist\installer" }
     New-Item -ItemType Directory -Force $Feed | Out-Null
     # The title names the shortcuts and the uninstall entry: no ':' (on NTFS "A: B.lnk" becomes a stream of a file "A").
@@ -101,7 +119,7 @@ if ($Installer) {
         & $vpk download github --repoUrl $RepoUrl --outputDir $Feed
         if ($LASTEXITCODE -ne 0) { throw "vpk download github failed" }
     }
-    & $vpk pack --packId FrightWorks --packVersion $Version --packDir $clean --mainExe FrightWorks.exe --runtime win-x64 `
+    & $vpk pack --packId FrightWorks --packVersion $Version --packDir $clean --mainExe FrightWorks-No100F.exe --runtime win-x64 `
         --packTitle FrightWorks --packAuthors Loneranger419 --icon "$root\launcher\frightworks.ico" `
         --noPortable --outputDir $Feed
     if ($LASTEXITCODE -ne 0) { throw "vpk pack failed" }
