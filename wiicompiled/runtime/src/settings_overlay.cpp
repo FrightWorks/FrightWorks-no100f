@@ -2799,6 +2799,7 @@ void DrawSetupPage() {
 // The controller's file browser (file_browser.h) in place of the setup screen's page: the drives are the header's tabs.
 // Rows in FileBrowser::View's order.
 void DrawBrowserPage() {
+    if (MenuRows::SecondPressed()) FileBrowser::Up();  // X; Backspace is read from its event (HandleSdlEvent)
     const FileBrowser::View& view = FileBrowser::Current();
     if (const int row = FileBrowser::TakeSelectRow(); row >= 0) MenuRows::Select(row);
     MenuRows::Section(view.title.c_str());
@@ -3288,11 +3289,10 @@ void DrawTopBar() {
         // While a texture pack is carried its row has the buttons (B puts it back): the page's own wait.
         // The setup screen has one page and stays open: Y (Quit) is its only button besides the rows'.
         if (input && browser) {
-            // A opens or chooses (the rows), X goes up a folder, B backs out, the shoulders switch drives.
-            if (MenuRows::Pressed(ImGuiKey_GamepadFaceRight)) {
+            // A opens or chooses (the rows), X or Backspace go up a folder (DrawBrowserPage, HandleSdlEvent), B backs out,
+            // the shoulders switch drives.
+            if (MenuRows::Pressed(ImGuiKey_NavGamepadCancel)) {
                 FileBrowser::Cancel();
-            } else if (MenuRows::Pressed(ImGuiKey_GamepadFaceLeft) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
-                FileBrowser::Up();
             } else if (MenuRows::Pressed(ImGuiKey_GamepadL1) || MenuRows::Pressed(ImGuiKey_Q) ||
                        MenuRows::Pressed(ImGuiKey_PageUp)) {
                 FileBrowser::StepTab(-1);
@@ -3886,6 +3886,11 @@ void HandleEvents(const AuroraEvent* events) noexcept {
             g_audioMuted = !g_audioMuted;
             AudioBackend::Instance().SetMuted(g_audioMuted);
             RuntimeConfigFile::SetAudioMuted(g_audioMuted);
+        }
+        // The controller's browser: Backspace goes up a folder (ImGui doesn't get it here).
+        if (!g_rebind.active && g_setupScreen && FileBrowser::IsOpen() && !g_exitPromptOpen && !g_confirm.open &&
+            IsToggleKey(ev->sdl, SDL_SCANCODE_BACKSPACE)) {
+            FileBrowser::Up();
         }
         // Escape is the game's + (its pause menus, Keybinds); here it only closes the F10 bar
         // or the quit prompt.

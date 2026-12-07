@@ -368,6 +368,8 @@ void Release() {
 
 bool Pressed(ImGuiKey key, bool repeat) { return KeyPressed(key, repeat ? kMoveRepeat : ImGuiInputFlags_None); }
 
+bool SecondPressed() { return s.input && s.second; }
+
 bool PadInput() { return s.pad; }
 void SetPadInput(bool pad) { s.pad = pad; }
 

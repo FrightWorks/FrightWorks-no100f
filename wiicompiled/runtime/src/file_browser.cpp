@@ -76,9 +76,11 @@ bool Within(const fs::path& path, const fs::path& root) {
     return p[r.size()] == '/' || p[r.size()] == '\\';
 }
 
-// Hidden and system folders and files (AppData, $Recycle.Bin; on Linux the dot files).
+// Hidden and system folders and files (AppData, $Recycle.Bin), and the dot files (.ssh, .vscode: hidden on Linux, and
+// tools' own folders on Windows).
 bool Hidden(const fs::path& path) {
 #if defined(_WIN32)
+    if (const std::wstring name = path.filename().wstring(); !name.empty() && name[0] == L'.') return true;
     const DWORD attributes = GetFileAttributesW(path.c_str());
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0;
 #else
