@@ -51,15 +51,17 @@ All of them are on the [latest release](https://github.com/FrightWorks/FrightWor
 
 | Download | For | What to know |
 | --- | --- | --- |
-| [`FrightWorks-win-Setup.exe`](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe) | Windows, installed | No admin rights. Updates itself |
+| [FrightWorks Launcher](https://github.com/FrightWorks/FrightWorks-launcher/releases/latest) | Windows and Linux | One launcher for every FrightWorks game: installs, updates and starts them, with all their settings ([details](docs/playing.md#installing)) |
+| [`FrightWorks-win-Setup.exe`](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks-win-Setup.exe) | Windows, installed | No admin rights. The FrightWorks Launcher finds it and keeps it up to date |
 | `FrightWorks-<version>-Windows-x64.zip` | Windows, portable | Unzip anywhere; everything stays in that folder |
-| [`FrightWorks.AppImage`](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage) | Linux (beta) | `chmod +x` it and run it. Updates itself |
-| `FrightWorks-<version>-Linux-x64.tar.gz` | Linux (beta), portable | Extract it and run `./FrightWorks` in the `FrightWorks` folder |
+| [`FrightWorks.AppImage`](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest/download/FrightWorks.AppImage) | Linux (beta) | `chmod +x` it and run it |
+| `FrightWorks-<version>-Linux-x64.tar.gz` | Linux (beta), portable | Extract it and run `./FrightWorks-No100F` in the `FrightWorks` folder |
 | [RecompLauncher](https://recomplauncher.com/game/frightworks-no100f) | Windows and Linux | Installs and updates the portable build, sets up your disc and starts the game ([details](docs/playing.md#installing)) |
 
 ### 3. Play
 
-Open **FrightWorks** and press **Play**. The first time, it asks for your disc image.
+Open **FrightWorks** (or the FrightWorks Launcher, which shows the game once it's installed, and press **Play**). The
+first time, the game asks for your disc image.
 
 - Windows may warn about an unknown publisher, because the setup isn't code-signed: **More info** > **Run anyway**.
 - Coming from an earlier version or from Refrightened? Your saves and settings
