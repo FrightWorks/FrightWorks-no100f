@@ -14,7 +14,7 @@
     }
   ],
   "prepare": {
-    "program": ["FrightWorks-No100F-Launcher.exe", "FrightWorks-No100F-Launcher"],
+    "program": ["FrightWorks-No100F.exe", "FrightWorks-No100F"],
     "args": ["--prepare", "--game={input:game}"],
     "label": "Unpacking your disc and setting up the game",
     "done": ["{install}/data/Disc/DATA/sys/main.dol"],
