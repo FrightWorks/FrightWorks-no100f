@@ -92,6 +92,11 @@ Open **FrightWorks** and press **Play**. The first time, it asks for your disc i
 - **Mods:** ones that replace game files or textures, and [patch mods](docs/mod-patches.md) that add things to a level
   without sharing game data
 - **Saves:** GameCube memory-card saves; saves from Refrightened and earlier versions are brought over
+- **Achievements:** unlocked as you play, listed in the launcher and in game (F10); RecompLauncher shows them too
+- **Speedrun timer:** speedrun.com's categories, splits at each boss, and an overlay with the time without loads
+- **Discord status:** the level you're in and your progress, while the Discord app runs (can be switched off)
+- **No launcher needed:** started on its own, the game sets your disc up and F10 has every setting, the texture packs,
+  discs and mods, which a controller can browse for
 - **Extras:** the Xbox version's Creeper window animation in the Mystic Manor courtyard; holiday events that follow the
   real date, or pick one (or confetti fireworks); skip the intro movies
 - **Fixed:** 3D sounds pan to the correct side (the original game had left and right swapped)

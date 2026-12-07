@@ -4,7 +4,7 @@
   "source": "events",
   "console": "gc",
   "copies": ["GIHE78"],
-  "versions": ">=1.2.1",
+  "versions": ">=1.3.0",
   "achievements": [
     {"id": 1, "title": "Where Are We, Anyway?", "description": "Obtain the Map.", "points": 5, "event": "powerup-map"},
     {"id": 2, "title": "Can You Dig It?", "description": "Obtain the Shovel.", "points": 5, "event": "powerup-shovel"},
