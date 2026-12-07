@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <mutex>
@@ -96,7 +97,12 @@ Camera g_camera;
 //                                 replace it; the disc's colour multiplies it; none or missing: a drawn disc)
 //   stars DENSITY                (0 to about 0.1)
 constexpr size_t kMaxRelightLights = 32;
-constexpr float kLampGlobeCentreForLight = 3.5f;  // a lamp's light: this far above its ground
+// A Reimagined lamp's globe (bottom and top above its ground; drawn by push_lamp_globe) and its light, inside the globe
+// about where it is widest.
+constexpr float kLampGlobeBottom = 3.18f;
+constexpr float kLampGlobeTop = 3.92f;
+constexpr float kLampLightHeight = 3.5f;
+static_assert(kLampGlobeBottom < kLampLightHeight && kLampLightHeight < kLampGlobeTop, "a lamp's light is in its globe");
 struct RelightLight {
   float pos[3];
   float radius;
@@ -151,18 +157,18 @@ std::mutex g_relightPathMutex;
 std::string g_relightPath;
 bool g_relightPathSet = false;
 
-RelightScene load_relight_scene() {
-    RelightScene s;
+std::string chosen_relight_path() {
     std::string chosen;
-    {
-      std::lock_guard lock(g_relightPathMutex);
-      if (g_relightPathSet) chosen = g_relightPath;
-    }
-    if (chosen.empty()) {
-      const char* env = std::getenv("NO100F_REIMAGINED");
-      if (env == nullptr || *env == '\0') env = std::getenv("NO100F_RELIGHT");
-      if (env != nullptr && !g_relightPathSet) chosen = env;
-    }
+    std::lock_guard lock(g_relightPathMutex);
+    if (g_relightPathSet) return g_relightPath;
+    const char* env = std::getenv("NO100F_REIMAGINED");
+    if (env == nullptr || *env == '\0') env = std::getenv("NO100F_RELIGHT");
+    if (env != nullptr) chosen = env;
+    return chosen;
+}
+
+RelightScene load_relight_scene(const std::string& chosen) {
+    RelightScene s;
     if (chosen.empty()) {
       return s;
     }
@@ -268,7 +274,7 @@ RelightScene load_relight_scene() {
     std::fclose(f);
     for (const auto& l : s.lamps) {  // each lamp's light, in its globe
       if (s.lights.size() >= kMaxRelightLights - 1) break;  // the last slot is the campfire's
-      s.lights.push_back({{l[0], l[1] + kLampGlobeCentreForLight, l[2]}, s.lampRadius,
+      s.lights.push_back({{l[0], l[1] + kLampLightHeight, l[2]}, s.lampRadius,
                           {s.lampColor[0], s.lampColor[1], s.lampColor[2]}, true});
     }
     s.loaded = true;
@@ -278,11 +284,40 @@ RelightScene load_relight_scene() {
     return s;
 }
 
-// The light file as last loaded. A reload (dev menu "relight reload") replaces it; the old one is kept (never freed),
-// so a reader on another thread keeps a valid scene.
+// The light file as last loaded. Scenes are never freed: a reader on another thread may still hold the one it took, and
+// the GPU caches below (props, globes, the moon's picture) tell scenes apart by address. So a scene is kept per file and
+// used again while the file is unchanged (same size and time): changing levels back and forth adds none, only a reload
+// (dev menu "reimagined reload") or an edited file does.
 std::atomic<const RelightScene*> g_relightScene{nullptr};
 std::atomic_bool g_relightOn{true};
 std::atomic_uint g_relightGeneration{1};
+
+struct LoadedScene {
+  std::string path;
+  std::filesystem::file_time_type time;
+  std::uintmax_t size = 0;
+  const RelightScene* scene = nullptr;
+};
+std::mutex g_loadedScenesMutex;
+std::vector<LoadedScene> g_loadedScenes;
+
+// The scene for the light file chosen now: the one kept for it while the file is unchanged, unless `reload`.
+const RelightScene* scene_for_chosen_file(bool reload) {
+  const std::string path = chosen_relight_path();
+  std::error_code ec;
+  const auto time = path.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(path, ec);
+  const std::uintmax_t size = path.empty() || ec ? 0 : std::filesystem::file_size(path, ec);
+  if (ec) {  // missing or unreadable: never kept, so the file is looked for again next time
+    return new RelightScene(load_relight_scene(path));
+  }
+  std::lock_guard lock(g_loadedScenesMutex);
+  auto it = std::find_if(g_loadedScenes.begin(), g_loadedScenes.end(), [&](const LoadedScene& s) { return s.path == path; });
+  if (it != g_loadedScenes.end() && !reload && it->time == time && it->size == size) return it->scene;
+  const RelightScene* scene = new RelightScene(load_relight_scene(path));
+  if (it == g_loadedScenes.end()) g_loadedScenes.push_back({path, time, size, scene});
+  else *it = {path, time, size, scene};
+  return scene;
+}
 
 const RelightScene& relight_scene() {
   const RelightScene* scene = g_relightScene.load(std::memory_order_acquire);
@@ -291,7 +326,7 @@ const RelightScene& relight_scene() {
     std::lock_guard lock(mutex);
     scene = g_relightScene.load(std::memory_order_acquire);
     if (scene == nullptr) {
-      scene = new RelightScene(load_relight_scene());
+      scene = scene_for_chosen_file(false);
       g_relightScene.store(scene, std::memory_order_release);
     }
   }
@@ -300,16 +335,15 @@ const RelightScene& relight_scene() {
 
 struct RelightParams {
   std::array<float, 4> moonDir;   // view space, toward the moon; w = 1 when there is a moon
-  std::array<float, 4> moonColor;
+  std::array<float, 4> moonColor; // w = how dark its shadows are ("moonshadow")
   std::array<float, 4> ambient;
-  std::array<float, 4> info;      // light count, fade near, fade far
+  std::array<float, 4> info;      // light count, fade near, fade far, shadow-only view
   std::array<std::array<float, 4>, 4> shadow; // view space to shadow clip space (rows)
   std::array<float, 4> shadowInfo; // on, size, normal offset (units), bias (depth)
   std::array<float, 4> firePos;    // view space; w = 1 when there is a fire
   std::array<float, 4> fireInfo;   // size, unused, time (s), flicker
   std::array<float, 4> fireUp;     // world up in view space
   std::array<float, 4> fireEast;   // world +x in view space
-  std::array<float, 4> extra;      // moon shadow strength, unused
   std::array<std::array<float, 4>, kMaxLampShadows * 4> lampShadow;  // each: view space to its map's clip (rows)
   std::array<float, 4> lampInfo;   // map size, near, bias (units), tan(half the view)
   std::array<std::array<float, 4>, kMaxRelightLights * 2> lights; // (view pos, radius), (colour, 0)
@@ -453,7 +487,6 @@ struct Relight {
     fire_info: vec4f,
     fire_up: vec4f,
     fire_east: vec4f,
-    extra: vec4f,
     lamp_shadow: array<vec4f, 16>,
     lamp_info: vec4f,
     lights: array<vec4f, 64>,
@@ -780,7 +813,7 @@ fn light_at(p: vec2i) -> vec3f {
     if (relight.moon_dir.w > 0.0) {
         let facing = max(dot(n, relight.moon_dir.xyz), 0.0);
         if (facing > 0.0) {
-            light += relight.moon_color.rgb * facing * mix(1.0, moon_shadow(c, n), relight.extra.x);
+            light += relight.moon_color.rgb * facing * mix(1.0, moon_shadow(c, n), relight.moon_color.w);
         }
     }
     let count = i32(relight.info.x);
@@ -1218,13 +1251,13 @@ void set_relight_file(const std::string& path) noexcept {
     g_relightPath = path;
     g_relightPathSet = true;
   }
-  g_relightScene.store(new RelightScene(load_relight_scene()), std::memory_order_release);
+  g_relightScene.store(scene_for_chosen_file(false), std::memory_order_release);
   g_relightGeneration.fetch_add(1, std::memory_order_relaxed);
 }
 
 void set_relight(int mode) noexcept {
   if (mode == 2) {
-    g_relightScene.store(new RelightScene(load_relight_scene()), std::memory_order_release);
+    g_relightScene.store(scene_for_chosen_file(true), std::memory_order_release);
   } else {
     g_relightOn.store(mode != 0, std::memory_order_relaxed);
   }
@@ -1707,9 +1740,8 @@ std::vector<PropVertex> campfire_mesh(const RelightScene& scene) {
 
 // ---- Reimagined lamps: 1960s mercury-vapour post-tops ("lamp X GROUND_Y Z"). A fluted cast pole on a plinth, a
 // fitter, a ribbed acorn globe and a cap with a finial, 4 units tall. The metal is drawn with the props (lit by the
-// stage); the globe glows: drawn after the relighting, unlit, and again into the bloom's light target.
-constexpr float kLampGlobeBottom = 3.18f;
-constexpr float kLampGlobeTop = 3.92f;
+// stage); the globe glows: drawn after the relighting, unlit, and again into the bloom's light target. Its height:
+// kLampGlobeBottom, kLampGlobeTop (with the light's, at the top of the file).
 
 float lamp_globe_radius(float t) {  // t 0..1 up the globe: narrow at the fitter, widest 40% up, a point at the top
   return 0.21f * std::pow(std::max(std::sin(3.14159265f * (0.18f + 0.8f * t)), 0.f), 0.7f);
@@ -2470,12 +2502,12 @@ void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color,
       rp.moonDir[3] = 1.f;
     }
     std::copy(scene.moonColor, scene.moonColor + 3, rp.moonColor.begin());
+    rp.moonColor[3] = scene.moonShadowStrength;
     std::copy(scene.ambient, scene.ambient + 3, rp.ambient.begin());
     rp.info[0] = static_cast<float>(scene.lights.size());
     rp.info[1] = scene.fadeNear;
     rp.info[2] = scene.fadeFar;
     rp.info[3] = mode == 6 ? 1.f : 0.f;
-    rp.extra = {scene.moonShadowStrength, 0.f, 0.f, 0.f};
     lamp_shadow_targets(samples, false);  // bound even when the frame has none
     for (uint32_t k = 0; k < camera.lampShadowCount; ++k)
       for (int r = 0; r < 4; ++r)
