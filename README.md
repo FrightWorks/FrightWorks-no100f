@@ -135,8 +135,6 @@ development) and [Mystery Mayhem](https://frightworks.dev/games/mystery-mayhem/)
 - [Patch mod format](docs/mod-patches.md)
 - Using an AI agent? Have it read [`.agents/REPO.md`](.agents/REPO.md) first: the repo's rules and how to test.
 
-> **Artists wanted:** the launcher needs new art in the style of the original show. [Details](docs/launcher-art.md).
-
 ## Credits
 
 | Who | For |

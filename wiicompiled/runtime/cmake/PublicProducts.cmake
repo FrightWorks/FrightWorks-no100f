@@ -348,8 +348,8 @@ recomp_configure_product(WiiCompiled)
 target_precompile_headers(WiiCompiled PRIVATE
     "${RECOMP_RUNTIME_SOURCE_DIR}/include/recomp_pch.h")
 if(RECOMP_PLATFORM_WINDOWS)
-    # The app icon (tools/launcher-art/make_launcher_art.py --icon): Explorer, the taskbar and, through SDL's
-    # default of the executable's first icon, the game window.
+    # The app icon (FrightWorks-launcher, tools/launcher-art/make_launcher_art.py --icon): Explorer, the taskbar and,
+    # through SDL's default of the executable's first icon, the game window.
     enable_language(RC)
     file(TO_CMAKE_PATH "${RECOMP_RUNTIME_SOURCE_DIR}/assets/icon/frightworks.ico" RECOMP_APP_ICON)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc" "1 ICON \"${RECOMP_APP_ICON}\"\n")

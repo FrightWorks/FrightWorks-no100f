@@ -27,8 +27,7 @@
   "help": [
     "Play testing and feedback on the game, the launcher and the project as a whole",
     "Testing on Steam Deck, so it can be added to the supported platforms",
-    "Testing on Linux",
-    "Launcher art in the style of the original show"
+    "Testing on Linux"
   ],
   "tags": ["widescreen", "60fps", "hd-textures", "hdr", "controller", "launcher"],
   "notes": "Continues Scooby-Doo: Refrightened by JosiahG, split off at its v1.0.2 (version numbers carry on). Up to 4K in true widescreen, 30 or 60 fps, MSAA, HDR, motion blur and ink outlines, optional HD texture packs from the launcher, remappable pads with matching button prompts and an optional original Xbox layout. Needs the player's own USA Rev 1 disc; no game data is included. GPL-3.0."
