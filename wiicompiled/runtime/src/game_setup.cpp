@@ -44,7 +44,7 @@ struct Shared {
     std::optional<bool> replaceAnswer;                    // to "replace it?", taken by Run
     std::string replaceZip;                               // the zip whose mod is there already
     bool back = false;                                    // Back to the game
-    SDL_Process* job = nullptr;                           // the launcher program at work
+    SDL_Process* job = nullptr;                           // the helper at work
 };
 
 // Never freed: a job's thread may still be finishing while the game exits.
@@ -103,7 +103,7 @@ void ShowDialog(Pick pick) {
     });
 }
 
-// Runs a launcher program job: its "progress <0..1> <text>" lines go to the state; any other line it prints is kept
+// Runs a helper job: its "progress <0..1> <text>" lines go to the state; any other line it prints is kept
 // (without an "error " or "note " in front), the last for an error. Its exit code, or -1 when it didn't start.
 int RunJob(const std::vector<std::string>& args, std::string& said, std::string* note = nullptr) {
     const auto process = [](SDL_Process* running) {
@@ -151,17 +151,17 @@ void Finish(int code, const std::string& said, const char* fallback, bool readyO
     if (code == 0) {
         state.ready = readyOnSuccess;
     } else {
-        state.error = code == -1 ? "The launcher program couldn't be started." : !said.empty() ? said : fallback;
+        state.error = code == -1 ? "The game's helper (FrightWorks-No100F) couldn't be started." : !said.empty() ? said : fallback;
     }
 }
 
-// The launcher program copies the game out of the image (launcher/Prepare.cs): "progress" lines, then exit code 0, or a
+// The helper copies the game out of the image (launcher/Prepare.cs): "progress" lines, then exit code 0, or a
 // line saying what went wrong and 1 (an error), 2 (the image is incomplete) or 3 (not the right disc).
 void PrepareDisc(const std::string& image) {
     RT_LOGF(RT_TAG_RUNTIME, "setup: preparing %s\n", image.c_str());
     std::string said;
     const int code = RunJob({"--prepare", "--game=" + image}, said);
-    RT_LOGF(RT_TAG_RUNTIME, "setup: the launcher program ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
+    RT_LOGF(RT_TAG_RUNTIME, "setup: the helper ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
     Finish(code, said, "Setting up the disc failed.", true);
 }
 
@@ -171,7 +171,7 @@ void AddExtras(const std::string& image) {
     std::string said, note;
     const int code = RunJob({"--extras", "add", UserData(), RuntimeConfigFile::PathToUtf8(RuntimeConfigFile::ResolvedDvdRoot()), image},
                             said, &note);
-    RT_LOGF(RT_TAG_RUNTIME, "setup: the launcher program ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
+    RT_LOGF(RT_TAG_RUNTIME, "setup: the helper ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
     {
         std::lock_guard lock(S().mutex);
         S().state.note = code == 0 ? note : std::string();
@@ -190,7 +190,7 @@ void RemoveExtrasJob() {
 
 std::string DvdRoot() { return RuntimeConfigFile::PathToUtf8(RuntimeConfigFile::ResolvedDvdRoot()); }
 
-// The launcher program's mods jobs (launcher/ModJobs.cs): lists the mods, building their level patches first; `zip`:
+// The helper's mods jobs (launcher/ModJobs.cs): lists the mods, building their level patches first; `zip`:
 // adds that mod before (replacing one of its name with `replace`). The list it prints replaces the page's.
 void ModsJob(std::string zip, bool replace) {
     std::vector<std::string> args{"--mods", zip.empty() ? "list" : "add", UserData(), DvdRoot()};
@@ -231,7 +231,7 @@ void ModsJob(std::string zip, bool replace) {
         state.replaceMod = exists;
         S().replaceZip = zip;
     } else {
-        state.error = code == -1 ? "The launcher program couldn't be started." : !said.empty() ? said : "The mods couldn't be read.";
+        state.error = code == -1 ? "The game's helper (FrightWorks-No100F) couldn't be started." : !said.empty() ? said : "The mods couldn't be read.";
     }
 }
 

@@ -17,8 +17,8 @@ After a pull that moves the launcher, `git submodule update` brings `launcher/` 
 Windows 10/11 x64 with Python 3.8 or newer and Git. The build downloads its own toolchain into the repo.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-launcher.ps1
-& "launcher\publish\FrightWorks-No100F-Launcher.exe" --extract "C:\path\to\game.iso" Disc\DATA
+powershell -ExecutionPolicy Bypass -File tools\build-helper.ps1
+& "launcher\helper\publish\FrightWorks-No100F.exe" --extract "C:\path\to\game.iso" Disc\DATA
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1
 powershell -ExecutionPolicy Bypass -File tools\package-scooby.ps1 -Zip          # or -Installer (Velopack)
 ```
@@ -51,6 +51,6 @@ them by those names). These packages build SDL3 for X11 only.
 
 ```sh
 tools/build-no100f-linux.sh /path/to/game.iso   # extracts the disc the first time, then builds the game into Play/
-tools/build-launcher.sh                         # the launcher: launcher/publish/FrightWorks-No100F-Launcher
-launcher/publish/FrightWorks-No100F-Launcher                    # or start the game directly: "Play/FrightWorks-No100F-Game"
+tools/build-helper.sh                           # the game's helper: launcher/helper/publish/FrightWorks-No100F
+Play/FrightWorks-No100F-Game                    # start the game
 ```

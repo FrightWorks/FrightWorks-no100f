@@ -95,4 +95,4 @@ status "copied to $play/FrightWorks-No100F-Game"
 # launcher downloads one when the player chooses it (2026-11-24).
 step stage-assets python3 "$root/tools/stage-assets.py" --game-dir "$play"
 grep -E '^(Removed|Button icons|WARNING)' "$logs/stage-assets.log" | while IFS= read -r line; do status "$line"; done || true
-status "DONE: run $play/FrightWorks-No100F-Game (or the launcher: tools/build-launcher.sh)"
+status "DONE: run $play/FrightWorks-No100F-Game (and the game's helper: tools/build-helper.sh)"

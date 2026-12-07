@@ -55,7 +55,7 @@ std::vector<std::string> Split(const std::string& line, char separator) {
     }
 }
 
-// Runs the launcher program's texture pack job; every line it prints goes to `line`. Its exit code, or -1 when it didn't
+// Runs the helper's texture pack job; every line it prints goes to `line`. Its exit code, or -1 when it didn't
 // start.
 int Run(const std::string& job, const std::vector<std::string>& args, bool download,
         const std::function<void(const std::string&)>& line) {
@@ -101,7 +101,7 @@ void Do(const Job& job) {
             s.state.downloads = std::move(downloads);
             s.state.listed = true;
         } else if (s.state.error.empty()) {
-            s.state.error = !error.empty() ? error : "The launcher program couldn't look at the texture packs folder.";
+            s.state.error = !error.empty() ? error : "The game's helper couldn't look at the texture packs folder.";
         }
         return;
     }

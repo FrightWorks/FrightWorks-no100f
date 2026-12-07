@@ -2508,8 +2508,8 @@ void DrawTexturePacksPage() {
 
     MenuRows::Section("Texture packs");
     if (!state.helperFound) {
-        MenuRows::Note("The texture packs are managed by FrightWorks-No100F-Launcher, which isn't beside the game. Start "
-                       "the game from its own folder, or use the launcher.");
+        MenuRows::Note("The texture packs are managed by the game's helper, FrightWorks-No100F, which isn't beside the game. "
+                       "Start the game from its own folder, or use the FrightWorks Launcher.");
     } else if (!state.listed) {
         MenuRows::Note(state.error.empty() ? "Looking at the texture packs folder..." : state.error.c_str());
     } else {
@@ -2581,7 +2581,7 @@ void DrawTexturePacksPage() {
                                     " in the texture packs folder. To remove it, delete that folder.").c_str());
             MenuRows::Describe(pack.enabled ? "On: the game uses it." : "Off: the game leaves it out.");
             MenuRows::Describe(movable ? "A picks it up to move it up or down the list."
-                                       : shown.size() > 1 ? "It can be moved once the launcher program has finished."
+                                       : shown.size() > 1 ? "It can be moved once the game's helper has finished."
                                                           : nullptr);
         }
     }
@@ -2601,7 +2601,7 @@ void DrawTexturePacksPage() {
         ImGui::PopID();
         if (!MenuRows::RowSelected()) continue;
         MenuRows::Describe(download.about.c_str());
-        MenuRows::Describe(mine ? "Downloading: A again stops it." : ("A downloads it (" + size + "): the launcher program " +
+        MenuRows::Describe(mine ? "Downloading: A again stops it." : ("A downloads it (" + size + "): the game's helper " +
                                                                     "fetches it from archive.org and checks it.").c_str());
     }
 
@@ -2641,7 +2641,7 @@ void DrawModsPage(const GameSetup::State& state) {
 
     MenuRows::Section("Add mods");
     if (!state.helperFound) {
-        MenuRows::Note("Mods are added and checked by FrightWorks-No100F-Launcher, which isn't beside the game.");
+        MenuRows::Note("Mods are added and checked by the game's helper, FrightWorks-No100F, which isn't beside the game.");
     } else if (!state.working() && state.last == Job::Mods && !state.error.empty()) {
         MenuRows::Note(state.error.c_str());
     }
@@ -2723,8 +2723,8 @@ void DrawSetupPage() {
     MenuRows::Describe("Your own disc, dumped as .iso or .ciso, for example with CleanRip on a Wii. The game files are "
                        "copied once; the image isn't needed afterwards.");
     if (!state.helperFound) {
-        MenuRows::Describe("A disc image is set up by FrightWorks-No100F-Launcher, which isn't beside the game: choose a "
-                           "folder Dolphin extracted instead.");
+        MenuRows::Describe("A disc image is set up by the game's helper, FrightWorks-No100F, which isn't beside the game: "
+                           "choose a folder Dolphin extracted instead.");
     }
     if (state.job == Job::Disc) MenuRows::Note(state.progress.c_str());
 
@@ -2741,7 +2741,7 @@ void DrawSetupPage() {
     MenuRows::Section("PS2 and Xbox extras");
     const bool any = state.cutscenes > 0 || state.xboxTextures > 0 || state.xboxSounds > 0;
     if (!state.helperFound) {
-        MenuRows::Note("The extras are set up by FrightWorks-No100F-Launcher, which isn't beside the game.");
+        MenuRows::Note("The extras are set up by the game's helper, FrightWorks-No100F, which isn't beside the game.");
     } else if (state.cutscenes < 0) {
         MenuRows::Note("Looking at the extras...");
     } else if (any) {

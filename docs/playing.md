@@ -2,7 +2,11 @@
 
 ## Installing
 
-From the [latest release](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest):
+The easiest way is the [FrightWorks Launcher](https://github.com/FrightWorks/FrightWorks-launcher/releases/latest):
+one launcher for every FrightWorks game. Its **Games** menu installs, updates and removes them, and it has each game's
+settings, mods, extras and achievements. It finds a game you already installed from its own installer.
+
+The game on its own, from its [latest release](https://github.com/FrightWorks/FrightWorks-no100f/releases/latest):
 
 - **Installer** (`FrightWorks-win-Setup.exe`): installs for your Windows user, no admin rights, with Start menu and
   desktop shortcuts. It isn't code-signed, so Windows may warn about an unknown publisher: **More info** > **Run
@@ -14,25 +18,25 @@ From the [latest release](https://github.com/FrightWorks/FrightWorks-no100f/rele
 Or install it from [RecompLauncher](https://recomplauncher.com), which installs and updates the zip (on Linux, the
 portable `.tar.gz`), checks your disc image, sets it up, shows the game's settings on its page and in its Big Picture
 mode, and starts the game directly. It's the zip underneath, so your files are where the zip keeps them; if you also
-have the installed game, the first setup copies its saves and settings over. The FrightWorks launcher in that folder
-still works for what RecompLauncher doesn't do (HDR brightness, button mapping, mods, PS2 and Xbox extras; HD texture
-packs are in the game's F10 menu too).
+have the installed game, the first setup copies its saves and settings over.
 
-Open **FrightWorks** and press **Play**. The first time, it asks for your disc image ([which one](disc.md)).
+Open **FrightWorks** (the Start menu entry, or `FrightWorks-No100F.exe` in the zip), or press **Play** in the FrightWorks
+Launcher. The first time you start an installed copy that has no FrightWorks Launcher yet, it offers to install it, once.
 
-The game also starts on its own, without the launcher (`data\FrightWorks-No100F-Game.exe`). With no disc set up yet it
-opens on a setup screen in the style of F10: **Choose disc image** sets your image up as the launcher does, and **Choose
-an extracted folder** takes a folder Dolphin extracted the disc to. Then the game starts. Later, **F10 > Extras > Discs**
+The game needs no launcher. With no disc set up yet it opens on a setup screen in the style of F10: **Choose disc
+image** sets your image up ([which one](disc.md)), and **Choose an extracted folder** takes a folder Dolphin extracted
+the disc to. Then the game starts. Later, **F10 > Extras > Discs**
 restarts the game on the same page, now called Discs, to choose another disc or add the [PS2 and Xbox
 extras](ps2-xbox-extras.md). **F10 > Extras > Mods** does the same for your mods: switch them on or off, or add one
 from its zip, before the game uses them.
 
 ## Updates
 
-The installed game (and the AppImage) looks for a new version when the launcher starts and asks before updating;
-**Extras > About** turns that off or checks right away. Updates keep your saves and settings. The zip and the Linux
-`.tar.gz` can't update themselves: their launcher tells you when a release is out, and you extract the new one over the
-old folder.
+The FrightWorks Launcher looks for new versions of your games when it starts and asks before updating; **Games**
+checks right away, and **Games > Launcher** turns the check at start off. Updates keep your saves and settings. On
+Windows it updates the installed game (only the changed files are downloaded); on Linux it keeps its own copy in its
+games folder and replaces it with the new release. The zip, the Linux `.tar.gz` and the AppImage don't update
+themselves: extract the new one over the old folder, or let the FrightWorks Launcher install the game.
 
 ## Where your files are
 
@@ -40,15 +44,15 @@ old folder.
 | --- | --- | --- | --- |
 | Saves | `Saved Games\FrightWorks` | `data\UserData\Saves` | `~/.local/share/WiiCompiled` |
 | Settings, mods, logs, files from your disc | `%LOCALAPPDATA%\FrightWorks-Data` | `data\UserData`, `data\Disc` | `~/.local/share/WiiCompiled` |
-| Screenshots (**F2**) / videos (**F3**) | `Pictures\FrightWorks` / `Videos\FrightWorks` | `Screenshots` / `Videos` beside the launcher | `FrightWorks` in your Pictures / Videos folders |
+| Screenshots (**F2**) / videos (**F3**) | `Pictures\FrightWorks` / `Videos\FrightWorks` | `Screenshots` / `Videos` beside `FrightWorks-No100F.exe` | `FrightWorks` in your Pictures / Videos folders |
 
 **Extras > Folders** opens these, can move the saves to another folder (say, one that's backed up), and copies saves and
 settings over from an earlier version.
 
 ## Coming from an earlier version or Refrightened
 
-On first start, the launcher looks for an earlier FrightWorks zip or Scooby-Doo: Refrightened folder (beside the new
-zip, or for the installed game in Downloads, Desktop and Documents) and offers to copy your saves, settings, controls,
+When it shows the game, the FrightWorks Launcher looks for an earlier FrightWorks zip or Scooby-Doo: Refrightened
+folder (in Downloads, Desktop and Documents) and offers to copy your saves, settings, controls,
 mods and disc files over. The old folder is left as it is. If it isn't found: **Extras > Folders > Copy from an earlier
 version**. Old saves are converted, with a backup.
 
@@ -93,8 +97,8 @@ numbers the folders (`10-`, `20-`, ...). Your own `texture_replacements` folder 
 
 The same list is in game: **F10 > Extras > Texture packs** switches, moves, removes (X, or Delete) and downloads packs
 while you play, and the game shows the change straight away. If HD textures were off when the game started, the
-changes show after a restart. It uses the launcher program for the downloads and the folder work, so the launcher must
-be beside the game (it is in every release).
+changes show after a restart. It uses the game's helper (`FrightWorks-No100F.exe`) for the downloads and the folder
+work, so the helper must be beside the game (it is in every release).
 
 **Discord.** With the Discord desktop app running, your Discord status shows the launcher, or in the game the level
 you're in (or the boss you're facing), your completion (live, the same percentage the load screen shows for a save) and
@@ -186,10 +190,12 @@ Make it executable (`chmod +x FrightWorks.AppImage`) and run it. It needs a Vulk
 
 The portable `FrightWorks-<version>-Linux-x64.tar.gz` is the same game as a folder, the Linux counterpart of the
 Windows zip, with the same requirements but no FUSE. Extract it anywhere you can write to
-(`tar -xzf FrightWorks-<version>-Linux-x64.tar.gz`) and run `./FrightWorks` in the `FrightWorks` folder; it's already
-executable. Saves, settings and screenshots stay in that folder (the zip's column in
+(`tar -xzf FrightWorks-<version>-Linux-x64.tar.gz`) and run `./FrightWorks-No100F` in the `FrightWorks` folder; it's
+already executable. Saves, settings and screenshots stay in that folder (the zip's column in
 [Where your files are](#where-your-files-are)), and it doesn't update itself: extract a new release over the folder.
-RecompLauncher uses it on Linux.
+RecompLauncher uses it on Linux, and so does the FrightWorks Launcher: it unpacks it into its own games folder
+(`~/.local/share/FrightWorks-Launcher/games`), where the player's files go to `~/.local/share/WiiCompiled` as with the
+AppImage, and replaces it with each new release.
 
 Video recording and the fullscreen monitor choice aren't there yet on Linux.
 [Tell us how it goes](https://github.com/FrightWorks/FrightWorks-no100f/issues) on your setup.

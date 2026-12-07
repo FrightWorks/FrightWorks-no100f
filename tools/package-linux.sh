@@ -6,21 +6,23 @@
 # dist/.vpk. tools/package-linux-docker.ps1 runs this in an Ubuntu 22.04 container (from Windows, or anywhere with Docker),
 # which is how the release package is made: the build machine's glibc sets the oldest Linux the package runs on.
 #
-# --build first builds the game (tools/build-no100f-linux.sh) and the launcher (tools/build-launcher.sh); without it the
-#   Play/ and launcher/publish/ already there are packed.
-# The package holds the same program files as the Windows installer: the launcher on top ("FrightWorks-No100F-Launcher"), the game and its
-# runtime files in data/ (no portable marker, no disc, saves or settings). Velopack puts it in an AppImage; the installed
+# --build first builds the game (tools/build-no100f-linux.sh) and the helper (tools/build-helper.sh); without it the
+#   Play/ and launcher/helper/publish/ already there are packed.
+# The package holds the same program files as the Windows installer: the game's helper on top ("FrightWorks-No100F"), the game, its
+# runtime files and its profile for the FrightWorks Launcher (game.json, achievements.inc) in data/ (no portable marker, no
+# disc, saves or settings). Velopack puts it in an AppImage; the installed
 # game keeps the player's files outside it (launcher/DataPaths.cs: $XDG_DATA_HOME/WiiCompiled).
 # Into --feed (default dist/installer-linux): FrightWorks-linux.AppImage, FrightWorks-<ver>-linux-full.nupkg, a -delta.nupkg
 # against the previous Linux release when one exists, and releases.linux.json / assets.linux.json, which the installed
-# launcher reads from GitHub Releases. Also FrightWorks-<ver>-Linux-x64.tar.gz: the portable folder, for RecompLauncher. The Linux channel ("linux") has its own files, so they sit beside the Windows ones
+# game reads from GitHub Releases. Also FrightWorks-<ver>-Linux-x64.tar.gz: the portable folder, for RecompLauncher and the
+# FrightWorks Launcher (which unpacks it into its games folder without the portable marker). The Linux channel ("linux") has its own files, so they sit beside the Windows ones
 # in a release. Unless --no-download, the latest release's Linux package is downloaded into the feed first for the delta
 # (none yet before the first Linux release: fine).
 # --version defaults to <Version> in version.props. Uploading is a separate step (docs/testing.md).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-vpk_version=1.2.161  # keep in step with the Velopack PackageReference in the launcher's .csproj and with package-scooby.ps1
+vpk_version=1.2.161  # keep in step with the Velopack PackageReference in launcher/helper/FrightWorks.Helper.csproj and with package-scooby.ps1
 repo_url=https://github.com/FrightWorks/FrightWorks-no100f
 
 build=0 download=1 version="" feed=""
@@ -43,11 +45,11 @@ feed="${feed:-$root/dist/installer-linux}"
 
 if [[ $build -eq 1 ]]; then
     "$root/tools/build-no100f-linux.sh"
-    "$root/tools/build-launcher.sh"
+    "$root/tools/build-helper.sh"
 fi
-launcher="$root/launcher/publish/FrightWorks-No100F-Launcher"
+helper="$root/launcher/helper/publish/FrightWorks-No100F"
 play="$root/Play"
-[[ -x "$launcher" ]] || { echo "No $launcher: run with --build." >&2; exit 1; }
+[[ -x "$helper" ]] || { echo "No $helper: run with --build." >&2; exit 1; }
 [[ -x "$play/FrightWorks-No100F-Game" ]] || { echo "No $play/FrightWorks-No100F-Game: run with --build." >&2; exit 1; }
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
@@ -58,8 +60,12 @@ trap 'rm -rf "$work"' EXIT
 # $XDG_DATA_HOME/WiiCompiled), no UserData, no zip README.
 stage="$work/FrightWorks"
 mkdir -p "$stage/data"
-install -m 755 "$launcher" "$stage/FrightWorks-No100F-Launcher"
+install -m 755 "$helper" "$stage/FrightWorks-No100F"
 install -m 755 "$play/FrightWorks-No100F-Game" "$stage/data/"
+# The game's profile for the FrightWorks Launcher: game.json and the achievement list it names.
+install -m 644 "$root/launcher-game/game.json" "$stage/data/game.json"
+achievements="$(sed -n 's|^ *"achievements": *"\([^"]*\)".*|\1|p' "$root/launcher-game/game.json")"
+[[ -z "$achievements" ]] || install -m 644 "$root/$achievements" "$stage/data/achievements.inc"
 for f in dsp_coef.bin cacert.pem initial_pipeline_cache.db; do
     [[ -f "$play/$f" ]] && install -m 644 "$play/$f" "$stage/data/"
 done
@@ -81,7 +87,7 @@ for lib in $(patchelf --print-needed "$game"); do
 done
 patchelf --set-rpath '$ORIGIN' "$game"
 
-# libSDL3.so.0 for the launcher's controller detection (launcher/Gamepads.cs loads the one beside the game, else the system's,
+# libSDL3.so.0 for the FrightWorks Launcher's controller detection (launcher/Gamepads.cs loads the one beside the game, else the system's,
 # and most distributions don't have SDL3 yet; the Windows package ships SDL3.dll for the same reason). The game has SDL
 # built in, so this is the same vendored SDL source built as a shared library, with the same compiler.
 sdl_src="$root/wiicompiled/native-build-linux/_deps/sdl-src"
@@ -97,16 +103,16 @@ echo "Bundled libSDL3.so.0 (SDL built from the vendored source)"
 # downloads one when the player chooses it).
 python3 "$root/tools/stage-assets.py" --game-dir "$stage/data" --required
 
-# What the game and the launcher load at run time must be on the system or beside the game: list anything ldd can't find (the
+# What the game and the helper load at run time must be on the system or beside the game: list anything ldd can't find (the
 # GPU stack, libvulkan and the drivers, is dlopen'd and never listed). Also say what glibc they need.
 missing=0
-for exe in "$stage/data/FrightWorks-No100F-Game" "$stage/FrightWorks-No100F-Launcher"; do
+for exe in "$stage/data/FrightWorks-No100F-Game" "$stage/FrightWorks-No100F"; do
     if ldd "$exe" 2>&1 | grep -q 'not found'; then
         echo "Not found by ldd for $(basename "$exe"):" >&2; ldd "$exe" 2>&1 | grep 'not found' >&2; missing=1
     fi
 done
 [[ $missing -eq 0 ]] || { echo "The package needs libraries that are not on this machine." >&2; exit 1; }
-for f in "$stage/data/FrightWorks-No100F-Game" "$stage/data/"*.so* "$stage/FrightWorks-No100F-Launcher"; do
+for f in "$stage/data/FrightWorks-No100F-Game" "$stage/data/"*.so* "$stage/FrightWorks-No100F"; do
     [[ -f "$f" ]] && echo "glibc needed by $(basename "$f"): $(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)"
 done
 
@@ -138,12 +144,12 @@ if [[ $download -eq 1 ]]; then
     "$vpk" download github --repoUrl "$repo_url" --channel linux --outputDir "$feed"
 fi
 
-"$vpk" pack --packId FrightWorks --packVersion "$version" --packDir "$stage" --mainExe FrightWorks-No100F-Launcher --runtime linux-x64 \
+"$vpk" pack --packId FrightWorks --packVersion "$version" --packDir "$stage" --mainExe FrightWorks-No100F --runtime linux-x64 \
     --packTitle FrightWorks --packAuthors Loneranger419 --icon "$work/frightworks.png" --categories Game \
     --outputDir "$feed"
 
 # The same program files as a portable folder in a .tar.gz, the Linux counterpart of the Windows zip: the portable marker
-# keeps the player's files in data/UserData, and recomplauncher.json beside the launcher lets RecompLauncher install, set
+# keeps the player's files in data/UserData, and recomplauncher.json beside the helper lets RecompLauncher install, set
 # up and start the game from it. The name says the system and processor, which is how RecompLauncher picks a release file.
 portable="$work/portable/FrightWorks"
 mkdir -p "$work/portable"
