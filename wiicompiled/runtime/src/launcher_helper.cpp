@@ -13,16 +13,20 @@ namespace {
 
 std::filesystem::path Find() {
 #if defined(_WIN32)
-    constexpr const char* kName = "FrightWorks-No100F-Launcher.exe";
+    constexpr const char* kExe = ".exe";
 #else
-    constexpr const char* kName = "FrightWorks-No100F-Launcher";
+    constexpr const char* kExe = "";
 #endif
+    const std::string helper = std::string("FrightWorks-No100F") + kExe;
+    // Releases before the FrightWorks launcher shipped this game's own launcher in its place: an old copy still works.
+    const std::string old = std::string("FrightWorks-No100F-Launcher") + kExe;
     const auto exeDir = RuntimeConfigFile::ExecutableDirectory();
     if (!exeDir) return {};
-    // A release (zip, installer, RecompLauncher, Linux package): the launcher on top, the game in data/. A source
-    // checkout: the game in Play/, the launcher built into launcher/publish/.
-    for (const std::filesystem::path& candidate : {exeDir->parent_path() / kName, *exeDir / kName,
-                                                   exeDir->parent_path() / "launcher" / "publish" / kName}) {
+    // A release (zip, installer, RecompLauncher, Linux package): the helper on top, the game in data/. A source
+    // checkout: the game in Play/, the helper built into launcher/helper/publish/ (tools/build-helper.*).
+    const std::filesystem::path top = exeDir->parent_path();
+    const std::filesystem::path dev = top / "launcher" / "helper" / "publish" / helper;
+    for (const std::filesystem::path& candidate : {top / helper, *exeDir / helper, dev, top / old, *exeDir / old}) {
         std::error_code ec;
         if (std::filesystem::is_regular_file(candidate, ec)) return candidate;
     }
@@ -52,7 +56,7 @@ int Run(const std::vector<std::string>& args, bool input, const std::function<vo
     SDL_Process* running = SDL_CreateProcessWithProperties(props);
     SDL_DestroyProperties(props);
     if (running == nullptr) {
-        RT_LOG(RT_TAG_RUNTIME) << "launcher program: couldn't start " << words[0] << ": " << SDL_GetError() << std::endl;
+        RT_LOG(RT_TAG_RUNTIME) << "helper: couldn't start " << words[0] << ": " << SDL_GetError() << std::endl;
         return -1;
     }
     if (process) process(running);

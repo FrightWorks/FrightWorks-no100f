@@ -51,7 +51,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 | `wiicompiled/runtime` | Native runtime and game overrides (C++) |
 | `wiicompiled/aurora-main` | Graphics, window, input (SDL3, WebGPU through Dawn) |
 | `launcher/` | Launcher (C#, Avalonia 12, Windows and Linux): the submodule [FrightWorks-launcher](https://github.com/FrightWorks/FrightWorks-launcher), shared with FrightWorks-unmasked |
-| `launcher-game/game.json` | This game's launcher profile: exe and folder names, disc, package id, update repo, Discord, texture packs, achievement list, game-only pages (the launcher's `docs/game-profile.md`) |
+| `launcher-game/game.json` | This game's profile for the FrightWorks Launcher and its helper: exe and folder names, disc, package id, update repo, Discord, texture packs, achievement list, game-only pages (the launcher's `docs/game-profile.md`). Releases ship it as `data/game.json` (with the list as `data/achievements.inc`): the launcher reads it from the installed game |
 | `tools/`, `tools/debug/` | Build scripts; debug kit, listed in `tools/debug/README.md` |
 | `docs/testing.md` | How to build, test and debug |
 | `docs/playing.md`, `disc.md`, `ps2-xbox-extras.md`, `building.md`, `launcher-art.md` | Player and builder pages linked from the README (keep the README short: details go here) |
@@ -110,7 +110,7 @@ The goal is a clean remaster, not matching Dolphin: Dolphin and the disc's data 
 - The HD pack, or any picture made from the game's textures (no exceptions).
   Texture packs are an opt-in launcher download (maintainer, 2026-11-24): no build ships one, nothing is selected by default.
   The launcher (`launcher/TexturePacks.cs`, Extras > Textures) puts a pack in `<UserData>/texture_packs/<NN-name>`; the game indexes every folder there after the mods, lower folder name first (it wins), and skips one with a `disabled` file. The Textures page lists them all (folders the player added too) with a switch each, and keeps the player's order in the names: moving one renumbers them `10-`, `20-`, ... (`TexturePacks.Reorder`, through temporary `~N-` names, undone if a rename fails). A catalogue pack is known by the name after its number; the launcher only ever deletes catalogue packs.
-  F10 > Extras > Texture packs does the same in game (`runtime/src/texture_packs.cpp`): it runs the launcher exe with no window for the file work (`launcher/PackJobs.cs`: `--packs list|order|remove|download <UserData>`), one job at a time on a worker thread through `SDL_Process` (`launcher_helper.cpp`, shared with the setup screen), and writes the `disabled` file itself. The exe is looked for beside `data/` (a release) or in `launcher/publish` (a source checkout); without it the page says so.
+  F10 > Extras > Texture packs does the same in game (`runtime/src/texture_packs.cpp`): it runs the game's helper (`FrightWorks-No100F.exe`, built from `launcher/helper/`) with no window for the file work (`launcher/PackJobs.cs`: `--packs list|order|remove|download <UserData>`), one job at a time on a worker thread through `SDL_Process` (`launcher_helper.cpp`, shared with the setup screen), and writes the `disabled` file itself. The helper is looked for beside `data/` (a release) or in `launcher/helper/publish` (a source checkout), then an older release's `FrightWorks-No100F-Launcher`; without it the page says so.
   The game changes the folders while it runs (the launcher waits for it to close): Aurora loads each replacement from disk when it is first drawn and keeps no file open, so after a change `aurora_texture_replacement_reload` reads the folders again and the change shows at once. That reload does nothing when texture replacement was off at start; the page then says the changes show after a restart.
   A download from F10 runs with `--watch-stdin`: closing its input (Cancel, or the game quitting: `TexturePacks::Shutdown` in `main()`) cancels it, and the helper deletes its half-done files.
   A pack texture that needs fixing is fixed by the game as it loads (the Smuggler's Cove sign: `add_original_alpha` in `texture_replacement.cpp`).
@@ -226,17 +226,17 @@ Nothing runs the smoke test automatically, so the PR says what was run.
 
 ## Building
 
-Clone with `--recurse-submodules`, or run `git submodule update --init` (the launcher build scripts do it when `launcher/` is empty).
+Clone with `--recurse-submodules`, or run `git submodule update --init` (the helper build scripts do it when `launcher/` is empty).
 After a pull or a branch switch that moves the launcher, `git submodule update` (git doesn't move it by itself).
 In a git worktree the submodule is checked out per worktree: `git submodule update --init` there too.
 
 ```sh
 # Windows
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1       # full build, stages Play\
-powershell -ExecutionPolicy Bypass -File tools\build-launcher.ps1
+powershell -ExecutionPolicy Bypass -File tools\build-helper.ps1         # launcher\helper\publish\FrightWorks-No100F.exe
 # Linux
 tools/build-no100f-linux.sh [path/to/game.iso]                          # full: CMake + .NET 10, translate, configure, compile, stage Play/
-tools/build-launcher.sh                                                 # launcher/publish/FrightWorks-No100F-Launcher
+tools/build-helper.sh                                                   # launcher/helper/publish/FrightWorks-No100F
 # Linux release package (AppImage via Velopack, built in an Ubuntu 22.04 container; details in docs/testing.md)
 powershell -ExecutionPolicy Bypass -File tools\package-linux-docker.ps1   # from the committed state of the branch -> dist\installer-linux
 # Linux, after native-only changes
@@ -328,6 +328,7 @@ To build old source there, set only the paths that differ with `git restore --so
   `g_confirm` (`DrawConfirmPrompt`) is the quit prompt's card for any yes/no a row asks.
 - The setup screen (`game_setup.cpp`): a game started without a usable disc (`GameFolder::Check`: none in `Config.toml`, or it moved or is the wrong disc), and not by RecompLauncher, skips loading the game's code (`SystemBridge::Initialize`, the achievement icons, Discord), opens the window and shows the F10 board with one page (`g_setupScreen`, `DrawSetupPage`) that can't be closed.
   Its own frame loop presents it as netplay's stall does (`VI_HLE_PresentFrame` with no picture). **Choose disc image** runs the launcher exe's `--prepare --game=<image>` (the RecompLauncher step below) with its progress, **Choose an extracted folder** checks and saves a Dolphin folder (`GameFolder::Use`); SDL's file dialogs run on the window owner's thread.
+  A choice made with a controller (`MenuRows::PadInput`) opens the overlay's own browser instead (`file_browser.cpp`, `DrawBrowserPage`; ported from FrightWorks-unmasked, modelled on the launcher's `ControllerDialogs.cs`): drives as the header's tabs (LB/RB, Q/E), A opens or chooses, X or Backspace go up, B or Esc back out; hidden and system folders are left out, and a folder is read on its own thread so a gone network drive doesn't stall a frame. The disc page's PS2/Xbox image and the mods page's zip use it too.
   Once the disc is set up the game shuts down and starts again (`GameRestart`) to load it. It replaced the Windows-only message box and folder picker and the Linux "start it from the launcher" error (2026-12-06).
   F10 > Extras > Discs and Mods reach the same screen as the disc page and the mods page: they write `<UserData>/open-disc-page` or `open-mods-page` and restart; the next start (`GameSetup::TakePageRequest`) shows the page instead of loading the game. The mods page lists, switches (the `disabled` file) and adds mods through `launcher/ModJobs.cs` (`--mods list|add`, the launcher's ModZip and PatchBuilder), so each change also builds `mods/!patched` while no mod is in use. The disc page comes with the PS2 and Xbox extras too (`launcher/ExtrasJobs.cs`: `--extras status|add|remove`, the launcher's Extras > Discs code) and Back to the game, which restarts again. Nothing of the disc or the extras is in use there, as the launcher's "close the game first" wants.
 - `runtime/include/settings_table.h` lists the settings F10 and RecompLauncher share: id, `Config.toml` key, label, help, choices with their raw values, default, and whether a change applies live or at the next start.
@@ -466,7 +467,7 @@ To build old source there, set only the paths that differ with `git restore --so
 - RecompLauncher installs and updates the release zip (and the Linux `.tar.gz`) from GitHub, so a RecompLauncher install is a portable copy.
   It reads `recomplauncher.json` at the top of the zip, which `package-scooby.ps1` copies there from the repo root; the Linux tarball gets it from `package-linux.sh`.
   Check it against https://recomplauncher.com/schema/recomplauncher.json after changing it (the docs show fields the schema refuses, such as `prepare.timeout`).
-- Its setup step runs `FrightWorks-No100F-Launcher.exe --prepare --game=<image>` with no window (`launcher/Prepare.cs`): it extracts the disc into `data/Disc/DATA` and sets `dvd_root`, copies an installed game's saves and settings into a fresh copy, and fills the HDR keys.
+- Its setup step runs `FrightWorks-No100F.exe --prepare --game=<image>` (the helper) with no window (`launcher/Prepare.cs`): it extracts the disc into `data/Disc/DATA` and sets `dvd_root`, copies an installed game's saves and settings into a fresh copy, and fills the HDR keys.
   Texture packs are only ever downloaded when the player chooses one (the launcher's Extras > Textures, or F10 > Extras > Texture packs), never by the setup step (maintainer, 2026-11-25).
   It prints `progress <0..1> <text>` lines; exit 0 done, 1 error, 2 incomplete image, 3 wrong disc.
   RecompLauncher runs it again after every update: `data/Disc/DATA.source` records which image (path, size, date) the disc folder came from, and the same image with its files in place isn't unpacked again.
@@ -507,7 +508,7 @@ A maintainer runs releases:
 
 1. Version PR: `<Version>` in `version.props` (the game, the launcher, the packages and the build ID all read it there) and the version line in `tools/package-README.txt`. When the release changes what the achievement list says (the first one with the RecompLauncher client, or one adding achievements), also `"versions"` in `recomplauncher-achievements.json`: `>=<ver>`.
 2. After the merge, on a clean `main`: local tag `v<ver>` (the build ID is then just `<ver>`), then `tools/package-scooby.ps1 -Build`, then `-Zip` as a second call (`-Build` resets PATH), then `-Installer`.
-3. Smoke test: the zip has no game data, saves or settings, and has `recomplauncher.json` beside `FrightWorks-No100F-Launcher.exe`; launcher `--shots` from the unzip; boot `h001` with HD and `i004`.
+3. Smoke test: the zip has no game data, saves or settings, and has `recomplauncher.json`, `data/game.json` and `data/achievements.inc` beside `FrightWorks-No100F.exe`; boot `h001` with HD and `i004`.
 4. `gh release create v<ver> --draft --target <full SHA>` (a short SHA gets HTTP 422) with `dist\FrightWorks-<ver>-Windows-x64.zip` (`-Zip` names it), every `dist\installer\*` and `dist\installer-linux\*` file (the Linux `.tar.gz` is the portable Linux build, which RecompLauncher uses too) and the notes.
    RecompLauncher picks a release file by the system and processor in its name when no catalog entry names it, hence `Windows-x64` (up to v1.2.0 the zip was `FrightWorks-<ver>.zip`); frightworks.dev finds the zip with the `zipPattern` in FrightWorks-site's `src/content/games/no100f.md` (`^FrightWorks-[0-9.]+(-Windows-x64)?\.zip$` takes both names).
    RecompLauncher's own catalog entry `frightworks-no100f` names `FrightWorks-win-Setup.exe` and `FrightWorks.AppImage`, so its players get the installed game until it's switched: after the first release with `recomplauncher.json`, a maintainer asks RecompLauncher (Messages in its developer hub) to list `FrightWorks-*-Windows-x64.zip` and `FrightWorks-*-Linux-x64.tar.gz` instead.

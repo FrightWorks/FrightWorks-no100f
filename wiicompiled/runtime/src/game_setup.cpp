@@ -1,6 +1,7 @@
 #include "game_setup.h"
 
 #include "aurora_events.h"
+#include "file_browser.h"
 #include "game_folder.h"
 #include "game_restart.h"
 #include "hle_stubs.h"
@@ -44,7 +45,7 @@ struct Shared {
     std::optional<bool> replaceAnswer;                    // to "replace it?", taken by Run
     std::string replaceZip;                               // the zip whose mod is there already
     bool back = false;                                    // Back to the game
-    SDL_Process* job = nullptr;                           // the launcher program at work
+    SDL_Process* job = nullptr;                           // the helper at work
 };
 
 // Never freed: a job's thread may still be finishing while the game exits.
@@ -73,12 +74,35 @@ void SDLCALL Picked(void* userdata, const char* const* files, int) {
     S().picked.emplace(pick, std::string(files[0]));
 }
 
-// SDL's dialogs belong to the thread that owns the window (aurora's window owner on Windows).
-void ShowDialog(Pick pick) {
+// A pick started from a controller: the overlay's own browser (file_browser.h), which a pad can drive.
+void ShowBrowser(Pick pick) {
+    using Mode = FileBrowser::Mode;
+    const auto done = [pick](std::optional<std::string> chosen) {
+        std::lock_guard lock(S().mutex);
+        S().state.choosing = false;
+        if (chosen) S().picked.emplace(pick, std::move(*chosen));
+    };
+    switch (pick) {
+    case Pick::Image:
+        FileBrowser::Open(Mode::File, "Choose your disc image", "disc image", {".iso", ".gcm", ".ciso"}, done);
+        break;
+    case Pick::Folder: FileBrowser::Open(Mode::Folder, "Choose the folder Dolphin extracted", "", {}, done); break;
+    case Pick::Extras: FileBrowser::Open(Mode::File, "Choose a PS2 or Xbox disc image", "disc image", {".iso"}, done); break;
+    case Pick::ModZip: FileBrowser::Open(Mode::File, "Choose a mod's zip", "mod zip", {".zip"}, done); break;
+    }
+}
+
+// The system's file dialog for the mouse and keyboard, the overlay's browser for a controller. SDL's dialogs belong to
+// the thread that owns the window (aurora's window owner on Windows).
+void ShowDialog(Pick pick, bool pad) {
     {
         std::lock_guard lock(S().mutex);
         if (S().state.choosing || S().state.working() || S().state.ready) return;
         S().state.choosing = true;
+    }
+    if (pad) {
+        ShowBrowser(pick);
+        return;
     }
     aurora::window_owner::submit([pick] {
         SDL_Window* window = SDL_GetKeyboardFocus();
@@ -103,7 +127,7 @@ void ShowDialog(Pick pick) {
     });
 }
 
-// Runs a launcher program job: its "progress <0..1> <text>" lines go to the state; any other line it prints is kept
+// Runs a helper job: its "progress <0..1> <text>" lines go to the state; any other line it prints is kept
 // (without an "error " or "note " in front), the last for an error. Its exit code, or -1 when it didn't start.
 int RunJob(const std::vector<std::string>& args, std::string& said, std::string* note = nullptr) {
     const auto process = [](SDL_Process* running) {
@@ -151,17 +175,17 @@ void Finish(int code, const std::string& said, const char* fallback, bool readyO
     if (code == 0) {
         state.ready = readyOnSuccess;
     } else {
-        state.error = code == -1 ? "The launcher program couldn't be started." : !said.empty() ? said : fallback;
+        state.error = code == -1 ? "The game's helper (FrightWorks-No100F) couldn't be started." : !said.empty() ? said : fallback;
     }
 }
 
-// The launcher program copies the game out of the image (launcher/Prepare.cs): "progress" lines, then exit code 0, or a
+// The helper copies the game out of the image (launcher/Prepare.cs): "progress" lines, then exit code 0, or a
 // line saying what went wrong and 1 (an error), 2 (the image is incomplete) or 3 (not the right disc).
 void PrepareDisc(const std::string& image) {
     RT_LOGF(RT_TAG_RUNTIME, "setup: preparing %s\n", image.c_str());
     std::string said;
     const int code = RunJob({"--prepare", "--game=" + image}, said);
-    RT_LOGF(RT_TAG_RUNTIME, "setup: the launcher program ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
+    RT_LOGF(RT_TAG_RUNTIME, "setup: the helper ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
     Finish(code, said, "Setting up the disc failed.", true);
 }
 
@@ -171,7 +195,7 @@ void AddExtras(const std::string& image) {
     std::string said, note;
     const int code = RunJob({"--extras", "add", UserData(), RuntimeConfigFile::PathToUtf8(RuntimeConfigFile::ResolvedDvdRoot()), image},
                             said, &note);
-    RT_LOGF(RT_TAG_RUNTIME, "setup: the launcher program ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
+    RT_LOGF(RT_TAG_RUNTIME, "setup: the helper ended with %d%s%s\n", code, said.empty() ? "" : ": ", said.c_str());
     {
         std::lock_guard lock(S().mutex);
         S().state.note = code == 0 ? note : std::string();
@@ -190,7 +214,7 @@ void RemoveExtrasJob() {
 
 std::string DvdRoot() { return RuntimeConfigFile::PathToUtf8(RuntimeConfigFile::ResolvedDvdRoot()); }
 
-// The launcher program's mods jobs (launcher/ModJobs.cs): lists the mods, building their level patches first; `zip`:
+// The helper's mods jobs (launcher/ModJobs.cs): lists the mods, building their level patches first; `zip`:
 // adds that mod before (replacing one of its name with `replace`). The list it prints replaces the page's.
 void ModsJob(std::string zip, bool replace) {
     std::vector<std::string> args{"--mods", zip.empty() ? "list" : "add", UserData(), DvdRoot()};
@@ -231,7 +255,7 @@ void ModsJob(std::string zip, bool replace) {
         state.replaceMod = exists;
         S().replaceZip = zip;
     } else {
-        state.error = code == -1 ? "The launcher program couldn't be started." : !said.empty() ? said : "The mods couldn't be read.";
+        state.error = code == -1 ? "The game's helper (FrightWorks-No100F) couldn't be started." : !said.empty() ? said : "The mods couldn't be read.";
     }
 }
 
@@ -336,9 +360,9 @@ State Get() {
     return S().state;
 }
 
-void ChooseImage() { ShowDialog(Pick::Image); }
-void ChooseFolder() { ShowDialog(Pick::Folder); }
-void ChooseExtrasImage() { ShowDialog(Pick::Extras); }
+void ChooseImage(bool pad) { ShowDialog(Pick::Image, pad); }
+void ChooseFolder(bool pad) { ShowDialog(Pick::Folder, pad); }
+void ChooseExtrasImage(bool pad) { ShowDialog(Pick::Extras, pad); }
 
 void RemoveExtras() {
     std::lock_guard lock(S().mutex);
@@ -350,7 +374,7 @@ void SwitchMod(const std::string& name, bool on) {
     S().switchMod.emplace(name, on);
 }
 
-void ChooseModZip() { ShowDialog(Pick::ModZip); }
+void ChooseModZip(bool pad) { ShowDialog(Pick::ModZip, pad); }
 
 void ReplaceMod(bool replace) {
     std::lock_guard lock(S().mutex);

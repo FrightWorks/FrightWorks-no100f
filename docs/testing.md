@@ -15,9 +15,9 @@ You need Python 3.8 or newer and Git, plus your own **Night of 100 Frights, Game
 build downloads its own compiler, CMake and Ninja into `toolchain\` the first time.
 
 ```powershell
-# Build the launcher and use it to extract your disc image into Disc\DATA
-powershell -ExecutionPolicy Bypass -File tools\build-launcher.ps1
-& "launcher\publish\FrightWorks-No100F-Launcher.exe" --extract "C:\path\to\game.iso" Disc\DATA
+# Build the game's helper and use it to extract your disc image into Disc\DATA
+powershell -ExecutionPolicy Bypass -File tools\build-helper.ps1
+& "launcher\helper\publish\FrightWorks-No100F.exe" --extract "C:\path\to\game.iso" Disc\DATA
 
 # First full build of the game (translates main.dol, then compiles) -> Play\
 powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1
@@ -59,7 +59,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   removed or edited show without a restart (only when HD textures were on at start). **F10 > Extras > Texture packs**
   does the Textures page's jobs in game through the launcher exe (`--packs list|order|remove|download <UserData>`,
   `launcher\PackJobs.cs`) and reloads the same way; the launcher controller tests run those jobs on synthetic folders.
-  To try one by hand: `& "launcher\publish\FrightWorks-No100F-Launcher.exe" --packs list <a scratch UserData> | Out-String`.
+  To try one by hand: `& "launcher\helper\publish\FrightWorks-No100F.exe" --packs list <a scratch UserData> | Out-String`.
   dogerki's Smuggler's Cove sign has no alpha channel (#107: the small ship's sails on its roof drew as opaque planks):
   the game adds the alpha from the disc's own texture as it loads (`add_original_alpha` in `texture_replacement.cpp`,
   log line "Smuggler's Cove sign: alpha from the original added").
@@ -79,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   (the XDG Pictures and Videos folders, `~/Pictures` and `~/Videos` when xdg-user-dirs isn't set up). `[paths] saves_dir`
   in Config.toml moves the saves in either layout (the launcher's **Extras > Folders** sets it). To test the installed layout without an installer,
   copy `Play\`'s exe, DLLs, `dsp_coef.bin` and `button_icons` into a folder named `data`
-  (no `portable.txt`), with `FrightWorks-No100F-Launcher.exe` beside it.
+  (no `portable.txt`), with `FrightWorks-No100F.exe` (the helper) beside it.
 - Packaging a release zip: `tools\package-scooby.ps1 -Build -Zip` → `dist\` (`-Build` also brings the pinned dependencies up to date). It also needs ImageMagick (`magick`) on
   PATH. No HD texture pack and no disc data go into the package.
 - **Installer** (Velopack): `tools\package-scooby.ps1 -Installer` → `dist\installer\`: `FrightWorks-win-Setup.exe`,
@@ -89,16 +89,22 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   `dist\.vpk`. The installer puts the game in `%LOCALAPPDATA%\FrightWorks` (`current\` = the program, replaced on
   every update; the whole folder goes on uninstall) with Start menu and desktop shortcuts; the game's own data goes to
   the installed layout above.
-  The launcher asks to update on start (Update now / Not now / Skip this version; **Extras** has the `[launcher] check_updates` toggle; `[launcher] window` = `"fullscreen"` (borderless, the default), `"windowed"` or `"maximized"` is Settings > Display > Launcher window, F11 in the launcher; the test windows and `--shots` keep their size); the zip's launcher only links to the release page.
+  The installer's main program is the helper (`FrightWorks-No100F.exe`): the Start menu entry starts the game, and the
+  first start of an install with no FrightWorks Launcher offers it once (`launcher/helper/LauncherOffer.cs`; the
+  answer is kept in `%LOCALAPPDATA%\FrightWorks-Data\UserData\launcher-offer.txt`). The FrightWorks Launcher finds the
+  install, reads its `data\game.json`, checks for updates on start (its Games menu) and applies them with Velopack's
+  delta packages; the package id stays `FrightWorks`, so an install from a release with the game's own launcher
+  updates to the helper.
   The update log of an installed copy is `%LOCALAPPDATA%\velopack\velopack_FrightWorks.log`.
 - **Testing an update without GitHub** (a local feed): pack two versions into one folder, install the first, point the
-  launcher at the folder.
+  FrightWorks Launcher at the folder (`FRIGHTWORKS_GAMES_SOURCE=<folder holding no100f\>`: put the feed in a `no100f`
+  folder).
   ```powershell
   tools\package-scooby.ps1 -Installer -Version 1.0.5-test.1 -Feed dist\testfeed -NoDownload
-  dist\testfeed\FrightWorks-win-Setup.exe --silent       # installs only (--silent doesn't start the launcher)
+  dist\testfeed\FrightWorks-win-Setup.exe --silent       # installs, then starts the helper (the game, or the launcher offer)
   tools\package-scooby.ps1 -Installer -Version 1.0.5-test.2 -Feed dist\testfeed -NoDownload   # makes the delta too
-  $env:FRIGHTWORKS_UPDATE_SOURCE = "$PWD\dist\testfeed"
-  & "$env:LOCALAPPDATA\FrightWorks\current\FrightWorks-No100F-Launcher.exe"   # asks to update to test.2
+  $env:FRIGHTWORKS_GAMES_SOURCE = "$PWD\dist"    # the launcher looks in dist\no100f: copy or rename testfeed to that
+  & "$env:LOCALAPPDATA\FrightWorks-Launcher\current\FrightWorks-Launcher.exe"   # Games > no100f: update to test.2
   ```
   Uninstall afterwards in Windows Settings > Apps (or `%LOCALAPPDATA%\FrightWorks\Update.exe --uninstall`); the data
   folders stay (delete `%LOCALAPPDATA%\FrightWorks-Data` and `Saved Games\FrightWorks` by hand for a clean slate).
@@ -463,9 +469,9 @@ Measured on one PC (2026-11-18): `i004` with two A presses, same build twice, id
 `recomplauncher.json` at the repo root tells [RecompLauncher](https://recomplauncher.com) how to set up, configure and start the game; the packaging copies it to the top of the zip and the Linux tarball (`.agents/REPO.md`, "RecompLauncher").
 After changing it:
 1. Check it against the schema, with any JSON Schema (draft 7) validator: https://recomplauncher.com/schema/recomplauncher.json.
-2. Try the setup step without RecompLauncher, from a packaged folder (`dist\FrightWorks`, or an unzipped release with the new `FrightWorks-No100F-Launcher.exe` copied in), never from `Play\`, which it refuses:
+2. Try the setup step without RecompLauncher, from a packaged folder (`dist\FrightWorks`, or an unzipped release with the new `FrightWorks-No100F.exe` copied in), never from `Play\`, which it refuses:
    ```powershell
-   .\FrightWorks-No100F-Launcher.exe --prepare "--game=<your .iso>" | Out-String   # progress lines, then "progress 1 Ready to play"; $LASTEXITCODE 0
+   .\FrightWorks-No100F.exe --prepare "--game=<your .iso>" | Out-String   # progress lines, then "progress 1 Ready to play"; $LASTEXITCODE 0
    ```
    It extracts the disc into `data\Disc\DATA` (disc data: keep the folder local) and sets `dvd_root`.
    On a PC with the installed game, a fresh folder also gets its saves and settings (`data\UserData\imported.txt` says from where).
@@ -653,8 +659,8 @@ useful:
   Don't pipe `manual-session start` into `Select-Object -First`: it kills the session. `texhunt\look.ps1 -Hd` refuses once `Play\` already has the HD pack; use `manual-session start -HdTextures`.
   `manual-session stop` kills anything started from `autotest\`.
   `NO100F_PASS_LOG=1` prints which staging buffer forced a frame split (bytes used of each), for the first splits.
-- **Launcher screenshots** without opening it: `& "launcher\publish\FrightWorks-No100F-Launcher.exe" --shots <dir>` (Linux:
-  `launcher/publish/FrightWorks-No100F-Launcher --shots <dir>`) draws every page to `<dir>\<Page>.png`. The window takes the size the
+- **Launcher screenshots** without opening it: the FrightWorks Launcher (built in its own repo, or `dotnet build launcher`
+  here) with `--shots <dir>` draws every page to `<dir>\<Page>.png`, with the game installed on this PC (none: only Games). The window takes the size the
   window manager gives it (a minimized window gives one 160x28 picture); for fixed sizes use the layout regression below.
   With no game exe in `Play\` (a fresh worktree) it falls back to the real installed config: build the game first, or point it at a fake release folder (the launcher exe, `data\FrightWorks-No100F-Game.exe` as any stub file, and `data\portable.txt`).
   `docs/launcher.png` is `Main.png` at 100% scaling, cropped to 1180x830 from x=8, y=31.
