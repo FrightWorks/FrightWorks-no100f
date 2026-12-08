@@ -388,7 +388,18 @@ void LoadReimaginedMoves() {
     g_reimaginedMovesLoaded = true;
     aurora_clear_texture_sources();
     if (g_reimaginedPath.empty()) return;
-    std::ifstream in(g_reimaginedPath);
+    // common.txt beside the level's file first (what every level shares; aurora reads it the same way)
+    std::string text;
+    const std::filesystem::path level(g_reimaginedPath);
+    const auto shared = level.parent_path() / "common.txt";
+    std::error_code error;
+    for (const auto& file : {shared, level}) {
+        if (file == shared && (level.filename() == "common.txt" || !std::filesystem::is_regular_file(shared, error)))
+            continue;
+        std::ifstream f(file);
+        text.append(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()).push_back('\n');
+    }
+    std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line.substr(0, line.find('#')));
         std::string word, id;

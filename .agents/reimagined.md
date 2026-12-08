@@ -37,7 +37,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Per-level file, entity moves, on/off, dev commands | `wiicompiled/runtime/src/no100f_devmenu.cpp` | `UpdateReimagined()` (runs every frame for everyone, at the top of `Draw()`, before the dev-tools check), `ReimaginedOn`/`SetReimagined` (this run's state: aurora's `-1` in a level with no file says nothing about on or off), `ReimaginedFileFor`, `move`/`shift`/`moontex` |
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
-| Light files | `reimagined/<level>.txt` (repo root) | One per level; `tools/stage-assets.py` copies them into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
+| Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -67,8 +67,13 @@ the stage finds by **votes** (the position matrix most solid perspective draws u
 
 ## The light file
 
-`reimagined/<level>.txt`, one item per line, `#` comments, world units (Scooby is about 1.3 tall). Read by aurora
-(`load_relight_scene`) and by the runtime (`LoadReimaginedMoves`: only `move`, `shift`, `moontex`). Which file: the
+`reimagined/<level>.txt`, one item per line, `#` comments, world units (Scooby is about 1.3 tall). **`common.txt`**
+beside it is read first: the look and the textures the whole game uses the same way (lamp posts, blob shadows,
+pickups, cypresses). So a level's file holds only what is its own: its moon direction, its sky band and painted
+backdrops, its lamp posts' places, anything made for that level. A level's line overrides a setting from `common.txt`;
+texture rules and lamps add to its lists. Keep a rule in `common.txt` only when it is right for every level. Read by
+aurora (`load_relight_scene`) and by the runtime (`LoadReimaginedMoves`: only `move`, `shift`, `moontex`); both read
+`common.txt` first. Which file: the
 runtime picks `reimagined/<level>.txt` beside the game when a new scene id appears (between levels the last one stays)
 and passes it with `aurora_set_reimagined_file`; no file means the level is untouched and `aurora_get_reimagined()`
 is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for every level.

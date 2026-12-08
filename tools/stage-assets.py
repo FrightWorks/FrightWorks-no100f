@@ -105,7 +105,8 @@ def stage(game_dir, required):
         except OSError:
             pass
 
-    # 2. Reimagined's light files (reimagined/<level>.txt): copied when changed; one gone from the repo goes here too.
+    # 2. Reimagined's light files (reimagined/<level>.txt and common.txt, which every level's file builds on): copied
+    #    when changed; one gone from the repo goes here too.
     source = os.path.join(ROOT, "reimagined")
     target = os.path.join(game_dir, "reimagined")
     if not os.path.isdir(source):

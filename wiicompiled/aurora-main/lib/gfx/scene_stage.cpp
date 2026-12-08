@@ -91,7 +91,8 @@ Camera g_camera;
 //   mountains LOW_DEG HIGH_DEG R G B (ridges round the sky's horizon between those heights; colour of the nearest)
 //   move ID X Y Z [YAW]          (read by the runtime: an entity moved there, no100f_devmenu.cpp)
 //   shift ID DX DY DZ            (read by the runtime: a trigger moved by an offset)
-// Each level's file is reimagined/<level>.txt beside the game; all of Reimagined: .agents/reimagined.md.
+// Each level's file is reimagined/<level>.txt beside the game, read after common.txt beside it (what every level
+// shares; a level's own lines add to it or override it); all of Reimagined: .agents/reimagined.md.
 //   sky ZR ZG ZB HR HG HB        (a night sky behind everything: zenith and horizon colours; hide the game's band)
 //   moondisc RADIUS_DEG R G B    (the moon drawn in the sky at the moon's direction; radius 0 = none)
 //   moontex KEY                  (the moon's picture: a texture name, looked up like the game's, so a pack can
@@ -173,16 +174,22 @@ std::string chosen_relight_path() {
     return chosen;
 }
 
-RelightScene load_relight_scene(const std::string& chosen) {
-    RelightScene s;
-    if (chosen.empty()) {
-      return s;
-    }
-    const char* path = chosen.c_str();
+// The shared light file beside a level's: read first, so a level's file only adds what is its own (and can override
+// the shared settings). None for the shared file itself, or when there isn't one.
+std::string shared_relight_path(const std::string& chosen) {
+    std::error_code ec;
+    const std::filesystem::path level(chosen);
+    const auto shared = level.parent_path() / "common.txt";
+    if (level.filename() == "common.txt" || !std::filesystem::is_regular_file(shared, ec)) return {};
+    return shared.string();
+}
+
+// One light file's lines into `s`, on top of what is there. False when it can't be opened.
+bool read_relight_file(const char* path, RelightScene& s) {
     FILE* f = std::fopen(path, "r");
     if (f == nullptr) {
       Log.warn("Relight: can't open {}", path);
-      return s;
+      return false;
     }
     char line[256];
     while (std::fgets(line, sizeof line, f) != nullptr) {
@@ -280,15 +287,27 @@ RelightScene load_relight_scene(const std::string& chosen) {
       }
     }
     std::fclose(f);
+    return true;
+}
+
+RelightScene load_relight_scene(const std::string& chosen) {
+    RelightScene s;
+    if (chosen.empty()) {
+      return s;
+    }
+    const std::string shared = shared_relight_path(chosen);
+    if (!shared.empty()) read_relight_file(shared.c_str(), s);
+    const char* path = chosen.c_str();
+    if (!read_relight_file(path, s)) return RelightScene{};
     for (const auto& l : s.lamps) {  // each lamp's light, in its globe
       if (s.lights.size() >= kMaxRelightLights - 1) break;  // the last slot is the campfire's
       s.lights.push_back({{l[0], l[1] + kLampLightHeight + s.lampRise, l[2]}, s.lampRadius,
                           {s.lampColor[0], s.lampColor[1], s.lampColor[2]}, true});
     }
     s.loaded = true;
-    Log.info("Reimagined: {} lights, moon {}, {} unlit, {} hidden, {} opaque and {} emissive textures, sky {}, from {}",
+    Log.info("Reimagined: {} lights, moon {}, {} unlit, {} hidden, {} opaque and {} emissive textures, sky {}, from {}{}",
              s.lights.size(), s.hasMoon ? "on" : "off", s.unlit.size(), s.hidden.size(), s.opaque.size(),
-             s.emissive.size(), s.hasSky ? "on" : "off", path);
+             s.emissive.size(), s.hasSky ? "on" : "off", path, shared.empty() ? "" : " after " + shared);
     return s;
 }
 
@@ -302,14 +321,15 @@ std::atomic_uint g_relightGeneration{1};
 
 struct LoadedScene {
   std::string path;
-  std::filesystem::file_time_type time;
-  std::uintmax_t size = 0;
+  std::filesystem::file_time_type time, sharedTime;  // the level's file and the shared one beside it
+  std::uintmax_t size = 0, sharedSize = 0;
   const RelightScene* scene = nullptr;
 };
 std::mutex g_loadedScenesMutex;
 std::vector<LoadedScene> g_loadedScenes;
 
-// The scene for the light file chosen now: the one kept for it while the file is unchanged, unless `reload`.
+// The scene for the light file chosen now: the one kept for it while it and the shared file are unchanged, unless
+// `reload`.
 const RelightScene* scene_for_chosen_file(bool reload) {
   const std::string path = chosen_relight_path();
   std::error_code ec;
@@ -318,12 +338,19 @@ const RelightScene* scene_for_chosen_file(bool reload) {
   if (ec) {  // missing or unreadable: never kept, so the file is looked for again next time
     return new RelightScene(load_relight_scene(path));
   }
+  const std::string shared = path.empty() ? std::string{} : shared_relight_path(path);
+  std::error_code sharedError;
+  const auto sharedTime =
+      shared.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(shared, sharedError);
+  const std::uintmax_t sharedSize = shared.empty() || sharedError ? 0 : std::filesystem::file_size(shared, sharedError);
   std::lock_guard lock(g_loadedScenesMutex);
   auto it = std::find_if(g_loadedScenes.begin(), g_loadedScenes.end(), [&](const LoadedScene& s) { return s.path == path; });
-  if (it != g_loadedScenes.end() && !reload && it->time == time && it->size == size) return it->scene;
+  if (it != g_loadedScenes.end() && !reload && it->time == time && it->size == size && it->sharedTime == sharedTime &&
+      it->sharedSize == sharedSize)
+    return it->scene;
   const RelightScene* scene = new RelightScene(load_relight_scene(path));
-  if (it == g_loadedScenes.end()) g_loadedScenes.push_back({path, time, size, scene});
-  else *it = {path, time, size, scene};
+  if (it == g_loadedScenes.end()) g_loadedScenes.push_back({path, time, sharedTime, size, sharedSize, scene});
+  else *it = {path, time, sharedTime, size, sharedSize, scene};
   return scene;
 }
 

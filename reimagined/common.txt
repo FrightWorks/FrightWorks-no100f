@@ -1,0 +1,55 @@
+# What every level's Reimagined shares, read before the level's own file (reimagined/<level>.txt): the look, and the
+# textures the whole game uses the same way. A level's file adds its own lines and can override any setting here. A
+# level without its own file is left as the game made it.
+
+# --- the look: a moonlit night
+ambient 0.33 0.32 0.38
+# the original textures lose half their blue (positive Cb); the blue goes into the moonlight instead
+deblue 0.5
+scale 1.6 0.9
+far 110 150
+shadow 40 2048 0.15
+# the moon's shadows a little lighter (sky light fills them); the 4 lamps nearest the view cast shadows (depth maps)
+moonshadow 0.75
+lampshadow 4 1024 0.05
+# night sky (zenith RGB, horizon RGB), the moon in it (radius in degrees, disc RGB), stars, mountains round the horizon
+# (heights in degrees above the horizon). A level still hides its own sky band and says where its moon is ("moon").
+sky 0.02 0.035 0.07 0.08 0.20 0.19
+moondisc 3.5 1 1 1
+# the moon's picture: h001's moon texture (a pack or the Xbox textures win; else from h001's level file on the disc;
+# else the drawn disc)
+moontex tex1_64x64_1b4b0b5ce7d49c44_5 H0/h001.HIP
+stars 0.035
+mountains 8 15 0.11 0.24 0.30
+
+# --- the game's lamp posts: a level lists where its posts stand ("lamp" lines; the dev menu's "lampfind" finds them).
+# Mercury-vapour post-top lamps stand in for them, as tall as the old posts (4.48: their tops are 4.48 over their foot),
+# each with its light in its globe (lampcolor R G B RADIUS: mercury's blue-green white).
+lampcolor 0.45 0.85 1.0 5.0
+lampheight 4.48
+# the old posts (one texture: pole and head), the near ones' texture, and their glow sprite
+hide tex1_64x64_f3267f25b29cb776_14
+hide tex1_128x128_9ef4f6af9813cb73_4
+hide tex1_64x64_1a9b33aaeeb4c2e1_5
+hide tex1_64x64_88e42af345deea86_5   # another glow card (h001: standing by lamps and flat on the hedges behind them)
+
+# --- shadows: the moon casts real ones
+# the game's blob shadows (under the lamps, snacks, clue glasses) and the pickups' own
+hide tex1_64x64_edaca560e0dc2d89_6
+hide tex1_32x32_0c70a6131a32eee8_5
+# painted shadow decals (shadow.RW3)
+hide tex1_64x64_c82927875c2f2297_6
+
+# --- pickups
+# each Scooby snack on the ground starts its spin at its own angle
+spin tex1_128x128_133e6c02869897d7_a8839ec1b6d562bf_9
+spin tex1_128x128_eb148b4e961bb6c5_14
+# the sandwiches glow dimly from within (lit as usual, then this share of their own colour added), with a thin halo
+emissive tex1_64x64_6ada02c5c5bf3c0d_14 0.2 1.0
+# the clue magnifying glasses glow purple the same way (R G B: the glow's colour)
+emissive tex1_256x256_96e481791e6e3ba3_d4bd82352ce0569e_9 0.1 1.0 0.7 0.3 1.0
+# the pickups' glow sprite (tinted per pickup: yellow round the sandwiches, purple round the clue glasses)
+hide tex1_32x32_f88f03b76eb01a39_6
+
+# --- trees: the cypresses drawn solid, never faded near the camera
+opaque tex1_64x64_82bd14487a104e38_14
