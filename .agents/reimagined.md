@@ -95,7 +95,8 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `mountains LOW_DEG HIGH_DEG R G B` | Ridges round the horizon between those heights |
 | `fire X Y Z [SIZE [INTENSITY]]` | Campfire on the ground there (SIZE = scorch radius, default 0.6) |
 | `firemask 0/1` | The flame core into the depth buffer (default 1) |
-| `lamp X GROUND_Y Z` | A post-top lamp standing there (4 units tall; its light sits 3.5 above the ground) |
+| `lamp X GROUND_Y Z` | A post-top lamp standing there (4.1 units tall unless `lampheight`; its light sits in the globe) |
+| `lampheight H` | Every lamp's height, ground to finial tip (default 4.1): the pole stretches, the globe and cap keep their shape |
 | `lampcolor R G B [RADIUS]` | Every lamp's light (default 0.5 0.85 1.0, radius 5) |
 | `move ID X Y Z [YAW]` | Runtime: entity ID (hex) moved there |
 | `shift ID DX DY DZ` | Runtime: a trigger moved by an offset (its asset's position and box, and the entity's bound) |

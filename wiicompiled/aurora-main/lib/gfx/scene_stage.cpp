@@ -85,8 +85,9 @@ Camera g_camera;
 //   fire X Y Z [SIZE [INTENSITY]] (a campfire on the ground there: flickering light, flame, embers, logs; SIZE = the
 //                                 scorched patch's radius, default 0.6)
 //   firemask 0|1                 (the flame's core into the depth buffer, default 1)
-//   lamp X GROUND_Y Z            (a mercury-vapour post-top lamp standing there; its light 3.5 above the ground)
+//   lamp X GROUND_Y Z            (a mercury-vapour post-top lamp standing there; its light in its globe)
 //   lampcolor R G B [RADIUS]     (every lamp's light; default 0.5 0.85 1.0, radius 5)
+//   lampheight H                 (every lamp's height, ground to finial tip; default 4.1: the pole stretches)
 //   mountains LOW_DEG HIGH_DEG R G B (ridges round the sky's horizon between those heights; colour of the nearest)
 //   move ID X Y Z [YAW]          (read by the runtime: an entity moved there, no100f_devmenu.cpp)
 //   shift ID DX DY DZ            (read by the runtime: a trigger moved by an offset)
@@ -97,10 +98,14 @@ Camera g_camera;
 //                                 replace it; the disc's colour multiplies it; none or missing: a drawn disc)
 //   stars DENSITY                (0 to about 0.1)
 constexpr size_t kMaxRelightLights = 32;
-// A Reimagined lamp's globe (bottom and top above its ground; drawn by push_lamp_globe) and its light, inside the globe
-// about where it is widest.
+// A Reimagined lamp at its default height: the fluted pole between kLampPoleBottom and kLampPoleTop, the globe (drawn by
+// push_lamp_globe) and its light, inside the globe about where it is widest, all above its ground; the finial's tip at
+// kLampHeight. "lampheight H" stretches the pole only: everything above it rises by H - kLampHeight.
+constexpr float kLampPoleBottom = 0.48f;
+constexpr float kLampPoleTop = 2.98f;
 constexpr float kLampGlobeBottom = 3.18f;
 constexpr float kLampGlobeTop = 3.92f;
+constexpr float kLampHeight = kLampGlobeTop + 0.18f;
 constexpr float kLampLightHeight = 3.5f;
 static_assert(kLampGlobeBottom < kLampLightHeight && kLampLightHeight < kLampGlobeTop, "a lamp's light is in its globe");
 struct RelightLight {
@@ -139,6 +144,7 @@ struct RelightScene {
   std::vector<std::array<float, 3>> lamps;    // "lamp X GROUND_Y Z"
   float lampColor[3] = {0.5f, 0.85f, 1.f};   // "lampcolor R G B [RADIUS]": the light each lamp adds at its globe
   float lampRadius = 5.f;
+  float lampRise = 0.f;  // "lampheight H": H - kLampHeight, how far the pole is stretched
   float moonShadowStrength = 1.f;
   uint32_t lampShadowCount = kMaxLampShadows;
   uint32_t lampShadowSize = 1024;
@@ -241,6 +247,8 @@ RelightScene load_relight_scene(const std::string& chosen) {
       } else if (w == "lampcolor" && n >= 4) {
         std::copy(v, v + 3, s.lampColor);
         if (n >= 5) s.lampRadius = std::max(v[3], 0.f);
+      } else if (w == "lampheight" && n >= 2) {  // the pole keeps at least half a unit
+        s.lampRise = std::max(v[0], kLampHeight - (kLampPoleTop - kLampPoleBottom) + 0.5f) - kLampHeight;
       } else if (w == "firemask" && n >= 2) {
         s.fireMask = v[0] != 0.f;
       } else if (w == "mountains" && n >= 6) {
@@ -274,7 +282,7 @@ RelightScene load_relight_scene(const std::string& chosen) {
     std::fclose(f);
     for (const auto& l : s.lamps) {  // each lamp's light, in its globe
       if (s.lights.size() >= kMaxRelightLights - 1) break;  // the last slot is the campfire's
-      s.lights.push_back({{l[0], l[1] + kLampLightHeight, l[2]}, s.lampRadius,
+      s.lights.push_back({{l[0], l[1] + kLampLightHeight + s.lampRise, l[2]}, s.lampRadius,
                           {s.lampColor[0], s.lampColor[1], s.lampColor[2]}, true});
     }
     s.loaded = true;
@@ -1739,9 +1747,9 @@ std::vector<PropVertex> campfire_mesh(const RelightScene& scene) {
 
 
 // ---- Reimagined lamps: 1960s mercury-vapour post-tops ("lamp X GROUND_Y Z"). A fluted cast pole on a plinth, a
-// fitter, a ribbed acorn globe and a cap with a finial, 4 units tall. The metal is drawn with the props (lit by the
-// stage); the globe glows: drawn after the relighting, unlit, and again into the bloom's light target. Its height:
-// kLampGlobeBottom, kLampGlobeTop (with the light's, at the top of the file).
+// fitter, a ribbed acorn globe and a cap with a finial, kLampHeight tall plus `rise` ("lampheight"). The metal is drawn
+// with the props (lit by the stage); the globe glows: drawn after the relighting, unlit, and again into the bloom's
+// light target. Its heights are with the light's, at the top of the file.
 
 float lamp_globe_radius(float t) {  // t 0..1 up the globe: narrow at the fitter, widest 40% up, a point at the top
   return 0.21f * std::pow(std::max(std::sin(3.14159265f * (0.18f + 0.8f * t)), 0.f), 0.7f);
@@ -1766,24 +1774,27 @@ void push_lathe(std::vector<PropVertex>& out, V3 base, const std::vector<std::ar
   }
 }
 
-void push_lamp_metal(std::vector<PropVertex>& out, V3 g) {
+void push_lamp_metal(std::vector<PropVertex>& out, V3 g, float rise) {
   const V3 iron{0.07f, 0.1f, 0.09f};    // painted cast iron, dark green-black
   const V3 trim{0.11f, 0.14f, 0.12f};
+  const V3 top = v_add(g, V3{0.f, rise, 0.f});  // where the parts above the pole stand
   // Plinth: an octagonal base stepping in to the pole.
-  push_lathe(out, g, {{0.f, 0.17f}, {0.24f, 0.17f}, {0.28f, 0.15f}, {0.36f, 0.15f}, {0.42f, 0.11f}, {0.48f, 0.1f}},
+  push_lathe(out, g, {{0.f, 0.17f}, {0.24f, 0.17f}, {0.28f, 0.15f}, {0.36f, 0.15f}, {0.42f, 0.11f},
+                      {kLampPoleBottom, 0.1f}},
              8, iron);
   // Fluted pole, tapering.
-  push_lathe(out, g, {{0.48f, 0.085f}, {3.0f, 0.058f}}, 16, iron, 0.12f);
+  push_lathe(out, g, {{kLampPoleBottom, 0.085f}, {kLampPoleTop + 0.02f + rise, 0.058f}}, 16, iron, 0.12f);
   // A ring halfway up and the collar at the top.
-  push_lathe(out, g, {{1.6f, 0.07f}, {1.64f, 0.085f}, {1.7f, 0.085f}, {1.74f, 0.07f}}, 12, trim);
-  push_lathe(out, g, {{2.98f, 0.065f}, {3.02f, 0.09f}, {3.1f, 0.09f}, {kLampGlobeBottom, 0.145f}}, 12, trim);
+  push_lathe(out, v_add(g, V3{0.f, 0.5f * rise, 0.f}), {{1.6f, 0.07f}, {1.64f, 0.085f}, {1.7f, 0.085f}, {1.74f, 0.07f}},
+             12, trim);
+  push_lathe(out, top, {{kLampPoleTop, 0.065f}, {3.02f, 0.09f}, {3.1f, 0.09f}, {kLampGlobeBottom, 0.145f}}, 12, trim);
   // Cap over the globe's top, and the finial.
   const float t = kLampGlobeTop;
-  push_lathe(out, g,
+  push_lathe(out, top,
              {{t - 0.11f, 0.12f}, {t - 0.08f, 0.14f}, {t - 0.05f, 0.14f}, {t + 0.02f, 0.09f}, {t + 0.07f, 0.035f},
               {t + 0.08f, 0.02f}},
              12, iron);
-  push_lathe(out, g, {{t + 0.08f, 0.f}, {t + 0.1f, 0.03f}, {t + 0.13f, 0.035f}, {t + 0.16f, 0.02f}, {t + 0.18f, 0.f}},
+  push_lathe(out, top, {{t + 0.08f, 0.f}, {t + 0.1f, 0.03f}, {t + 0.13f, 0.035f}, {t + 0.16f, 0.02f}, {t + 0.18f, 0.f}},
              8, trim);
 }
 
@@ -1890,7 +1901,7 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
   if ((!scene.hasFire && scene.lamps.empty()) || !camera.hasView) return;
   if (g_props.scene != &scene) {
     auto mesh = scene.hasFire ? campfire_mesh(scene) : std::vector<PropVertex>{};
-    for (const auto& l : scene.lamps) push_lamp_metal(mesh, V3{l[0], l[1], l[2]});
+    for (const auto& l : scene.lamps) push_lamp_metal(mesh, V3{l[0], l[1], l[2]}, scene.lampRise);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined props",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
@@ -2022,13 +2033,13 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     for (const auto& l : scene.lamps) {
       const auto first = static_cast<uint32_t>(mesh.size());
       const V3 g{l[0], l[1], l[2]};
-      push_lamp_metal(mesh, g);
+      push_lamp_metal(mesh, g, scene.lampRise);
       std::vector<std::array<float, 2>> globe;
       for (int i = 0; i <= 8; ++i) {
         const float t = i / 8.f;
         globe.push_back({kLampGlobeBottom + t * (kLampGlobeTop - kLampGlobeBottom), lamp_globe_radius(t)});
       }
-      push_lathe(mesh, g, globe, 12, V3{});
+      push_lathe(mesh, v_add(g, V3{0.f, scene.lampRise, 0.f}), globe, 12, V3{});
       g_propShadow.lampRanges.emplace_back(first, static_cast<uint32_t>(mesh.size()) - first);
     }
     std::vector<float> positions;
@@ -2119,7 +2130,7 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
   const auto& scene = relight_scene();
   if (g_globes.scene != &scene) {
     std::vector<GlobeVertex> mesh;
-    for (const auto& l : scene.lamps) push_lamp_globe(mesh, V3{l[0], l[1], l[2]});
+    for (const auto& l : scene.lamps) push_lamp_globe(mesh, V3{l[0], l[1] + scene.lampRise, l[2]});
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined lamp globes",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
