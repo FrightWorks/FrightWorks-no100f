@@ -88,6 +88,9 @@ Camera g_camera;
 //   lamp X GROUND_Y Z            (a mercury-vapour post-top lamp standing there; its light in its globe)
 //   lampcolor R G B [RADIUS]     (every lamp's light; default 0.5 0.85 1.0, radius 5)
 //   lampheight H                 (every lamp's height, ground to finial tip; default 4.1: the pole stretches)
+//   walllamp X Y Z YAW           (a wall lantern: the post-top's globe at half size on an iron bracket; X Y Z on the
+//                                 wall, at the globe's light; YAW: the way it faces, degrees, 0 = +z, 90 = +x; its
+//                                 light is the lamps' colour, 0.6 of their radius, with no shadow map of its own)
 //   mountains LOW_DEG HIGH_DEG R G B (ridges round the sky's horizon between those heights; colour of the nearest)
 //   move ID X Y Z [YAW]          (read by the runtime: an entity moved there, no100f_devmenu.cpp)
 //   shift ID DX DY DZ            (read by the runtime: a trigger moved by an offset)
@@ -109,6 +112,13 @@ constexpr float kLampGlobeTop = 3.92f;
 constexpr float kLampHeight = kLampGlobeTop + 0.18f;
 constexpr float kLampLightHeight = 3.5f;
 static_assert(kLampGlobeBottom < kLampLightHeight && kLampLightHeight < kLampGlobeTop, "a lamp's light is in its globe");
+// A wall lantern ("walllamp"), from its point on the wall: the globe kWallGlobeScale of a post-top's, its axis
+// kWallReach out from the wall, its bottom kWallGlobeBottom below the point (so the light, at the point's height, is
+// about where the globe is widest).
+constexpr float kWallGlobeScale = 0.5f;
+constexpr float kWallReach = 0.24f;
+constexpr float kWallGlobeBottom = -0.15f;
+constexpr float kWallLightRadius = 0.6f;  // of the lamps' radius
 struct RelightLight {
   float pos[3];
   float radius;
@@ -146,6 +156,7 @@ struct RelightScene {
   float lampColor[3] = {0.5f, 0.85f, 1.f};   // "lampcolor R G B [RADIUS]": the light each lamp adds at its globe
   float lampRadius = 5.f;
   float lampRise = 0.f;  // "lampheight H": H - kLampHeight, how far the pole is stretched
+  std::vector<std::array<float, 4>> wallLamps;  // "walllamp X Y Z YAW" (YAW in radians here)
   float moonShadowStrength = 1.f;
   uint32_t lampShadowCount = kMaxLampShadows;
   uint32_t lampShadowSize = 1024;
@@ -245,6 +256,8 @@ bool read_relight_file(const char* path, RelightScene& s) {
         if (n >= 6) s.fireIntensity = std::max(v[4], 0.f);
       } else if (w == "lamp" && n >= 4) {
         s.lamps.push_back({v[0], v[1], v[2]});
+      } else if (w == "walllamp" && n >= 5) {
+        s.wallLamps.push_back({v[0], v[1], v[2], v[3] * 3.14159265f / 180.f});
       } else if (w == "moonshadow" && n >= 2) {
         s.moonShadowStrength = std::clamp(v[0], 0.f, 1.f);
       } else if (w == "lampshadow" && n >= 2) {
@@ -303,6 +316,11 @@ RelightScene load_relight_scene(const std::string& chosen) {
       if (s.lights.size() >= kMaxRelightLights - 1) break;  // the last slot is the campfire's
       s.lights.push_back({{l[0], l[1] + kLampLightHeight + s.lampRise, l[2]}, s.lampRadius,
                           {s.lampColor[0], s.lampColor[1], s.lampColor[2]}, true});
+    }
+    for (const auto& l : s.wallLamps) {  // a wall lantern's, on its globe's axis (no shadow map: few slots, close to a wall)
+      if (s.lights.size() >= kMaxRelightLights - 1) break;
+      s.lights.push_back({{l[0] + std::sin(l[3]) * kWallReach, l[1], l[2] + std::cos(l[3]) * kWallReach},
+                          s.lampRadius * kWallLightRadius, {s.lampColor[0], s.lampColor[1], s.lampColor[2]}, false});
     }
     s.loaded = true;
     Log.info("Reimagined: {} lights, moon {}, {} unlit, {} hidden, {} opaque and {} emissive textures, sky {}, from {}{}",
@@ -1933,13 +1951,66 @@ void push_lamp_metal(std::vector<PropVertex>& out, V3 g, float rise) {
              8, trim);
 }
 
+// A box round `c` with half-edges `hx`, `hy`, `hz` (any three directions).
+void push_box(std::vector<PropVertex>& out, V3 c, V3 hx, V3 hy, V3 hz, V3 colour) {
+  const auto corner = [&](int i) {
+    return v_add(c, v_add(v_mul(hx, i & 1 ? 1.f : -1.f), v_add(v_mul(hy, i & 2 ? 1.f : -1.f), v_mul(hz, i & 4 ? 1.f : -1.f))));
+  };
+  static constexpr int kFaces[6][4] = {{0, 2, 6, 4}, {1, 5, 7, 3}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 6, 7, 5}};
+  for (const auto& f : kFaces) {
+    push_tri(out, corner(f[0]), corner(f[1]), corner(f[2]), colour, colour, colour);
+    push_tri(out, corner(f[0]), corner(f[2]), corner(f[3]), colour, colour, colour);
+  }
+}
+
+// A wall lantern's frame: `out` from the wall (its YAW), `side` along it.
+struct WallFrame {
+  V3 wall, out, side;
+  V3 at(float o, float s, float y) const { return v_add(wall, v_add(v_mul(out, o), v_add(v_mul(side, s), V3{0.f, y, 0.f}))); }
+  V3 axis() const { return at(kWallReach, 0.f, 0.f); }  // the globe's axis, at the light's height
+};
+WallFrame wall_frame(const std::array<float, 4>& l) {
+  return {{l[0], l[1], l[2]}, {std::sin(l[3]), 0.f, std::cos(l[3])}, {std::cos(l[3]), 0.f, -std::sin(l[3])}};
+}
+
+// Its metal: a backplate on the wall, an arm out under the globe on a diagonal brace, the fitter, and the post-top's
+// cap and finial at its scale.
+void push_wall_lamp_metal(std::vector<PropVertex>& out, const std::array<float, 4>& l) {
+  const V3 iron{0.07f, 0.1f, 0.09f};
+  const V3 trim{0.11f, 0.14f, 0.12f};
+  const WallFrame w = wall_frame(l);
+  const float k = kWallGlobeScale;
+  const float armY = kWallGlobeBottom - 0.105f;  // the arm's top, under the fitter
+  push_box(out, w.at(0.015f, 0.f, armY - 0.06f), v_mul(w.out, 0.015f), v_mul(w.side, 0.065f), V3{0.f, 0.19f, 0.f},
+           iron);
+  push_box(out, w.at(0.037f, 0.f, armY - 0.06f), v_mul(w.out, 0.008f), v_mul(w.side, 0.045f), V3{0.f, 0.15f, 0.f},
+           trim);
+  push_box(out, w.at(0.5f * (0.03f + kWallReach + 0.02f), 0.f, armY - 0.016f),
+           v_mul(w.out, 0.5f * (kWallReach + 0.02f - 0.03f)), v_mul(w.side, 0.02f), V3{0.f, 0.016f, 0.f}, iron);
+  const V3 b0 = w.at(0.03f, 0.f, armY - 0.2f), b1 = w.at(kWallReach - 0.06f, 0.f, armY - 0.02f);
+  const V3 along = v_mul(v_sub(b1, b0), 0.5f);
+  push_box(out, v_add(b0, along), along, v_mul(w.side, 0.014f), v_mul(v_norm(v_cross(w.side, along)), 0.014f), iron);
+  push_lathe(out, w.at(kWallReach, 0.f, armY),
+             {{0.f, 0.03f}, {0.03f, 0.038f}, {0.07f, 0.05f}, {0.105f, 0.075f}}, 12, trim);
+  // The cap and finial: the post-top's, from its globe's top, scaled.
+  const float t = kWallGlobeBottom + k * (kLampGlobeTop - kLampGlobeBottom);
+  std::vector<std::array<float, 2>> cap{{-0.11f, 0.12f}, {-0.08f, 0.14f}, {-0.05f, 0.14f}, {0.02f, 0.09f},
+                                        {0.07f, 0.035f}, {0.08f, 0.02f}};
+  std::vector<std::array<float, 2>> finial{{0.08f, 0.f}, {0.1f, 0.03f}, {0.13f, 0.035f}, {0.16f, 0.02f}, {0.18f, 0.f}};
+  for (auto* p : {&cap, &finial})
+    for (auto& r : *p) r = {t + k * r[0], k * r[1]};
+  push_lathe(out, w.axis(), cap, 12, iron);
+  push_lathe(out, w.axis(), finial, 8, trim);
+}
+
 struct GlobeVertex {
   float pos[3];
   float normal[3];
   float uv[2];  // round (0..1), up (0..1)
 };
 
-void push_lamp_globe(std::vector<GlobeVertex>& out, V3 g) {
+// The ribbed acorn globe standing on `bottom`, `scale` of a post-top's.
+void push_globe(std::vector<GlobeVertex>& out, V3 bottom, float scale) {
   constexpr int kSides = 32;
   constexpr int kRings = 14;
   const float y0 = kLampGlobeBottom - 0.01f, y1 = kLampGlobeTop - 0.02f;
@@ -1952,9 +2023,9 @@ void push_lamp_globe(std::vector<GlobeVertex>& out, V3 g) {
                         ((std::min(t + dt, 1.f) - std::max(t - dt, 0.f)) * (y1 - y0));
     const V3 n = v_norm(V3{std::cos(a), -slope, std::sin(a)});
     GlobeVertex v{};
-    v.pos[0] = g[0] + std::cos(a) * r;
-    v.pos[1] = g[1] + y0 + t * (y1 - y0);
-    v.pos[2] = g[2] + std::sin(a) * r;
+    v.pos[0] = bottom[0] + std::cos(a) * r * scale;  // the slope keeps: both axes scale alike
+    v.pos[1] = bottom[1] + t * (y1 - y0) * scale;
+    v.pos[2] = bottom[2] + std::sin(a) * r * scale;
     std::copy(n.begin(), n.end(), v.normal);
     v.uv[0] = static_cast<float>(side) / kSides;
     v.uv[1] = t;
@@ -1968,6 +2039,16 @@ void push_lamp_globe(std::vector<GlobeVertex>& out, V3 g) {
     }
   }
 }
+
+void push_lamp_globe(std::vector<GlobeVertex>& out, V3 g) {
+  push_globe(out, v_add(g, V3{0.f, kLampGlobeBottom - 0.01f, 0.f}), 1.f);
+}
+
+void push_wall_lamp_globe(std::vector<GlobeVertex>& out, const std::array<float, 4>& l) {
+  push_globe(out, v_add(wall_frame(l).axis(), V3{0.f, kWallGlobeBottom, 0.f}), kWallGlobeScale);
+}
+
+bool has_lamps(const RelightScene& scene) noexcept { return !scene.lamps.empty() || !scene.wallLamps.empty(); }
 
 constexpr char kGlobeWgsl[] = R"WGSL(
 struct Globe {
@@ -2033,10 +2114,11 @@ GlobeState g_globes;
 void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgpu::Extent3D size, uint32_t samples,
                   bool motion) {
   const auto& scene = relight_scene();
-  if ((!scene.hasFire && scene.lamps.empty()) || !camera.hasView) return;
+  if ((!scene.hasFire && !has_lamps(scene)) || !camera.hasView) return;
   if (g_props.scene != &scene) {
     auto mesh = scene.hasFire ? campfire_mesh(scene) : std::vector<PropVertex>{};
     for (const auto& l : scene.lamps) push_lamp_metal(mesh, V3{l[0], l[1], l[2]}, scene.lampRise);
+    for (const auto& l : scene.wallLamps) push_wall_lamp_metal(mesh, l);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined props",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
@@ -2160,8 +2242,8 @@ PropShadowState g_propShadow;
 void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& depth, const Camera& camera,
                          uint32_t samples, int lampSlot) {
   const auto& scene = relight_scene();
-  if (!relighting() || (!scene.hasFire && scene.lamps.empty()) || !camera.hasView) return;
   if (lampSlot < 0 ? !camera.hasShadow : static_cast<uint32_t>(lampSlot) >= camera.lampShadowCount) return;
+  if (!relighting() || (!scene.hasFire && !has_lamps(scene)) || !camera.hasView) return;
   if (g_propShadow.scene != &scene) {
     auto mesh = scene.hasFire ? campfire_mesh(scene) : std::vector<PropVertex>{};
     g_propShadow.lampRanges.clear();
@@ -2176,6 +2258,16 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
       }
       push_lathe(mesh, v_add(g, V3{0.f, scene.lampRise, 0.f}), globe, 12, V3{});
       g_propShadow.lampRanges.emplace_back(first, static_cast<uint32_t>(mesh.size()) - first);
+    }
+    for (const auto& l : scene.wallLamps) {  // after the lamps' ranges: they cast shadows, have no maps of their own
+      push_wall_lamp_metal(mesh, l);
+      std::vector<std::array<float, 2>> globe;
+      for (int i = 0; i <= 8; ++i) {
+        const float t = i / 8.f;
+        globe.push_back({kWallGlobeBottom + t * kWallGlobeScale * (kLampGlobeTop - kLampGlobeBottom),
+                         kWallGlobeScale * lamp_globe_radius(t)});
+      }
+      push_lathe(mesh, wall_frame(l).axis(), globe, 12, V3{});
     }
     std::vector<float> positions;
     positions.reserve(mesh.size() * 3);
@@ -2256,7 +2348,7 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
 }
 
 bool lamps_wanted(const Camera& camera) noexcept {
-  return relighting() && !relight_scene().lamps.empty() && camera.hasView;
+  return relighting() && has_lamps(relight_scene()) && camera.hasView;
 }
 
 void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgpu::Extent3D size,
@@ -2266,6 +2358,7 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
   if (g_globes.scene != &scene) {
     std::vector<GlobeVertex> mesh;
     for (const auto& l : scene.lamps) push_lamp_globe(mesh, V3{l[0], l[1] + scene.lampRise, l[2]});
+    for (const auto& l : scene.wallLamps) push_wall_lamp_globe(mesh, l);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined lamp globes",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
@@ -2344,7 +2437,7 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
 }
 
 bool sky_wanted(const Camera& camera) noexcept {
-  return relighting() && (relight_scene().hasSky || relight_scene().hasFire || !relight_scene().lamps.empty()) &&
+  return relighting() && (relight_scene().hasSky || relight_scene().hasFire || has_lamps(relight_scene())) &&
          camera.hasView;
 }
 
