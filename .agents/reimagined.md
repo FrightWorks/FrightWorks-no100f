@@ -38,7 +38,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
-| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy, no Blender, deterministic) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -111,7 +111,7 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `boxlantern X Y Z YAW [SIZE [DROP [SWING]]]` | A hanging box lantern: square glass in a wire guard over a tapered font, a wide pagoda roof, 0.91 tall at SIZE 1 (ring top at Y + 0.43 x SIZE), hung by DROP of chain from a ring; YAW turns its faces. Light and SWING as `lantern` |
 | `pathlantern X GROUND_Y Z [YAW]` | A short post (0.95 tall) with an octagonal warm lantern on top; its light at 0.72, half the lanterns' radius, no shadow map |
 | `lanterncolor R G B [RADIUS]` | Both lanterns' light (default 1 0.7 0.35, radius 4.5) |
-| `model FILE X Y Z YAW [SCALE]` | A mesh from FILE beside the light file (`v x y z [r g b]` and `f a b c ...` lines: y up, facing +z, its origin at its foot), stood at X Y Z, turned YAW degrees (0 = +z, 90 = +x), scaled. Drawn and lit like the props, its vertices' colours as its own; casts moon and lamp shadows. With `hide` on the old model's texture it replaces one of the game's models (h001's cherub) |
+| `model FILE X Y Z YAW [SCALE]` | A mesh from FILE beside the light file (`v x y z [r g b]` and `f a b c ...` lines: y up, facing +z, its origin at its foot), stood at X Y Z, turned YAW degrees (0 = +z, 90 = +x), scaled. Drawn and lit like the props, its vertices' colours as its own; casts moon and lamp shadows. With `hide` on the old model's texture it replaces one of the game's models (h001's cherub). Optionally textured: a `texture PNG` line (beside the file), `vt u v` lines (the picture's own coordinates, v down, repeating) and faces `f a/ta ...`: the picture times the vertex colours, alpha below 0.5 cut out. Pictures are resampled to 512 and become layers of one mipmapped texture array (`make_model_textures`); shadows stay solid |
 | `move ID X Y Z [YAW]` | Runtime: entity ID (hex) moved there |
 | `shift ID DX DY DZ` | Runtime: a trigger moved by an offset (its asset's position and box, and the entity's bound) |
 
@@ -247,7 +247,10 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   texture (`b27aec`), so hiding them by key would hide the hedges. Places came from the old level geometry grouped
   into connected pieces (centre, bounds, rose footprints; numbers only): one model per piece on its lowest point,
   scaled to its size, a row of rose bushes along each long strip. 56 models, about 640k triangles in the props
-  buffer; still 120 fps. The big crowns are scaled about 4x, so their clumps are coarse up close.
+  buffer; still 120 fps. The big crowns are scaled about 4x, so their clumps are coarse up close. Each clump carries a
+  leaf picture projected along the way it faces; the vertex colours are the palette divided by the picture's mean
+  colour (so they can go above 1), so the picture adds leaf detail while the overall colour stays the palette's: dark
+  greyish greens close to the hedges (the first, purer greens looked too bright).
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the treeline; the moon placed relative to the gate.
