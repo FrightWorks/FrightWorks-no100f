@@ -106,14 +106,14 @@ def stage(game_dir, required):
             pass
 
     # 2. Reimagined's light files (reimagined/<level>.txt and common.txt, which every level's file builds on) and the
-    #    models they name (.obj): copied when changed; one gone from the repo goes here too.
+    #    models they name (.obj) with their pictures (.png): copied when changed; one gone from the repo goes here too.
     source = os.path.join(ROOT, "reimagined")
     target = os.path.join(game_dir, "reimagined")
     if not os.path.isdir(source):
         fail("no %s: Reimagined has no light files" % source, required)
     else:
         os.makedirs(target, exist_ok=True)
-        kinds = (".txt", ".obj")
+        kinds = (".txt", ".obj", ".png")
         wanted = sorted(name for name in os.listdir(source) if name.lower().endswith(kinds))
         copied = 0
         for name in wanted:

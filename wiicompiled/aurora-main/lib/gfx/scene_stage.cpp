@@ -1,6 +1,7 @@
 #include "scene_stage.hpp"
 
 #include "bloom.hpp"
+#include "png_io.hpp"
 #include "texture_replacement.hpp"
 #include "../gx/gx.hpp"
 #include "../internal.hpp"
@@ -109,7 +110,9 @@ Camera g_camera;
 //                                 y up, facing +z, its origin at its foot; stood at X Y Z, turned YAW degrees (0 = +z,
 //                                 90 = +x), scaled; drawn and lit like the other props, its vertices' colours as its
 //                                 own; casts moon and lamp shadows. With `hide` on the old model's texture, it
-//                                 replaces a model of the game's)
+//                                 replaces a model of the game's. Optionally textured: "texture PNG" (beside the
+//                                 file), "vt u v" lines (the picture's own coordinates, v down, repeating) and faces
+//                                 "f a/ta b/tb c/tc": the picture times the vertex colours, its alpha below 0.5 cut out)
 //   move ID X Y Z [YAW]         (read by the runtime: an entity moved there, no100f_devmenu.cpp)
 //   shift ID DX DY DZ            (read by the runtime: a trigger moved by an offset)
 // Each level's file is reimagined/<level>.txt beside the game, read after common.txt beside it (what every level
@@ -149,6 +152,19 @@ struct RelightLight {
   bool shadow = false;  // casts shadows from the solid scene's depth (the lamps' lights)
   int lantern = -1;     // a swinging lantern's light: its index in `lanterns`, moved with the glass each frame
 };
+// A "model" vertex in world space: colour, and for a textured model its picture's coordinates and layer (-1: none).
+struct ModelVertex {
+  float pos[3];
+  float color[3];
+  float uv[2];
+  float layer;
+};
+// The models' pictures, all resampled to one size (they are the layers of one texture array).
+constexpr uint32_t kModelTextureSize = 512;
+struct ModelTexture {
+  std::string path;
+  std::vector<uint8_t> rgba;  // kModelTextureSize squared, RGBA8
+};
 struct RelightScene {
   bool loaded = false;
   float ambient[3] = {0.3f, 0.3f, 0.35f};
@@ -185,7 +201,8 @@ struct RelightScene {
   // "lantern X Y Z YAW SIZE REACH DROP SWING" and "boxlantern" (YAW and SWING in radians), then the style (kLanternStyle)
   std::vector<std::array<float, 9>> lanterns;
   std::vector<std::array<float, 4>> pathLanterns;  // "pathlantern X GROUND_Y Z YAW" (YAW in radians)
-  std::vector<std::array<float, 6>> modelVertices;  // "model": every model's triangles, world position and colour
+  std::vector<ModelVertex> modelVertices;  // "model": every model's triangles, in world space
+  std::vector<ModelTexture> modelTextures;  // their pictures ("texture" in a model file), by layer
   float lanternColor[3] = {1.f, 0.7f, 0.35f};
   float lanternRadius = 4.5f;
   float moonShadowStrength = 1.f;
@@ -226,10 +243,35 @@ std::string shared_relight_path(const std::string& chosen) {
     return shared.string();
 }
 
+// A model's picture: its layer in `textures`, loaded (and resampled to kModelTextureSize) the first time a model names
+// it. -1 when it can't be read.
+int model_texture_layer(const std::filesystem::path& png, std::vector<ModelTexture>& textures) {
+    const std::string key = png.lexically_normal().string();
+    for (size_t i = 0; i < textures.size(); ++i)
+      if (textures[i].path == key) return static_cast<int>(i);
+    const auto image = png::load_png_file(png);
+    if (!image || image->width == 0 || image->height == 0) {
+      Log.warn("Reimagined: can't read model texture {}", key);
+      return -1;
+    }
+    ModelTexture tex{.path = key};
+    tex.rgba.resize(size_t{kModelTextureSize} * kModelTextureSize * 4);
+    const uint8_t* src = image->data.data();
+    for (uint32_t y = 0; y < kModelTextureSize; ++y)
+      for (uint32_t x = 0; x < kModelTextureSize; ++x) {
+        const uint32_t sx = x * image->width / kModelTextureSize, sy = y * image->height / kModelTextureSize;
+        std::memcpy(&tex.rgba[(size_t{y} * kModelTextureSize + x) * 4], src + (size_t{sy} * image->width + sx) * 4, 4);
+      }
+    textures.push_back(std::move(tex));
+    return static_cast<int>(textures.size()) - 1;
+}
+
 // "model FILE X Y Z YAW [SCALE]": the mesh file's triangles into `out`, in world space with their vertices' colours
-// (t: X Y Z YAW SCALE, YAW in degrees). Polygons are split into fans; a face naming a vertex that isn't there is left
-// out. False when the file can't be read.
-bool load_model(const std::filesystem::path& file, const float t[5], std::vector<std::array<float, 6>>& out) {
+// (t: X Y Z YAW SCALE, YAW in degrees), and its picture's coordinates when it names one ("texture PNG", "vt u v",
+// faces "a/ta ..."). Polygons are split into fans; a face naming a vertex that isn't there is left out. False when the
+// file can't be read.
+bool load_model(const std::filesystem::path& file, const float t[5], std::vector<ModelVertex>& out,
+                std::vector<ModelTexture>& textures) {
     FILE* f = std::fopen(file.string().c_str(), "r");
     if (f == nullptr) {
       Log.warn("Reimagined: can't open model {}", file.string());
@@ -237,7 +279,9 @@ bool load_model(const std::filesystem::path& file, const float t[5], std::vector
     }
     const float yaw = t[3] * 3.14159265f / 180.f, c = std::cos(yaw), sn = std::sin(yaw);
     const float scale = t[4] > 0.f ? t[4] : 1.f;
-    std::vector<std::array<float, 6>> verts;
+    std::vector<ModelVertex> verts;
+    std::vector<std::array<float, 2>> uvs;
+    int layer = -1;
     const size_t before = out.size();
     char line[512];
     while (std::fgets(line, sizeof line, f) != nullptr) {
@@ -245,26 +289,49 @@ bool load_model(const std::filesystem::path& file, const float t[5], std::vector
         float v[6] = {0.f, 0.f, 0.f, 0.7f, 0.7f, 0.7f};
         std::sscanf(line + 2, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
         const float x = v[0] * scale, y = v[1] * scale, z = v[2] * scale;
-        verts.push_back({t[0] + x * c + z * sn, t[1] + y, t[2] - x * sn + z * c, v[3], v[4], v[5]});
+        verts.push_back({{t[0] + x * c + z * sn, t[1] + y, t[2] - x * sn + z * c}, {v[3], v[4], v[5]}, {}, -1.f});
+      } else if (line[0] == 'v' && line[1] == 't' && line[2] == ' ') {
+        std::array<float, 2> uv{};
+        std::sscanf(line + 3, "%f %f", &uv[0], &uv[1]);
+        uvs.push_back(uv);
+      } else if (std::strncmp(line, "texture ", 8) == 0) {
+        char name[256] = {};
+        if (std::sscanf(line + 8, "%255s", name) == 1) layer = model_texture_layer(file.parent_path() / name, textures);
       } else if (line[0] == 'f' && line[1] == ' ') {
-        long idx[32];
+        long idx[32], tex[32];
         int count = 0;
         for (char* p = line + 2; count < 32;) {
           char* end = nullptr;
           const long i = std::strtol(p, &end, 10);
           if (end == p) break;
-          idx[count++] = i < 0 ? static_cast<long>(verts.size()) + i : i - 1;  // "a/b/c": the position's index
+          idx[count] = i < 0 ? static_cast<long>(verts.size()) + i : i - 1;  // "a/b/c": the position's index
+          tex[count] = -1;
           p = end;
+          if (*p == '/' && p[1] != '/') {  // then the picture coordinates' index
+            const long ti = std::strtol(p + 1, &end, 10);
+            if (end != p + 1) tex[count] = ti < 0 ? static_cast<long>(uvs.size()) + ti : ti - 1;
+          }
+          ++count;
           while (*p != '\0' && *p != ' ' && *p != '\t') ++p;
         }
         const auto valid = [&](long i) { return i >= 0 && static_cast<size_t>(i) < verts.size(); };
+        const auto corner = [&](int k) {
+          ModelVertex v = verts[idx[k]];
+          if (layer >= 0 && tex[k] >= 0 && static_cast<size_t>(tex[k]) < uvs.size()) {
+            v.uv[0] = uvs[tex[k]][0];
+            v.uv[1] = uvs[tex[k]][1];
+            v.layer = static_cast<float>(layer);
+          }
+          return v;
+        };
         for (int j = 2; j < count; ++j)
           if (valid(idx[0]) && valid(idx[j - 1]) && valid(idx[j]))
-            for (const long i : {idx[0], idx[j - 1], idx[j]}) out.push_back(verts[i]);
+            for (const int k : {0, j - 1, j}) out.push_back(corner(k));
       }
     }
     std::fclose(f);
-    Log.info("Reimagined: model {}: {} triangles", file.string(), (out.size() - before) / 3);
+    Log.info("Reimagined: model {}: {} triangles{}", file.string(), (out.size() - before) / 3,
+             layer >= 0 ? " (textured)" : "");
     return true;
 }
 
@@ -299,7 +366,7 @@ bool read_relight_file(const char* path, RelightScene& s) {
       float model[5] = {0.f, 0.f, 0.f, 0.f, 1.f};
       if (w == "model" && std::sscanf(line, "%15s %127s %f %f %f %f %f", word, key, &model[0], &model[1], &model[2],
                                       &model[3], &model[4]) >= 6) {
-        load_model(std::filesystem::path(path).parent_path() / key, model, s.modelVertices);
+        load_model(std::filesystem::path(path).parent_path() / key, model, s.modelVertices, s.modelTextures);
         continue;
       }
       float strength = 0.f;
@@ -1950,31 +2017,49 @@ struct Props {
     proj: mat4x4f,
 };
 @group(0) @binding(0) var<uniform> props: Props;
+// The textured models' pictures, one layer each (a 1x1 white layer when there are none).
+@group(0) @binding(1) var modelTex: texture_2d_array<f32>;
+@group(0) @binding(2) var modelSampler: sampler;
 
 struct VsOut {
     @builtin(position) pos: vec4f,
     @location(0) color: vec3f,
+    @location(1) uv: vec2f,
+    @location(2) @interpolate(flat) layer: f32,
 };
 
 @vertex
-fn vs_props(@location(0) p: vec3f, @location(1) color: vec3f) -> VsOut {
+fn vs_props(@location(0) p: vec3f, @location(1) color: vec3f, @location(2) uv: vec2f,
+            @location(3) layer: f32) -> VsOut {
     let w = vec4f(p, 1.0);
     let mv = vec3f(dot(props.view0, w), dot(props.view1, w), dot(props.view2, w));
     var out: VsOut;
     out.pos = vec4f(mv, 1.0) * props.proj;
     out.color = color;
+    out.uv = uv;
+    out.layer = layer;
     return out;
 }
 
 @fragment
 fn fs_props(in: VsOut) -> @location(0) vec4f {
-    return vec4f(in.color, 1.0);
+    // Sampled for every fragment (uniform control flow), used only where the vertex names a layer.
+    let t = textureSample(modelTex, modelSampler, in.uv, i32(max(in.layer, 0.0)));
+    if (in.layer < 0.0) {
+        return vec4f(in.color, 1.0);
+    }
+    if (t.a < 0.5) {
+        discard;
+    }
+    return vec4f(in.color * t.rgb, 1.0);
 }
 )WGSL";
 
 struct PropVertex {
   float pos[3];
   float color[3];
+  float uv[2]{};
+  float layer = -1.f;  // a model's picture layer; -1: just the colour
 };
 struct PropParams {
   std::array<std::array<float, 4>, 3> view;
@@ -1990,9 +2075,53 @@ struct PropState {
   wgpu::Buffer swing;  // the swaying lanterns, posed each frame
   uint64_t swingCapacity = 0;
   wgpu::Buffer params;
+  wgpu::TextureView modelTextures;  // the models' pictures (texture_2d_array, mipmapped)
+  wgpu::Sampler modelSampler;
   const RelightScene* scene = nullptr;
 };
 PropState g_props;
+
+// The scene's model pictures as one mipmapped texture array (box-filtered mips; a 1x1 white layer when there are none).
+wgpu::TextureView make_model_textures(const RelightScene& scene) {
+  const bool none = scene.modelTextures.empty();
+  const uint32_t size = none ? 1 : kModelTextureSize;
+  const uint32_t layers = none ? 1 : static_cast<uint32_t>(scene.modelTextures.size());
+  uint32_t mips = 1;
+  while ((size >> mips) > 0) ++mips;
+  const wgpu::TextureDescriptor descriptor{
+      .label = "Reimagined model textures",
+      .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+      .dimension = wgpu::TextureDimension::e2D,
+      .size = {size, size, layers},
+      .format = wgpu::TextureFormat::RGBA8Unorm,
+      .mipLevelCount = mips,
+  };
+  const auto texture = g_device.CreateTexture(&descriptor);
+  for (uint32_t layer = 0; layer < layers; ++layer) {
+    std::vector<uint8_t> level = none ? std::vector<uint8_t>{255, 255, 255, 255} : scene.modelTextures[layer].rgba;
+    uint32_t s = size;
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+      const wgpu::TexelCopyTextureInfo dst{.texture = texture, .mipLevel = mip, .origin = {0, 0, layer}};
+      const wgpu::TexelCopyBufferLayout layout{.bytesPerRow = s * 4, .rowsPerImage = s};
+      const wgpu::Extent3D extent{s, s, 1};
+      g_queue.WriteTexture(&dst, level.data(), level.size(), &layout, &extent);
+      if (s == 1) break;
+      const uint32_t h = s / 2;
+      std::vector<uint8_t> next(size_t{h} * h * 4);
+      for (uint32_t y = 0; y < h; ++y)
+        for (uint32_t x = 0; x < h; ++x)
+          for (uint32_t ch = 0; ch < 4; ++ch) {
+            const auto at = [&](uint32_t xx, uint32_t yy) { return level[(size_t{yy} * s + xx) * 4 + ch]; };
+            next[(size_t{y} * h + x) * 4 + ch] = static_cast<uint8_t>(
+                (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1) + 2) / 4);
+          }
+      level = std::move(next);
+      s = h;
+    }
+  }
+  const wgpu::TextureViewDescriptor view{.dimension = wgpu::TextureViewDimension::e2DArray};
+  return texture.CreateView(&view);
+}
 
 float prop_hash(float x) {
   const float s = std::sin(x * 12.9898f) * 43758.5453f;
@@ -2629,7 +2758,8 @@ bool has_props(const RelightScene& scene) noexcept {
 }
 
 void push_models(std::vector<PropVertex>& out, const RelightScene& scene) {
-  for (const auto& v : scene.modelVertices) out.push_back({{v[0], v[1], v[2]}, {v[3], v[4], v[5]}});
+  for (const auto& v : scene.modelVertices)
+    out.push_back({{v.pos[0], v.pos[1], v.pos[2]}, {v.color[0], v.color[1], v.color[2]}, {v.uv[0], v.uv[1]}, v.layer});
 }
 
 constexpr char kGlobeWgsl[] = R"WGSL(
@@ -2717,7 +2847,20 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     g_props.vertices = g_device.CreateBuffer(&descriptor);
     g_queue.WriteBuffer(g_props.vertices, 0, mesh.data(), mesh.size() * sizeof(PropVertex));
     g_props.vertexCount = static_cast<uint32_t>(mesh.size());
+    g_props.modelTextures = make_model_textures(scene);
     g_props.scene = &scene;
+  }
+  if (!g_props.modelSampler) {
+    const wgpu::SamplerDescriptor sampler{
+        .label = "Reimagined model textures",
+        .addressModeU = wgpu::AddressMode::Repeat,
+        .addressModeV = wgpu::AddressMode::Repeat,
+        .magFilter = wgpu::FilterMode::Linear,
+        .minFilter = wgpu::FilterMode::Linear,
+        .mipmapFilter = wgpu::MipmapFilterMode::Linear,
+        .maxAnisotropy = 8,
+    };
+    g_props.modelSampler = g_device.CreateSampler(&sampler);
   }
   const auto format = webgpu::g_graphicsConfig.surfaceConfiguration.format;
   if (!g_props.pipeline || g_props.samples != samples || g_props.motion != motion) {
@@ -2728,7 +2871,10 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     const std::array attributes{
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 0},
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 12, .shaderLocation = 1},
+        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x2, .offset = 24, .shaderLocation = 2},
+        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32, .offset = 32, .shaderLocation = 3},
     };
+    static_assert(sizeof(PropVertex) == 36, "props vertex layout");
     const wgpu::VertexBufferLayout layout{
         .arrayStride = sizeof(PropVertex), .attributeCount = attributes.size(), .attributes = attributes.data()};
     const std::array targets{
@@ -2773,9 +2919,13 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     for (int c = 0; c < 4; ++c) params.view[r][c] = camera.view[r * 4 + c];
   params.projection = camera.projection;
   g_queue.WriteBuffer(g_props.params, 0, &params, sizeof(params));
-  const wgpu::BindGroupEntry entry{.binding = 0, .buffer = g_props.params, .size = sizeof(PropParams)};
+  const std::array entries{
+      wgpu::BindGroupEntry{.binding = 0, .buffer = g_props.params, .size = sizeof(PropParams)},
+      wgpu::BindGroupEntry{.binding = 1, .textureView = g_props.modelTextures},
+      wgpu::BindGroupEntry{.binding = 2, .sampler = g_props.modelSampler},
+  };
   const wgpu::BindGroupDescriptor bindGroupDescriptor{
-      .layout = g_props.pipeline.GetBindGroupLayout(0), .entryCount = 1, .entries = &entry};
+      .layout = g_props.pipeline.GetBindGroupLayout(0), .entryCount = entries.size(), .entries = entries.data()};
   const auto bindGroup = g_device.CreateBindGroup(&bindGroupDescriptor);
   const auto& vp = camera.viewport;
   pass.SetViewport(vp.left, vp.top, vp.width, vp.height, gx::UseReversedZ ? 1.f - vp.zfar : vp.znear,
