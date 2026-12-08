@@ -218,10 +218,15 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   now and then. So a moving thing's lamp shadow updates every other frame, and a lamp new to a slot lights without
   shadows for the frame before its map is drawn.
 - Lights: 32 at most (`kMaxRelightLights`), the last kept for the campfire, so 31 per level. h001 uses all 31 (18
-  lamps, 2 wall lamps, 4 hanging lanterns, 7 path lanterns): a new light there means dropping one.
+  lamps, 2 wall lamps, 5 hanging lanterns, 6 path lanterns): a new light there means dropping one.
+- Swaying lanterns are posed on the CPU each frame (`swung_lanterns`: the body, ring and chain turned round the chain's
+  top) into small per-frame vertex buffers for the props, the glass and the shadow passes; their light follows the glass
+  (`RelightLight::lantern`). The rest stays in the meshes built once per scene.
 - h001's yellow lanterns: one texture (`tex1_64x64_fb59c4ebbdd03e0a_14`) draws ten of them, arms and chains included:
   the porch pair, a pair hanging off the bust plinths on the far gate's pillars, and six squat ones by the fence west of
-  the house. A second texture is the post lantern on the path to the dock. Both are hidden and stand-ins placed:
+  the house. A second texture is the dock lantern, hanging from the tip of a wooden post's slanted arm (a `boxlantern`
+  now). Of the old ones only the porch pair sways (filmed: the gate and dock ones are still), so only those two have a
+  SWING. Both textures are hidden and stand-ins placed:
   `lampfind` is useless there, so each was found with `find` (Reimagined off, the magenta is bright), then two level
   views from sides 90 degrees apart, both aimed at the guess from the same distance; the magenta's offset in each view
   gives a ray, and the two rays cross at the axis (a guess off by a unit still converges in one more pass). Heights
