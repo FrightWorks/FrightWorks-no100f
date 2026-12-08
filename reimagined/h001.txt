@@ -70,3 +70,69 @@ emissive tex1_64x64_16fa0c013e08fbf7_14 0.7   # small square window
 warmglow tex1_64x64_6d4aecd06af4f398_14
 warmglow tex1_64x64_5ae22b5394419bcc_14
 warmglow tex1_64x64_16fa0c013e08fbf7_14
+# the bushes: new leafy models (shrub.obj, rosebush.obj, made by tools/models/make_shrubs.py) in place of the old ones,
+# whose textures are hidden. Places and sizes from the old pieces (the level file's triangles grouped into connected
+# pieces: centre, bounds, for the roses a footprint outline): each stands on its piece's lowest point at its centre,
+# scaled to its size; long rose strips get a row of bushes along their length. Yaws are random.
+hide tex1_64x64_fdd558f3a8e6d010_5   # the round crowns: the potted topiaries by the door, the trees by the fence, the big trees at the back
+hide tex1_64x64_16ac27deb15978b1_4   # the round shrubs along the house walls and round the yard
+hide tex1_64x64_52848bfbe3fac12d_5   # the rose bushes along the house walls
+# the potted topiaries (two crowns each), the trees by the fence (two or three each), the four big trees at the back
+model shrub.obj 7.33 2.00 13.80 340 1.30
+model shrub.obj 1.81 2.00 16.82 225 1.30
+model shrub.obj 7.94 1.90 13.79 246 0.91
+model shrub.obj 1.85 1.90 16.20 322 0.90
+model shrub.obj -60.08 3.66 -2.62 208 2.52
+model shrub.obj -36.76 3.64 -11.26 279 2.89
+model shrub.obj -51.75 2.67 15.90 300 2.52
+model shrub.obj -56.35 0.71 -15.90 81 2.02
+model shrub.obj -60.05 4.23 -4.71 19 1.98
+model shrub.obj -35.95 4.25 -13.82 108 2.21
+model shrub.obj -51.73 3.24 13.81 102 1.98
+model shrub.obj -60.31 1.06 -10.62 314 1.60
+model shrub.obj 45.33 7.71 0.76 328 4.34
+model shrub.obj 43.10 8.11 4.21 1 4.26
+model shrub.obj 44.46 4.71 29.41 179 3.53
+model shrub.obj 41.85 5.54 31.91 295 3.67
+# the round shrubs
+model shrub.obj -31.18 0.05 1.94 47 1.19
+model shrub.obj -32.59 0.01 7.14 286 1.18
+model shrub.obj -6.03 0.84 30.85 42 1.08
+model shrub.obj -2.22 0.69 26.57 168 1.08
+model shrub.obj -0.68 0.47 22.72 293 1.19
+model shrub.obj 21.85 0.29 16.22 109 1.08
+model shrub.obj -35.59 0.12 -8.41 122 2.25
+model shrub.obj -52.07 0.05 -4.69 100 1.12
+model shrub.obj -52.51 0.05 -3.12 259 1.12
+model shrub.obj -52.75 0.05 1.12 91 1.06
+model shrub.obj -40.84 0.52 -12.42 356 1.52
+model shrub.obj -51.11 0.22 8.81 160 1.41
+# the rose bushes
+model rosebush.obj -1.41 0.50 27.86 172 1.13
+model rosebush.obj 0.52 0.18 22.37 181 1.2
+model rosebush.obj -6.94 0.75 31.90 209 1.26
+model rosebush.obj -7.16 0.75 32.92 199 1.26
+model rosebush.obj -7.39 0.75 33.93 183 1.26
+model rosebush.obj -7.90 1.08 34.82 358 1.26
+model rosebush.obj -8.11 1.08 35.84 290 1.26
+model rosebush.obj -8.31 1.08 36.87 285 1.26
+model rosebush.obj 2.53 0.27 20.70 252 0.9
+model rosebush.obj 2.37 0.27 21.63 223 0.9
+model rosebush.obj -0.26 0.59 28.87 122 1.07
+model rosebush.obj -0.51 0.59 29.83 356 1.07
+model rosebush.obj -0.77 0.59 30.78 167 1.07
+model rosebush.obj -3.52 0.59 31.90 77 1.1
+model rosebush.obj -4.69 0.59 31.62 304 1.1
+model rosebush.obj -1.43 0.59 31.57 57 1.02
+model rosebush.obj -2.31 0.59 32.16 308 1.02
+model rosebush.obj 17.95 0.12 20.64 220 0.95
+model rosebush.obj 16.95 0.12 20.38 41 0.95
+model rosebush.obj 20.10 0.12 20.22 15 1.08
+model rosebush.obj 19.08 0.12 20.81 160 1.08
+model rosebush.obj 23.78 0.12 16.95 12 1.14
+model rosebush.obj 22.86 0.12 16.63 50 1.14
+model rosebush.obj 21.30 0.12 17.25 185 1.08
+model rosebush.obj 21.09 0.12 18.30 349 1.08
+model rosebush.obj 20.88 0.12 19.35 167 1.08
+model rosebush.obj 27.65 0.12 17.89 291 1.32
+model rosebush.obj 26.60 0.12 17.79 330 1.32

@@ -38,7 +38,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
-| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy, no Blender, deterministic) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -240,6 +240,14 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   bloom on that copy smeared orange over the dark glass. Now `emissive 0.7` plus `warmglow`: glass about as bright as
   the game had it, frames and the boards over the porch windows dark; checked at bloom 0 and 100. Found with a `texhl`
   sweep of every key at one pinned `cam`, ranking each key by its magenta over a mask of the lit-glass pixels.
+- h001's bushes are new models: `shrub.obj` (a dark core under about 150 crinkled icosphere leaf clumps, baked
+  occlusion; 12k triangles) and `rosebush.obj` (lower, with 18 red blooms; 10k). Three old textures are hidden: the
+  round crowns (`fdd558`: potted topiaries, trees by the fence, the big trees at the back), the round shrubs (`16ac27`)
+  and the rose bushes (`52848b`). The shrubs by the porch steps are not among them: they share the long hedges'
+  texture (`b27aec`), so hiding them by key would hide the hedges. Places came from the old level geometry grouped
+  into connected pieces (centre, bounds, rose footprints; numbers only): one model per piece on its lowest point,
+  scaled to its size, a row of rose bushes along each long strip. 56 models, about 640k triangles in the props
+  buffer; still 120 fps. The big crowns are scaled about 4x, so their clumps are coarse up close.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the treeline; the moon placed relative to the gate.
