@@ -1,0 +1,34 @@
+# h001, the front of Mystic Manor (world space). Read after common.txt, which has the look and the game-wide textures.
+# the moon where the painted one was (on the sky band, past the maze gate)
+moon -0.582 0.321 0.747 0.86 0.98 1.06
+hide tex1_256x256_ae9e77a6b1baa405_14   # the sky band (part)
+hide tex1_256x256_7a535587c3617f37_14   # the sky band (part, with the painted moon on it)
+hide tex1_64x64_1b4b0b5ce7d49c44_5   # the painted moon: the sky draws its own there (the same picture, common.txt)
+# the lanterns on the front gate's pillars (the old ones share the lamps' texture, so they are hidden too): on the pillar
+# face, 0.12 behind the old lantern's middle (along the wall: level views from the front; out from it: from above)
+walllamp -18.955 2.95 -15.873 -152.9
+walllamp -11.015 2.95 -19.918 -152.9
+# the two lamp posts at the maze gate
+lamp 24.784 0.17 10.397
+lamp 26.113 0.60 3.470
+# the game's other 16 lamps, past the gate and along the hedges, are flat cutouts (cards facing +-x) with the same
+# texture, so common.txt hides them too, and these stand in for them. The far ones stand on raised ground.
+# All 18: x z y from level cameras 5 units off on four sides with the old lamp painted magenta ("find"): its offset
+# from the frame's centre and its foot, checked to 0.04 on a second pass (lamp16: the user flew the free camera to it)
+lamp 44.29 0.65 12.88
+lamp 45.37 0.76 8.05
+lamp 40.80 1.81 26.90
+lamp 42.61 1.81 19.91
+lamp 48.31 2.29 -5.46
+lamp 51.97 2.41 -19.61
+lamp 66.08 2.33 -16.93
+lamp 62.70 2.73 -1.93
+lamp 58.10 2.70 16.43
+lamp 59.41 2.76 10.78
+# the back row
+lamp 60.72 4.90 33.36
+lamp 61.84 4.90 25.91
+lamp 67.29 4.90 2.90
+lamp 68.73 4.89 -4.89
+lamp 70.72 4.90 -12.45
+lamp 73.23 4.36 -21.32

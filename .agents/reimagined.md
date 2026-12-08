@@ -196,7 +196,18 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
 
 ## Open and known limits
 
-- Only h002 has a file. Other levels: copy the approach, not h002's values (its keys and positions are h002's).
+- h001 and h002 have files. Other levels: follow "Adding a level", not their values (keys and positions are per level).
+- `lampfind` is right for h002's posts (level geometry, within about 0.1 of the hand-measured spots) but wrong in h001:
+  there it reports 4 short "posts" by the hedges where nothing stands. h001's two real posts (at the maze gate) were
+  placed by hand instead, centring a straight-down camera on each old post (`find` paints it magenta). Not understood.
+- h001's other old lamps, past the maze gate and the hedges, are flat cutouts drawn with the same texture, so common.txt
+  hides them with the rest; h001.txt has a stand-in for each of the 16 (the user flew the free camera to the last one
+  and saved a spot, `devmenu_spots.txt` in `Play/UserData`). They stand on raised scenery with no collision (0.65 at
+  the front to 4.9 at the back; `tp` there drops Scooby out of the level). Measured, gate posts included, from level
+  cameras 5 units off on four sides with the old lamp painted magenta (`find`): its offset from the frame's centre
+  gives x (views along z) and z (views along x), its lowest pixel the foot; a second pass left 0.04 at most.
+  Straight-down centring put every z about 0.15 short (x was right) and straight-down foot readings came out 1.5-2
+  too high, so use the level views. The cutouts are fixed cards facing +-x (thin seen along z).
 - Lamp shadows: only the 4 nearest lamps, so a lamp further away can switch its shadows on or off as you walk; each
   map sees about 70 degrees each way from straight down.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
@@ -223,9 +234,14 @@ would combine first.
 
 ## Adding a level
 
-1. Boot it with a new empty `reimagined/<level>.txt` (or `NO100F_REIMAGINED`) and find its keys (`textures all`,
-   `texhl`) and its light positions (the level's LITE assets; h002's came from `h002.HIP`).
-2. Start from `ambient`, `moon`, `shadow`, `deblue`, `far`; mark the sky band and painted backdrops `unlit`, the painted
-   shadow decals and blob shadows `hide`.
-3. Check with the game as made: with Reimagined off the level must be unchanged.
-4. Commit the file; `stage-assets.py` ships it. Update this file's list of levels and `docs/playing.md`.
+1. Make `reimagined/<level>.txt` with just a `moon` line and copy it into `Play/reimagined/` (`common.txt` already gives
+   the look, the sky, and the game-wide textures). Go to the level and turn Reimagined on.
+2. Find the level's own keys (`textures all`, `texhl`): `hide` its sky band; mark painted backdrops `unlit`.
+3. Lamp posts: `lampfind tex1_64x64_f3267f25b29cb776_14`, look round the whole level with the free camera (a sweep of
+   straight-down poses works, since a post is only gathered while it is drawn), then `lampfind` writes one `lamp` line
+   per post to `Play/devmenu_lamps.txt` (foot, ground, and how far the head leans). Paste them in, then check each one
+   against the old post with Reimagined off and on: in h001 the finder was wrong (see the known limits). Where it is,
+   centre a straight-down camera over each magenta old post (`find` on its texture) and use the camera's x z.
+4. Point the `moon` where the level's painted moon was.
+5. Check with the game as made: with Reimagined off the level must be unchanged.
+6. Commit the file; `stage-assets.py` ships it. Update this file's list of levels and `docs/playing.md`.
