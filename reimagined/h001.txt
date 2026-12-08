@@ -61,3 +61,12 @@ boxlantern -42.04 2.77 41.64 287 1.0 0.05
 # mouth is 1.52 above its feet, where the old jar let the fountain's spray out. It faces the front gate.
 hide tex1_64x64_2a7aafaa4fe2dea0_14   # the old cherub statue
 model cherub.obj -5.96 3.05 3.36 203
+# the mansion's lit windows: relit like a wall they went dark brown at night, and the bloom (which glows from the
+# game's own bright copy of them) smeared orange over that. They glow instead, from the yellow glass only ("warmglow"),
+# so the grey-green frames and the boards over the porch windows stay dark.
+emissive tex1_64x64_6d4aecd06af4f398_14 0.7   # arched window
+emissive tex1_64x64_5ae22b5394419bcc_14 0.7   # tall window with a side panel
+emissive tex1_64x64_16fa0c013e08fbf7_14 0.7   # small square window
+warmglow tex1_64x64_6d4aecd06af4f398_14
+warmglow tex1_64x64_5ae22b5394419bcc_14
+warmglow tex1_64x64_16fa0c013e08fbf7_14

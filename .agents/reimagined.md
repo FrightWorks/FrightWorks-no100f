@@ -94,6 +94,7 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `hide KEY` | Texture not drawn |
 | `opaque KEY` | Texture drawn solid, never blended (trees the game fades near the camera) |
 | `emissive KEY STRENGTH [HALO [R G B]]` | Texture that glows: lit as usual, then STRENGTH (0..1) of its own colour added on top (drawn once more after the relighting, depth equal, no depth write). With HALO (0..1), that share of its colour is also blurred a short way (3 sizes, not the bloom's 6) and added round it: a thin halo. Needs the bloom on (any strength); the halo's own strength doesn't follow the slider. With R G B (0..1), the glow and halo take that colour at the texture's brightness (a bright texture needs a lower STRENGTH) |
+| `warmglow KEY` | An `emissive` texture glows (and haloes) only from its warm texels: its colour scaled by `smoothstep(0.15, 0.35, (r - b) / r)` first (`ShaderConfig.emissiveWarm`). For lit windows: the yellow glass glows, the grey-green frame (r < b) and anything grey stays as lit |
 | `spin KEY` | Models with this texture start their spin at an angle from where they stand |
 | `sky ZR ZG ZB HR HG HB` | Night sky: zenith and horizon colours (hide the game's sky band) |
 | `moondisc RADIUS_DEG R G B` | The moon in the sky at the moon's direction |
@@ -234,6 +235,11 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   views from sides 90 degrees apart, both aimed at the guess from the same distance; the magenta's offset in each view
   gives a ray, and the two rays cross at the axis (a guess off by a unit still converges in one more pass). Heights
   from the same views, scaled by the real depth over the aimed distance. The arms: a side view across them.
+- h001's lit windows (three textures: arched, tall with a side panel, small square) are among the game's light
+  textures, so the bloom glows from its own bright copy of them. Relit like walls they went dark brown, and with the
+  bloom on that copy smeared orange over the dark glass. Now `emissive 0.7` plus `warmglow`: glass about as bright as
+  the game had it, frames and the boards over the porch windows dark; checked at bloom 0 and 100. Found with a `texhl`
+  sweep of every key at one pinned `cam`, ranking each key by its magenta over a mask of the lit-glass pixels.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the treeline; the moon placed relative to the gate.
