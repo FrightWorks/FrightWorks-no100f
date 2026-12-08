@@ -225,7 +225,8 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
 - h001's yellow lanterns: one texture (`tex1_64x64_fb59c4ebbdd03e0a_14`) draws ten of them, arms and chains included:
   the porch pair, a pair hanging off the bust plinths on the far gate's pillars, and six squat ones by the fence west of
   the house. A second texture is the dock lantern, hanging from the tip of a wooden post's slanted arm (a `boxlantern`
-  now). Of the old ones only the porch pair sways (filmed: the gate and dock ones are still), so only those two have a
+  now) and casting a faint yellow glow sprite on the water under it (`tex1_64x64_e91c71a1770773f0_5`, tinted, so
+  `texhl` doesn't show it: found by hiding each alpha texture in turn and diffing). Of the old ones only the porch pair sways (filmed: the gate and dock ones are still), so only those two have a
   SWING. Both textures are hidden and stand-ins placed:
   `lampfind` is useless there, so each was found with `find` (Reimagined off, the magenta is bright), then two level
   views from sides 90 degrees apart, both aimed at the guess from the same distance; the magenta's offset in each view
