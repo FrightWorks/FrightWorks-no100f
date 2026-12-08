@@ -16,7 +16,9 @@ look and play exactly as the original. So far one level has one: **h002** (the p
 - 12 1960s mercury-vapour post-top lamps in place of the game's lamp posts: their globes glow and feed the bloom, their
   light casts shadows from depth maps, the posts cast moon shadows;
 - texture rules: textures hidden (the old lamps, their glow sprite, the blob shadows, the painted shadow decals),
-  drawn unlit (sky band, painted backdrops) or drawn solid (cypresses);
+  drawn solid (cypresses);
+- h001's trees: leafy cypresses, leafy crowns on the round-topped trees, the dark forest in place of the painted
+  treeline band and the flat tree cards, and a lighter canopy forest behind it in place of the second painted treeline;
 - each Scooby snack on the ground starts its spin at its own angle.
 
 **Turning it on**: **F10 > Extras > Reimagined (experimental)** switches it at once and writes `[game] reimagined` to
@@ -38,7 +40,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
-| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture). `forest_fir_a..d.obj`, `forest_snag_a..c.obj`, `forest_understory.obj`: h001's dark forest (`make_forest.py`, numpy only, untextured, deterministic). `cliffs.obj`, `lighthouse.obj`, `ship.obj`: h001's sea cliffs, lighthouse and wrecked ship (`make_cliffs.py`, numpy only, untextured, deterministic) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture); `cypress_squat.obj`: h002's small egg-shaped ones (the cypress squashed, stood at about scale 0.24). `forest_fir_a..d.obj`, `forest_snag_a..c.obj`, `forest_understory.obj`: h001's dark forest (`make_forest.py`, numpy only, untextured, deterministic); h002 uses the same trees with its own band behind them, `forest_understory_h002.obj`, and `forest_canopy_h002.obj` farther out (rows of broadleaf crowns, each a cluster of small puffs, in lighter misty blue-greens). `cliffs.obj`, `lighthouse.obj`, `ship.obj`: h001's sea cliffs, lighthouse and wrecked ship (`make_cliffs.py`, numpy only, untextured, deterministic) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -297,6 +299,30 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   level links to it or holds it, its visible flag stays set, and the light-partition volume doesn't match. Cause not
   found; ours doesn't depend on it. One of the game's cypresses stands in front of the tower from Scooby's camera
   at the gate.
+- h002 has h001's trees too (h002.txt; the places worked out from the level file's numbers, as h001's):
+  - Cypresses (`82bd14` hidden): the four placed TREE entities (TREE1, 10, 100, 1000; the same cypress as h001's,
+    model `H001_cypresstree`, 11.6 tall) sway like h001's six; the 45 pieces baked into the level stand still, in
+    the width nearest their own. Ten of those are small egg-shaped trees (squashed cypresses about 2.8 tall):
+    `cypress_squat.obj`.
+  - The round-topped trees' crowns (`otrg0003`, `fdd558`, hidden; the trunks, `otrg0001`, stay): 48 `shrub.obj`,
+    sized to each crown, as h001's big trees.
+  - The painted treeline band (`owae0407b`, `tex1_256x256_883098cda0e19e12_5`, three runs 62 to 74 out round all but
+    the side towards h001) and the flat tree cards behind the west and north fences (`osha0101`, `owwh0001`:
+    `tex1_64x64_cf90f86eba636d7e_6`, `tex1_64x64_cbf1eeab8a69dedb_6`, 24 single quads) are hidden. 133 forest trees
+    stand in their place: one at each card, as tall as it, and the rest in the 13 in front of the band (mostly 13 to
+    18 tall), kept 4.5 from the level's own trees; 82 of them are past the grass's edge, at -3. The understory band
+    follows the old band 1 behind it (its top 5 to 9).
+  - Behind that band stood a second, lighter painted treeline (`owae0407c`, `tex1_256x256_48a3b632592e82e4_5`: misty
+    broadleaf woods in the bottom 43% of a ring of cards 66 to 78 out, so up to about 17; the top is transparent, so
+    `texhl` paints the whole card and it looked like the mountains, which are the sky's own ridges). It is hidden too,
+    and `forest_canopy_h002.obj` stands there: three rows of crowns from 1 inside the old ring, tops 14 to 25. The
+    old painted band only reached about 7, below the lighter one; the firs are kept low enough (most under 18) for
+    the canopy to show over them in the same way.
+  - h002.txt says `mountains 0` (the user's call): no sky ridges. The side towards h001 (about 6 to 95 degrees, where
+    neither painted treeline stood) now opens onto a bare horizon: the grass's edge against the sky.
+  - h002 now places about 1.81M model triangles (h001: 1.32M; the canopy is 274k of them). Still 120 fps (dev menu
+    `perf`: p95 under 8.7 ms from Scooby's spot and two wide free-camera views). While another game ran on the PC the
+    timings jumped about even with no models at all, so time on an otherwise idle machine.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the moon placed relative to the gate.

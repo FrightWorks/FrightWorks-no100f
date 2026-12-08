@@ -1,6 +1,8 @@
 # h002, the playground (world space). Read after common.txt, which has the look and the game-wide textures.
 # The moon: from h001 through the gate.
 moon -0.519 0.349 0.781 0.86 0.98 1.06
+# no sky mountains: the forest and the canopy behind it close the view (the user's call, 2026-12-08)
+mountains 0
 # the level's LITE lights, all off (the lamp posts' lights are the lamps below):
 # light 24.19 4.00 10.20 7.0 0.102 0.741 0.902   # HEDGE LIGHTS (off: not a lamp post, human 2026-11-25; may return)
 # light -6.06 5.69 3.14 6.0 0.502 1.000 1.000   # FOUNTAIN LIGHT (off: not a lamp post, human 2026-11-25; may return)
@@ -8,10 +10,6 @@ moon -0.519 0.349 0.781 0.86 0.98 1.06
 # light 2.00 5.50 10.44 10.0 1.000 1.000 0.000   # PORCH LIGHT (yellow; not a visible lamp)
 # light 25.49 4.00 3.33 7.0 0.102 0.741 0.902   # HEDGE LIGHTS0 (off: not a lamp post, human 2026-11-25; may return)
 hide tex1_256x256_33613af462796201_14   # the game's sky band: replaced by the sky
-unlit tex1_256x256_48a3b632592e82e4_5
-unlit tex1_256x256_883098cda0e19e12_5
-unlit tex1_64x64_cf90f86eba636d7e_6
-unlit tex1_64x64_cbf1eeab8a69dedb_6
 hide tex1_256x256_28d8ee449edb5338_6   # the bare tree's shadow painted on the ice rink
 # the groundskeeper (NPC 40379556) moved into the open, in front of the start, facing it (was 27.5 0.09 3.94)
 move 40379556 24.7 0.09 -7.4 0
@@ -36,3 +34,261 @@ lamp -7.445 -0.412 -20.061   # POST LIGHT 7 (C4E79FCF, on a slope; it leans: at 
 lamp -2.262 0.088 -10.923   # POST LIGHT 8 (C286C71D)
 lamp 8.974 0.088 -10.640   # POST LIGHT 9 (607F8757)
 lamp 9.988 -0.925 -30.472   # a 13th old post, by the fence with no POST LIGHT entity (found by lampfind; it leans: at its foot)
+
+# the cypresses: h001's leafy models (tools/models/make_shrubs.py) in place of the old ones, whose texture is hidden.
+# The four placed trees (TREE1, 10, 100, 1000: the same cypress as h001's, 11.6 tall) sway as h001's six do. The
+# level's own (baked in, still) stand on their piece's lowest point at its centre, scaled to its height, in the
+# width nearest its own; the small egg-shaped ones (squashed cypresses, about 2.8 tall) are cypress_squat.obj.
+hide tex1_64x64_82bd14487a104e38_14   # the cypresses
+# the four that sway
+model cypress.obj 31.00 0.00 4.00 0 1.01 0.25 3.14   # TREE10
+model cypress.obj -12.00 0.00 -14.50 0 1.01 0.25 3.14   # TREE1000
+model cypress.obj 20.50 -1.00 -26.50 0 1.01 0.25 3.14   # TREE100
+model cypress.obj 31.00 0.00 11.00 0 1.01 0.25 3.14   # TREE1
+# the level's own, still
+model cypress_squat.obj -51.02 -0.07 47.87 0 0.31
+model cypress_squat.obj -48.91 0.05 49.25 256 0.22
+model cypress.obj -43.36 -0.28 -19.20 165 0.61
+model cypress_squat.obj -42.82 1.89 11.66 328 0.75
+model cypress.obj -42.72 -0.28 -15.38 288 0.61
+model cypress_squat.obj -42.68 0.89 27.46 58 0.22
+model cypress.obj -41.73 -0.20 -12.81 128 0.88
+model cypress.obj -41.19 0.64 -9.61 151 0.80
+model cypress.obj -37.98 -0.20 -13.44 306 0.80
+model cypress.obj -37.76 -1.01 -50.69 0 0.76
+model cypress.obj -37.24 1.41 34.70 57 0.84
+model cypress.obj -36.84 -0.07 -27.28 136 0.85
+model cypress.obj -35.37 0.20 2.18 262 0.98
+model cypress_squat.obj -34.62 -1.68 60.72 157 0.22
+model cypress.obj -33.61 -0.67 14.42 38 1.42
+model cypress.obj -32.36 0.40 5.70 26 0.69
+model cypress_medium.obj -27.20 -0.85 -11.01 174 1.89
+model cypress.obj -24.48 -1.11 -40.98 185 1.29
+model cypress_squat.obj -24.32 -1.62 49.67 182 0.39
+model cypress.obj -22.32 -0.99 -37.85 13 1.00
+model cypress_medium.obj -22.25 -0.96 -14.13 241 1.31
+model cypress_squat.obj -21.05 0.01 61.87 7 0.25
+model cypress_medium.obj -20.62 -1.48 6.00 89 1.68
+model cypress.obj -19.83 -1.94 -50.98 305 1.06
+model cypress_squat.obj -19.31 -1.74 -55.69 203 0.26
+model cypress_squat.obj -19.30 -0.12 62.38 187 0.35
+model cypress.obj -15.90 -1.64 -53.40 310 0.71
+model cypress.obj -14.94 -1.11 43.50 263 1.29
+model cypress_medium.obj -13.54 -1.68 25.18 265 1.89
+model cypress.obj -12.34 0.10 50.16 294 1.28
+model cypress.obj -12.03 -1.88 -53.40 317 0.71
+model cypress.obj -9.34 -1.83 -57.70 203 0.94
+model cypress_medium.obj -9.33 -1.84 -52.41 21 1.03
+model cypress.obj -8.98 1.65 61.60 225 0.87
+model cypress.obj -8.63 -1.11 33.83 275 1.29
+model cypress.obj -6.09 -0.99 -53.90 7 0.94
+model cypress.obj -5.04 -0.91 -31.31 130 0.75
+model cypress.obj -1.39 1.70 53.49 179 1.07
+model cypress_squat.obj 0.02 -1.26 -49.29 282 0.41
+model cypress_medium.obj 1.03 -0.92 41.45 233 1.73
+model cypress_squat.obj 5.62 1.08 42.06 305 0.22
+model cypress.obj 8.62 0.12 36.32 10 0.75
+model cypress.obj 10.91 -1.30 -37.33 297 0.87
+model cypress.obj 21.39 -1.11 38.46 167 1.29
+model cypress.obj 22.83 -1.11 34.52 133 1.29
+# the round-topped trees: their crowns (two or three on each trunk; the trunks stay) are h001's leafy shrub
+# (shrub.obj), each on its crown's lowest point at its centre, scaled to its size, as h001's big trees
+hide tex1_64x64_fdd558f3a8e6d010_5   # the round crowns
+model shrub.obj -44.00 4.20 33.16 196 2.00
+model shrub.obj -43.65 4.27 34.88 182 2.35
+model shrub.obj -37.03 6.10 16.66 226 3.27
+model shrub.obj -36.10 6.40 20.35 319 3.26
+model shrub.obj -35.14 5.54 -20.54 20 4.07
+model shrub.obj -33.68 5.50 -23.12 58 3.50
+model shrub.obj -33.51 5.19 -19.86 148 4.27
+model shrub.obj -30.75 4.06 -3.11 199 3.35
+model shrub.obj -30.19 3.78 -35.16 210 3.27
+model shrub.obj -30.08 3.73 -6.99 243 3.16
+model shrub.obj -29.27 4.08 -31.47 222 3.26
+model shrub.obj -22.37 4.63 -4.51 42 4.27
+model shrub.obj -21.49 5.02 -7.03 259 3.72
+model shrub.obj -20.89 4.09 -3.79 67 4.62
+model shrub.obj -19.08 4.78 -20.05 100 4.60
+model shrub.obj -19.00 6.09 14.66 88 4.93
+model shrub.obj -18.57 4.40 32.74 275 3.22
+model shrub.obj -18.32 4.71 36.57 24 3.32
+model shrub.obj -18.11 4.62 -17.49 269 4.76
+model shrub.obj -17.03 5.66 16.37 337 5.22
+model shrub.obj -16.26 6.02 12.17 314 4.27
+model shrub.obj -16.07 4.53 -20.92 145 4.81
+model shrub.obj -9.15 4.07 -26.39 74 4.02
+model shrub.obj -9.11 5.32 26.62 92 4.60
+model shrub.obj -8.12 5.05 29.18 119 4.77
+model shrub.obj -7.55 3.72 -24.99 351 4.25
+model shrub.obj -6.92 4.02 -28.42 285 3.48
+model shrub.obj -6.08 5.21 25.80 325 4.82
+model shrub.obj -4.86 4.07 -42.56 172 4.02
+model shrub.obj -3.26 3.72 -41.16 138 4.25
+model shrub.obj -2.63 4.02 -44.59 12 3.48
+model shrub.obj 1.04 4.59 34.97 112 4.05
+model shrub.obj 2.69 4.24 36.07 20 4.28
+model shrub.obj 3.01 4.53 32.65 33 3.48
+model shrub.obj 7.67 4.47 -43.70 126 3.35
+model shrub.obj 9.67 4.13 -46.74 261 3.37
+model shrub.obj 11.61 6.09 35.26 324 4.93
+model shrub.obj 13.58 5.66 36.98 160 5.22
+model shrub.obj 14.35 6.02 32.78 175 4.27
+model shrub.obj 15.37 3.69 -31.82 164 4.25
+model shrub.obj 16.84 3.06 -30.73 313 4.70
+model shrub.obj 16.87 4.13 -34.28 315 3.75
+model shrub.obj 21.87 4.07 -32.05 216 4.02
+model shrub.obj 23.47 3.72 -30.65 0 4.25
+model shrub.obj 24.10 4.02 -34.08 264 3.48
+model shrub.obj 32.87 5.16 22.29 319 4.05
+model shrub.obj 34.51 4.81 23.39 76 4.28
+model shrub.obj 34.83 5.10 19.98 277 3.48
+# the forest: h001's dark firs and dead trees (tools/models/make_forest.py) in place of the painted treeline band
+# (which runs round all but the side towards h001, 62 to 74 out, just in front of the painted mountains) and the
+# flat tree cards behind the west and north fences, whose textures are hidden. A tree stands at each card, as tall
+# as it; the rest fill the 13 in front of the band (Poisson-disc spots, thinning out at both ends, kept 4.5 from the
+# level's trees), each on the grass there (0.4 into it) or, past the grass's edge, at -3 (the trunks go on 8 below
+# the foot), bigger towards the back (mostly 13 to 18 tall, low enough for the canopy behind to show over them),
+# about a quarter dead; random yaws. Behind them, a band of low woods
+# (forest_understory_h002.obj) 1 behind the old band. They sway a little, over 5 to 8 s.
+# Farther out, in place of the lighter painted treeline (a second ring of cards a little behind the band, misty
+# broadleaf woods), a canopy forest (forest_canopy_h002.obj): three rows of round crowns in lighter, hazier
+# blue-greens, their tops 14 to 25, with now and then a bare branch above them.
+hide tex1_256x256_883098cda0e19e12_5   # the treeline band
+hide tex1_256x256_48a3b632592e82e4_5   # the lighter treeline behind it
+hide tex1_64x64_cf90f86eba636d7e_6   # the flat tree cards
+hide tex1_64x64_cbf1eeab8a69dedb_6   # the flat tree cards
+model forest_understory_h002.obj 0 0 0 0
+model forest_canopy_h002.obj 0 0 0 0
+model forest_fir_a.obj 0.3 2.5 62.9 236 0.58 0.24 5.1
+model forest_fir_c.obj 3.3 -3.0 70.3 116 0.74 0.29 6.6
+model forest_fir_b.obj 6.4 1.9 64.6 59 0.52 0.18 6.5
+model forest_fir_a.obj 8.9 -3.0 70.6 184 0.76 0.31 5.9
+model forest_fir_d.obj 7.6 1.8 58.0 182 0.53 0.14 5.3
+model forest_fir_d.obj 60.7 -3.0 -3.1 56 0.55 0.15 7.2
+model forest_fir_a.obj 55.3 -3.0 -4.6 133 0.43 0.18 7.6
+model forest_snag_a.obj 65.3 -3.0 -6.3 95 0.76 0.27 6.1
+model forest_fir_c.obj 60.8 -3.0 -8.7 116 0.63 0.24 7.9
+model forest_fir_b.obj 56.6 -3.0 -12.6 225 0.54 0.18 5.5
+model forest_fir_a.obj 63.0 -3.0 -14.7 170 0.68 0.28 5.6
+model forest_fir_d.obj 51.0 -3.0 -13.5 283 0.42 0.11 6.4
+model forest_fir_a.obj 59.6 -3.0 -17.6 305 0.64 0.26 7.2
+model forest_fir_c.obj 54.5 -3.0 -18.8 218 0.55 0.21 7.8
+model forest_fir_c.obj 48.9 -3.0 -20.6 31 0.60 0.23 7.5
+model forest_fir_a.obj 56.5 -3.0 -24.5 184 0.57 0.23 5.2
+model forest_fir_a.obj 52.1 -3.0 -26.6 255 0.55 0.22 7.7
+model forest_fir_d.obj 44.2 -3.0 -25.4 182 0.52 0.14 6.0
+model forest_fir_a.obj 53.7 -3.0 -31.7 10 0.74 0.30 7.2
+model forest_fir_d.obj 47.6 -3.0 -31.0 162 0.60 0.16 5.7
+model forest_snag_c.obj 49.6 -3.0 -38.8 90 0.73 0.18 5.5
+model forest_snag_b.obj 40.6 -3.0 -33.7 241 0.47 0.11 5.7
+model forest_snag_c.obj 45.7 -3.0 -42.0 48 0.83 0.20 5.8
+model forest_snag_b.obj 40.0 -3.0 -41.1 35 0.64 0.15 6.7
+model forest_fir_a.obj 34.4 -3.0 -40.2 239 0.42 0.17 5.9
+model forest_fir_c.obj 40.4 -3.0 -47.2 93 0.68 0.26 7.4
+model forest_fir_a.obj 39.0 -3.0 -51.6 80 0.68 0.28 5.4
+model forest_fir_d.obj 35.2 -3.0 -49.1 189 0.65 0.17 6.7
+model forest_snag_b.obj 29.7 -1.4 -45.5 293 0.66 0.15 7.0
+model forest_fir_c.obj 33.8 -3.0 -54.8 96 0.59 0.22 7.5
+model forest_snag_a.obj 29.9 -3.0 -51.0 217 0.61 0.21 6.4
+model forest_fir_a.obj 27.8 -3.0 -56.1 338 0.70 0.29 6.0
+model forest_snag_c.obj 23.6 -3.0 -48.6 140 0.57 0.14 7.3
+model forest_fir_c.obj 25.1 -3.0 -60.2 269 0.69 0.27 6.6
+model forest_fir_a.obj 20.3 -2.1 -55.3 351 0.56 0.23 5.6
+model forest_fir_b.obj 20.6 -2.7 -61.3 218 0.72 0.24 7.2
+model forest_fir_b.obj 14.4 -1.6 -60.3 296 0.67 0.23 6.3
+model forest_fir_d.obj 12.9 -3.0 -65.7 204 0.68 0.18 5.6
+model forest_fir_d.obj 10.6 -1.0 -56.1 186 0.51 0.13 7.0
+model forest_fir_d.obj 5.6 -1.0 -59.2 285 0.60 0.16 6.4
+model forest_fir_a.obj 5.7 -3.0 -64.9 286 0.61 0.25 6.9
+model forest_fir_c.obj 2.7 -3.0 -68.3 133 0.69 0.26 5.9
+model forest_fir_d.obj -0.4 -1.1 -58.7 14 0.47 0.13 6.1
+model forest_fir_b.obj -1.9 -3.0 -66.0 37 0.69 0.23 5.6
+model forest_fir_c.obj -4.0 -3.0 -70.3 300 0.73 0.28 6.9
+model forest_snag_a.obj -6.9 -1.9 -62.9 41 0.59 0.20 5.3
+model forest_snag_c.obj -8.4 -3.0 -70.0 91 0.70 0.17 7.8
+model forest_fir_b.obj -12.7 -3.0 -67.0 288 0.69 0.23 5.6
+model forest_fir_a.obj -15.2 -2.5 -61.4 342 0.57 0.23 6.0
+model forest_fir_a.obj -18.3 -3.0 -66.6 24 0.67 0.27 6.6
+model forest_fir_c.obj -26.0 -3.0 -65.0 257 0.58 0.22 6.2
+model forest_fir_b.obj -24.4 -1.5 -58.4 151 0.47 0.16 7.2
+model forest_snag_b.obj -34.2 -1.2 -64.3 312 0.84 0.19 6.6
+model forest_fir_d.obj -29.3 -0.9 -54.2 115 0.54 0.14 7.7
+model forest_snag_c.obj -34.0 -0.8 -59.6 160 0.56 0.14 7.1
+model forest_snag_b.obj -39.7 -0.4 -59.0 350 0.85 0.19 7.3
+model forest_snag_c.obj -38.9 -0.5 -53.7 286 0.44 0.11 7.5
+model forest_fir_c.obj -45.7 -0.3 -58.3 357 0.61 0.23 5.6
+model forest_fir_a.obj -43.1 -0.2 -49.3 107 0.38 0.15 5.8
+model forest_snag_b.obj -47.0 -0.1 -52.8 141 0.76 0.17 6.8
+model forest_fir_c.obj -51.7 -3.0 -51.7 199 0.63 0.24 5.2
+model forest_fir_c.obj -48.4 -0.5 -47.9 307 0.63 0.24 7.0
+model forest_fir_c.obj -55.2 -3.0 -46.5 118 0.74 0.28 6.4
+model forest_snag_a.obj -46.2 -1.5 -38.4 96 0.39 0.14 6.7
+model forest_fir_c.obj -53.3 -3.0 -41.4 55 0.64 0.24 6.3
+model forest_fir_c.obj -49.1 -0.9 -36.6 45 0.24 0.09 5.8
+model forest_fir_b.obj -57.8 -3.0 -42.8 299 0.60 0.20 5.5
+model forest_fir_c.obj -59.0 -3.0 -38.4 126 0.64 0.25 7.5
+model forest_fir_c.obj -54.6 -3.0 -34.2 275 0.56 0.21 7.1
+model forest_snag_c.obj -46.5 0.0 -26.5 333 0.38 0.09 5.8
+model forest_fir_c.obj -49.3 -0.1 -28.1 97 0.28 0.11 7.0
+model forest_fir_b.obj -62.0 -3.0 -34.8 287 0.69 0.23 5.2
+model forest_fir_b.obj -42.3 0.0 -22.7 339 0.30 0.10 5.5
+model forest_snag_b.obj -63.1 -3.0 -30.4 54 0.68 0.15 7.9
+model forest_fir_d.obj -57.5 -3.0 -25.0 140 0.57 0.15 5.4
+model forest_fir_b.obj -65.6 -3.0 -26.3 332 0.60 0.20 5.7
+model forest_snag_c.obj -46.5 -0.6 -18.3 193 0.65 0.15 6.7
+model forest_fir_b.obj -64.5 -3.0 -18.6 198 0.55 0.18 6.3
+model forest_fir_d.obj -69.4 -3.0 -18.5 306 0.65 0.17 7.9
+model forest_snag_a.obj -60.0 -3.0 -14.3 287 0.56 0.19 6.0
+model forest_fir_b.obj -66.9 -3.0 -13.8 256 0.60 0.20 6.2
+model forest_fir_c.obj -51.1 0.1 -10.4 103 0.22 0.08 6.7
+model forest_fir_c.obj -64.2 -3.0 -9.5 232 0.60 0.23 5.0
+model forest_fir_b.obj -71.3 -3.0 -8.4 13 0.65 0.22 7.9
+model forest_fir_c.obj -50.0 0.6 -4.6 36 0.30 0.11 7.6
+model forest_fir_a.obj -66.9 -3.0 -3.3 233 0.53 0.22 6.2
+model forest_fir_a.obj -61.5 -3.0 -2.1 117 0.46 0.19 6.4
+model forest_fir_c.obj -50.6 1.0 -0.5 239 0.27 0.10 7.8
+model forest_fir_c.obj -71.3 -3.0 -0.2 87 0.65 0.25 6.6
+model forest_fir_b.obj -51.2 1.2 1.2 46 0.26 0.09 6.6
+model forest_fir_c.obj -67.3 -3.0 2.0 268 0.55 0.21 5.9
+model forest_snag_c.obj -60.0 -3.0 4.3 226 0.62 0.15 7.2
+model forest_fir_a.obj -67.8 -3.0 7.6 134 0.66 0.27 6.4
+model forest_fir_c.obj -46.5 1.7 7.1 348 0.30 0.12 5.1
+model forest_fir_b.obj -62.6 -3.0 10.3 280 0.58 0.20 6.7
+model forest_fir_d.obj -68.7 -3.0 12.4 111 0.67 0.18 5.0
+model forest_fir_c.obj -56.6 -3.0 12.4 336 0.52 0.20 5.9
+model forest_fir_c.obj -49.1 2.6 11.6 295 0.28 0.11 7.0
+model forest_fir_a.obj -66.5 -3.0 16.2 133 0.68 0.28 6.9
+model forest_fir_a.obj -62.1 -3.0 17.7 182 0.55 0.22 7.9
+model forest_fir_c.obj -50.8 2.7 15.9 121 0.26 0.10 5.9
+model forest_fir_a.obj -64.1 -3.0 22.0 274 0.74 0.30 7.4
+model forest_fir_c.obj -55.7 -3.0 19.1 345 0.48 0.18 7.0
+model forest_fir_a.obj -59.4 -3.0 23.6 62 0.62 0.25 7.6
+model forest_fir_a.obj -51.2 2.4 22.9 118 0.51 0.21 6.1
+model forest_fir_a.obj -59.6 -3.0 29.5 225 0.62 0.25 7.5
+model forest_snag_a.obj -43.2 1.6 24.5 243 0.42 0.14 7.2
+model forest_fir_a.obj -59.2 -3.0 34.6 268 0.65 0.27 5.7
+model forest_fir_b.obj -54.8 -3.0 32.9 298 0.66 0.22 7.4
+model forest_fir_a.obj -49.1 0.3 32.2 232 0.25 0.10 7.5
+model forest_fir_a.obj -59.4 -3.0 39.5 238 0.67 0.27 6.5
+model forest_fir_a.obj -54.8 -3.0 40.3 72 0.61 0.25 7.5
+model forest_snag_b.obj -49.3 0.7 37.4 255 0.46 0.11 7.1
+model forest_fir_b.obj -55.9 -3.0 45.2 57 0.75 0.25 5.7
+model forest_fir_c.obj -49.3 0.9 40.8 47 0.24 0.09 6.3
+model forest_fir_b.obj -46.5 0.9 42.4 328 0.30 0.10 7.4
+model forest_snag_c.obj -46.5 0.7 50.6 90 0.59 0.14 6.7
+model forest_fir_a.obj -42.3 0.8 46.1 62 0.24 0.10 7.5
+model forest_fir_c.obj -42.7 0.0 54.5 57 0.64 0.24 7.2
+model forest_fir_c.obj -38.6 -0.2 51.5 57 0.39 0.15 5.4
+model forest_fir_d.obj -40.7 -1.3 59.4 1 0.63 0.17 5.4
+model forest_fir_a.obj -32.9 -1.6 56.4 179 0.55 0.22 7.1
+model forest_snag_a.obj -31.4 -3.0 65.6 71 0.72 0.25 5.4
+model forest_fir_c.obj -24.1 -1.4 55.5 65 0.51 0.19 6.2
+model forest_fir_d.obj -27.0 -1.1 63.5 311 0.58 0.15 5.8
+model forest_fir_b.obj -22.8 -3.0 67.3 41 0.61 0.20 7.9
+model forest_fir_d.obj -15.9 0.1 57.6 62 0.52 0.14 5.7
+model forest_fir_d.obj -17.8 -3.0 65.4 132 0.37 0.10 7.1
+model forest_fir_d.obj -17.5 -3.0 69.8 99 0.69 0.18 6.7
+model forest_fir_c.obj -12.0 -3.0 67.7 326 0.64 0.25 7.4
+model forest_fir_c.obj -6.9 -3.0 70.7 228 0.68 0.26 6.0
+model forest_fir_a.obj -5.4 1.7 58.8 28 0.50 0.21 6.9
+model forest_fir_a.obj -3.1 -3.0 67.4 97 0.56 0.23 5.3

@@ -18,7 +18,8 @@ reimagined/ are used.
 Run with any Python 3 that has numpy and Pillow:
     python tools/models/make_shrubs.py [generated_sources_dir]
 Writes reimagined/shrub.obj and reimagined/rosebush.obj (game axes: y up, facing +z, the foot at the origin;
-"v x y z r g b", "vt u v", "texture PNG" and "f a/a b/b c/c"), which h001.txt's "model" lines stand in the level.
+"v x y z r g b", "vt u v", "texture PNG" and "f a/a b/b c/c"), which h001.txt's and h002.txt's "model" lines stand
+in the levels.
 The build is deterministic (seeded): the same script and pictures give the same files.
 
 Sizes are in game units (Scooby is about 1.3 tall): the shrub is about 1.45 across and 1.07 high, the rose bush about
@@ -319,3 +320,5 @@ if __name__ == "__main__":
     cypress()
     cypress("cypress_medium.obj", widest=0.82, seed=3118, clumps=180)
     cypress("cypress_slim.obj", widest=0.6, seed=3117, clumps=160)
+    # h002's small egg-shaped trees are the cypress squashed (about 2.8 tall, 2.4 across): stood at scale 0.24
+    cypress("cypress_squat.obj", widest=5.0, seed=3119, clumps=230)
