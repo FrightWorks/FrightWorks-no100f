@@ -430,3 +430,22 @@ model forest_fir_b.obj -103.1 0.4 64.1 20 1.20 0.40 5.8
 model forest_snag_a.obj -109.3 2.8 76.5 174 1.20 0.42 7.2
 model forest_fir_b.obj -131.5 2.0 94.1 249 1.43 0.48 7.3
 model forest_fir_a.obj -121.3 2.0 87.8 345 1.46 0.60 7.7
+
+# the sea cliffs: rock walls (cliffs.obj, made by tools/models/make_cliffs.py) along the coast and round the cove in
+# place of the flat painted cliff cards, whose texture is hidden, each wall following one run of the old cards (their
+# bottom and top heights too); and what was painted on them: the lighthouse on its islet with the keeper's cottage
+# (lighthouse.obj), standing under the game's own rotating beam (its lamp room at the beam's 14.53), and the ship
+# (ship.obj), out in the cove where more of it shows over the shore from the gate, on the sea (which slopes up away
+# from the shore: 1.1 at the ship, 4.4 at the lighthouse). The far wall slopes down to the sea short of the lighthouse,
+# so it stands against the sky. The moon is behind the cliffs, so their colours carry baked moon- and skylight and a
+# haze with the distance; a few cottages' windows are lit in them. No sky mountains here: the cliffs and the forest
+# close the view.
+mountains 0
+hide tex1_128x128_03ff224a2fd33d77_5   # the painted cliff cards (with the lighthouse and the ship on them)
+model cliffs.obj 0 0 0 0
+model lighthouse.obj -63.78 3.4 119.62 152
+# the lighthouse's beam: Reimagined's own (beacon), turning as the game's does (once in 6 s, the same way); the game's
+# beam model (LIGHTHOUSE LIGHT MECH, texture light_beam_color_3) is hidden, as it vanished with Scooby past the cove gate
+hide tex1_64x64_26cf906cb326693e_5
+beacon -63.78 14.53 119.62
+model ship.obj -42.4 1.6 115.5 140 1.3

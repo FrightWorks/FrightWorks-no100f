@@ -38,7 +38,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
-| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture). `forest_fir_a..d.obj`, `forest_snag_a..c.obj`, `forest_understory.obj`: h001's dark forest (`make_forest.py`, numpy only, untextured, deterministic) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture). `forest_fir_a..d.obj`, `forest_snag_a..c.obj`, `forest_understory.obj`: h001's dark forest (`make_forest.py`, numpy only, untextured, deterministic). `cliffs.obj`, `lighthouse.obj`, `ship.obj`: h001's sea cliffs, lighthouse and wrecked ship (`make_cliffs.py`, numpy only, untextured, deterministic) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -100,8 +100,9 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `moondisc RADIUS_DEG R G B` | The moon in the sky at the moon's direction |
 | `moontex KEY [FILE]` | The moon's picture: a texture name looked up like the game's (a pack wins); FILE = a disc level file whose textures are searched too (runtime) |
 | `stars DENSITY` | 0 to about 0.1 |
-| `mountains LOW_DEG HIGH_DEG R G B` | Ridges round the horizon between those heights |
+| `mountains LOW_DEG HIGH_DEG R G B` | Ridges round the horizon between those heights. `mountains 0`: none (a level whose own scenery closes the horizon) |
 | `fire X Y Z [SIZE [INTENSITY]]` | Campfire on the ground there (SIZE = scorch radius, default 0.6) |
+| `beacon X Y Z [PERIOD [LENGTH [R G B]]]` | A lighthouse lamp there: a beam turning once per PERIOD s (default 6, negative the other way), seen in the air LENGTH units (default 60), lighting what it sweeps over (past the `far` fade too), a light in the lamp room. Drawn in the campfire's added-light pass |
 | `firemask 0/1` | The flame core into the depth buffer (default 1) |
 | `lamp X GROUND_Y Z` | A post-top lamp standing there (4.1 units tall unless `lampheight`; its light sits in the globe) |
 | `lampheight H` | Every lamp's height, ground to finial tip (default 4.1): the pole stretches, the globe and cap keep their shape |
@@ -268,9 +269,30 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   going on 8 below the foot. They sway a little (1.2% of their height). No shadows reach that far (the moon's map
   covers a radius round the view) and the models get no fog, which suits a silhouette. Still 120 fps. With
   Reimagined off the texture pack's painted treeline shows as before.
+- h001's painted cliff cards (`03ff224a..._5`, alpha, found with a hide sweep since `texhl` misses alpha textures;
+  the lighthouse and the ship are painted on the same cards) are hidden in h001.txt, and modelled cliffs stand in
+  their place: `cliffs.obj` from `make_cliffs.py` follows the old cards' runs (their corners from the level file:
+  numbers only), a face of buttresses, gullies and strata leaning back, a mossy cap running back from the edge, a
+  few lit windows on buttresses. The moon stands behind the cliffs, so the light is baked into the vertex colours
+  (moonlight by the grid's own normals, sky light on what faces up, a pale rim on the top edges, haze with the
+  distance): past `far` the game draws props unlit, so far off those colours are what shows. `lighthouse.obj`
+  (islet, banded tower, lit lamp room, keeper's cottage) stands on the game's beam (LIGHTHOUSE LIGHT MECH, a PLAT,
+  `69AB3BAD`, live at -63.78 14.53 119.62; entity 126 next to it in `ents` is the gate's FISH PADLOCK), the lamp at
+  the beam's height. The far wall slopes down to the sea and stops short of it, so from the gate the lighthouse
+  stands against the sky. `ship.obj` (hull, lit stern cabin, mast, torn sail; scale 1.3) is out in the cove at
+  -42.4 115.5, about 88 out from the gate, where the sea has risen to 1.1 (it slopes up away from the shore, from the
+  ocean triangles) so its hull shows over the shore from Scooby's camera; nearer in, the land hid it. h001.txt also
+  says `mountains 0`: the sky's ridges stood above the cliffs as pale streaked walls. Still 120 fps.
+- The game's own lighthouse beam (model `h001_lighthouse_light`, texture `light_beam_color_3`,
+  `tex1_64x64_26cf906cb326693e_5`, turning 60 degrees a second) is hidden in h001.txt and `beacon` draws one in its
+  place. The game's vanished whenever Scooby was past the Smuggler's Cove gate (z about 30 and on; seen at z 10 and
+  nearer from any free camera), with or without Reimagined (REPO.md: same in Dolphin). Not a trigger: nothing in the
+  level links to it or holds it, its visible flag stays set, and the light-partition volume doesn't match. Cause not
+  found; ours doesn't depend on it. One of the game's cypresses stands in front of the tower from Scooby's camera
+  at the gate.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
-- Later, as discussed: the treeline; the moon placed relative to the gate.
+- Later, as discussed: the moon placed relative to the gate.
 
 ### Related: level geometry and texture research (2026-11-11 to 11-18, not ported)
 
