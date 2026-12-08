@@ -38,6 +38,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
