@@ -216,6 +216,15 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   in turns (`plan_lamp_shadows`): drawing all 4 every frame, with 4 uniform copies of every draw, made frames late
   now and then. So a moving thing's lamp shadow updates every other frame, and a lamp new to a slot lights without
   shadows for the frame before its map is drawn.
+- Lights: 32 at most (`kMaxRelightLights`), the last kept for the campfire, so 31 per level. h001 uses all 31 (18
+  lamps, 2 wall lamps, 4 hanging lanterns, 7 path lanterns): a new light there means dropping one.
+- h001's yellow lanterns: one texture (`tex1_64x64_fb59c4ebbdd03e0a_14`) draws ten of them, arms and chains included:
+  the porch pair, a pair hanging off the bust plinths on the far gate's pillars, and six squat ones by the fence west of
+  the house. A second texture is the post lantern on the path to the dock. Both are hidden and stand-ins placed:
+  `lampfind` is useless there, so each was found with `find` (Reimagined off, the magenta is bright), then two level
+  views from sides 90 degrees apart, both aimed at the guess from the same distance; the magenta's offset in each view
+  gives a ray, and the two rays cross at the axis (a guess off by a unit still converges in one more pass). Heights
+  from the same views, scaled by the real depth over the aimed distance. The arms: a side view across them.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the treeline; the moon placed relative to the gate.
