@@ -115,7 +115,14 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   `manual-session.ps1 start -Boot h002`. The log line `[devmenu] reimagined: <file> for h002` and
   `Reimagined: N lights, ...` confirm it. Pick the new log folder by creation time *after* the game has made it (the
   newest folder at launch is the previous run's).
-- **Edit and reload without a rebuild**: change the light file, then the dev command `reimagined reload`.
+- **Edit and reload without a rebuild**: change the light file, then the dev command `reimagined reload`. Without
+  `NO100F_REIMAGINED` the game reads the staged copy in `Play/reimagined/`, so copy the edited file there first (a
+  build stages it again).
+- **Lining a new prop up with an old one**: `find <texture>` paints the old one magenta. Shoot straight down
+  (`cam X Y Z 0 90`) with Reimagined off and on from the same pose, and compare the magenta centre with the new prop's.
+  At 11 units over the ground, things about 4 units up move about 136 px per unit on a 2560-wide frame. Screen left is
+  +x and screen up is +z. Everything sits about 22 px below the screen centre, so compare the two shots, never one
+  shot against the centre. That's how the h002 lamps were placed.
 - **Dev commands** (write one per line to `Play/devmenu.txt`; wait about a second between lines, two writes in a row
   can lose the first): `reimagined 0|1|reload`, `cam X Y Z YAW PITCH` (free camera; yaw 180 looks toward -z, pitch > 0
   looks down) and `freecam off`, `tp X Y Z [yaw]`, `scene <level>`, `ents`, `stageview N`, `bloom <percent>`,

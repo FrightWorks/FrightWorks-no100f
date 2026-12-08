@@ -57,24 +57,25 @@ emissive tex1_256x256_96e481791e6e3ba3_d4bd82352ce0569e_9 0.1 1.0 0.7 0.3 1.0
 # the pickups' glow sprite (tinted per pickup: yellow round the sandwiches, purple round the clue glasses)
 hide tex1_32x32_f88f03b76eb01a39_6
 # mercury-vapour post-top lamps standing in the game's 12 lamp posts, whose collision is still there: x z = the old
-# lamp's head (its glow entity's position, 0.1-0.3 off the POST LIGHT), ground = head y - 3.95 (the old heads sit 3.95
-# over flat ground, so on a slope the post sinks in as the old one does); the same height as the old posts (4.48: their
-# tops are at y 4.57 on ground 0.09). Each adds its light in its globe (lampcolor R G B RADIUS: mercury's blue-green
-# white).
+# post's centre, measured from straight-down shots of the old head (dev menu "find" on its texture) against the new
+# globe, within 0.03 (the glow entities named below are up to 0.35 off it); ground = head y - 3.95 (the old heads sit
+# 3.95 over flat ground, so on a slope the post sinks in as the old one does); the same height as the old posts (4.48:
+# their tops are at y 4.57 on ground 0.09). Each adds its light in its globe (lampcolor R G B RADIUS: mercury's
+# blue-green white).
 lampcolor 0.45 0.85 1.0 5.0
 lampheight 4.48
-lamp 14.217 0.088 -10.844   # POST LIGHT 10 (entity B291958D)
-lamp 25.671 -0.245 -18.261   # POST LIGHT 11 (611E6C9F, on a slope)
-lamp 35.630 0.088 3.899   # POST LIGHT 12 (DD4711A7)
-lamp 33.988 0.088 11.999   # POST LIGHT 1 (3B5E08A5)
-lamp 13.243 0.088 30.201   # POST LIGHT 2 (49E257B7)
-lamp -4.052 0.041 26.436   # POST LIGHT 3 (CED2E2D5)
-lamp 8.694 0.088 12.099   # POST LIGHT 4 (C364F1FF)
-lamp -4.854 0.041 11.874   # POST LIGHT 5 (FCA7D5AD)
-lamp -16.928 0.041 -2.741   # POST LIGHT 6 (1CD9AFC5)
-lamp -7.103 -0.412 -20.415   # POST LIGHT 7 (C4E79FCF, on a slope)
-lamp -2.295 0.088 -10.788   # POST LIGHT 8 (C286C71D)
-lamp 8.900 0.088 -10.566   # POST LIGHT 9 (607F8757)
+lamp 14.303 0.088 -11.018   # POST LIGHT 10 (entity B291958D)
+lamp 25.586 -0.245 -18.472   # POST LIGHT 11 (611E6C9F, on a slope)
+lamp 35.630 0.088 3.885   # POST LIGHT 12 (DD4711A7)
+lamp 34.038 0.088 11.839   # POST LIGHT 1 (3B5E08A5)
+lamp 13.298 0.088 30.112   # POST LIGHT 2 (49E257B7)
+lamp -3.857 0.041 26.554   # POST LIGHT 3 (CED2E2D5)
+lamp 8.733 0.088 11.921   # POST LIGHT 4 (C364F1FF)
+lamp -4.784 0.041 11.796   # POST LIGHT 5 (FCA7D5AD)
+lamp -16.957 0.041 -2.671   # POST LIGHT 6 (1CD9AFC5)
+lamp -7.445 -0.412 -20.061   # POST LIGHT 7 (C4E79FCF, on a slope; it leans: at its foot)
+lamp -2.262 0.088 -10.923   # POST LIGHT 8 (C286C71D)
+lamp 8.974 0.088 -10.640   # POST LIGHT 9 (607F8757)
 # the game's lamp posts (one texture: pole and head) and their glow sprite
 hide tex1_64x64_f3267f25b29cb776_14
 hide tex1_64x64_1a9b33aaeeb4c2e1_5
