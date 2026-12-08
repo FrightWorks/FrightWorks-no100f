@@ -217,6 +217,105 @@ def rosebush():
                "# h001's rose bush: made by tools/models/make_shrubs.py from numbers and a painted leaf picture\n", tex)
 
 
+CYPRESS_GREENS = np.array([
+    (0.05, 0.09, 0.08),  # the core's
+    (0.10, 0.18, 0.15),
+    (0.09, 0.16, 0.13),
+    (0.12, 0.20, 0.16),
+    (0.10, 0.17, 0.15),
+])
+# The game's cypress, at scale 1: 11.43 tall, its foliage from 1.31 up, widest (1.25) at 4.81. Its outline as
+# (height, radius) pairs, the radius as a share of the widest.
+CYPRESS_H = 11.43     # the tip
+CYPRESS_BASE = 1.31   # where the foliage starts (the trunk below)
+CYPRESS_OUTLINE = ((1.31, 0.24), (2.0, 0.62), (2.71, 0.85), (3.8, 0.97), (4.81, 1.0), (6.5, 0.88),
+                   (8.34, 0.68), (10.2, 0.36), (11.43, 0.0))
+CYPRESS_R = 1.25      # set by cypress() for each width
+
+
+def cypress_radius(y):
+    """The foliage's radius at height y: rounded at the bottom, widest a third of the way up, a point at the top."""
+    if y <= CYPRESS_BASE or y >= CYPRESS_H:
+        return 0.0
+    ys, rs = zip(*CYPRESS_OUTLINE)
+    return CYPRESS_R * float(np.interp(y, ys, rs))
+
+
+def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210):
+    """A cypress `widest` across at the most (with its clumps), as tall as the game's."""
+    global CYPRESS_R
+    tex, mean = picture("hedge_leaves.png", "shrub_leaves.png")
+    rng = np.random.default_rng(seed)
+    grow = max(widest / 0.55 * 0.8, 1.3)  # the clumps' size against the bushes'
+    CYPRESS_R = widest - 0.2 * grow       # the clumps stick out past the outline
+    tile = LEAF_TILE * grow * 0.7
+    mesh = Mesh()
+    sides, rings = 20, 40
+    # the trunk: a brown post into the foliage (untextured)
+    tv = []
+    for y, r in ((0.0, 0.3 * widest / 1.25), (CYPRESS_BASE + 0.4, 0.22 * widest / 1.25)):
+        for k in range(8):
+            a = 2 * np.pi * k / 8
+            tv.append((r * np.cos(a), y, r * np.sin(a)))
+    tf = [(k, (k + 1) % 8, 8 + k) for k in range(8)] + [((k + 1) % 8, 9 + k if k < 7 else 8, 8 + k) for k in range(8)]
+    tcol = np.tile((0.16, 0.11, 0.08), (16, 1)) * np.array([[0.7]] * 8 + [[1.0]] * 8)
+    mesh.add(np.array(tv), tcol, np.array(tf))
+    # the core: a lathe of the profile, a little inside it, dark
+    ys = np.linspace(CYPRESS_BASE, CYPRESS_H, rings)
+    cv = []
+    for y in ys:
+        r = cypress_radius(y) * 0.82
+        for k in range(sides):
+            a = 2 * np.pi * k / sides
+            cv.append((r * np.cos(a), y, r * np.sin(a)))
+    cv = np.array(cv)
+    cf = []
+    for i in range(rings - 1):
+        for k in range(sides):
+            a, b = i * sides + k, i * sides + (k + 1) % sides
+            cf += [(a, b, a + sides), (b, b + sides, a + sides)]
+    shade = 0.45 + 0.25 * (cv[:, 1] / CYPRESS_H)
+    core_uv = np.stack([np.arctan2(cv[:, 2], cv[:, 0]) / (2 * np.pi) * 2 * np.pi * CYPRESS_R / tile,
+                        cv[:, 1] / tile], 1)
+    mesh.add(cv, np.outer(shade, CYPRESS_GREENS[0] / mean), np.array(cf), core_uv)
+    # the clumps: spread over the profile by area, stretched upright, smaller towards the top
+    lv, lf = icosphere(1)
+    pts = []
+    tries = 0
+    while len(pts) < clumps and tries < 200000:
+        tries += 1
+        y = rng.uniform(CYPRESS_BASE, CYPRESS_H)
+        r = cypress_radius(y)
+        if rng.uniform(0, CYPRESS_R * 1.2) > r:  # area weighting
+            continue
+        a = rng.uniform(0, 2 * np.pi)
+        p = np.array([r * 0.9 * np.cos(a), y, r * 0.9 * np.sin(a)])
+        gap = 0.11 * grow * (0.45 + r / CYPRESS_R)
+        if all(np.linalg.norm(p - q) >= gap for q in pts):
+            pts.append(p)
+    for p in pts:
+        local = cypress_radius(p[1]) / CYPRESS_R
+        r = 0.16 * grow * (0.5 + 0.6 * local) * rng.uniform(0.8, 1.2)
+        verts = lv * r * rng.uniform(0.72, 1.18, (len(lv), 1))
+        verts[:, 1] *= 1.5
+        world = verts + p
+        out = np.array([p[0], 0.25 * r, p[2]])
+        out /= np.linalg.norm(out)
+        facing = np.clip(0.5 + 0.5 * (lv @ out), 0, 1)
+        height = np.clip(world[:, 1] / CYPRESS_H, 0, 1)
+        ao = 0.40 + 0.42 * facing + 0.22 * height
+        base = CYPRESS_GREENS[rng.integers(1, len(CYPRESS_GREENS))] * rng.uniform(0.88, 1.1) / mean
+        tip = np.clip(lv[:, 1], 0, 1)[:, None] * 0.1
+        t1, t2 = frame(out)
+        uv = np.stack([verts @ t1, verts @ t2], 1) / tile + rng.uniform(0, 1, 2)
+        mesh.add(world, np.outer(ao, base) + tip * base, lf, uv)
+    mesh.write(os.path.join(OUT, name),
+               "# h001's cypress: made by tools/models/make_shrubs.py from numbers and a painted leaf picture\n", tex)
+
+
 if __name__ == "__main__":
     shrub()
     rosebush()
+    cypress()
+    cypress("cypress_medium.obj", widest=0.82, seed=3118, clumps=180)
+    cypress("cypress_slim.obj", widest=0.6, seed=3117, clumps=160)

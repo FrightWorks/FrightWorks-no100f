@@ -136,3 +136,36 @@ model rosebush.obj 21.09 0.12 18.30 349 1.08
 model rosebush.obj 20.88 0.12 19.35 167 1.08
 model rosebush.obj 27.65 0.12 17.89 291 1.32
 model rosebush.obj 26.60 0.12 17.79 330 1.32
+
+
+# the cypresses: new leafy models (made by tools/models/make_shrubs.py to the old tree's outline, 11.43 tall at scale
+# 1, in three widths: cypress.obj as the old tree, cypress_medium.obj and cypress_slim.obj thinner) in place of the old
+# ones, whose texture is hidden. The six placed trees (TREE1-6) sway in the wind; filmed, the old ones tilt from the
+# foot, the tip moving about 2% of the height each way, over 3.14 s. Their places, yaws and scales are the game's. The
+# level's own cypresses (baked in, still) stand on their piece's lowest point at its centre, scaled to its height,
+# in the width nearest its own (its footprint's mean side against its height). Their yaws are random.
+hide tex1_64x64_82bd14487a104e38_14   # the cypresses
+# the six that sway
+model cypress.obj 25.15 0.10 15.87 0 0.60 0.15 3.14
+model cypress.obj 33.78 0.91 -1.42 90 1.00 0.25 3.14
+model cypress.obj -26.15 0.74 40.71 90 0.70 0.18 3.14
+model cypress.obj -31.69 0.12 37.20 170 0.50 0.13 3.14
+model cypress.obj 41.10 1.00 -0.99 15 1.20 0.30 3.14
+model cypress.obj 27.46 0.10 15.64 0 0.80 0.20 3.14
+# the level's own, still
+model cypress.obj 28.60 0.44 0.76 125 1.03
+model cypress.obj 25.54 -0.01 13.15 323 1.00
+model cypress.obj 44.40 2.37 -7.65 325 0.98
+model cypress_medium.obj 51.46 2.99 -4.27 282 1.09
+model cypress_slim.obj 60.99 2.18 -25.62 147 0.89
+model cypress.obj -60.53 0.40 8.91 232 0.69
+model cypress_medium.obj -51.38 0.97 -17.05 355 0.69
+model cypress_medium.obj -53.75 -0.02 -11.01 289 0.56
+model cypress_slim.obj 36.07 2.56 -23.27 80 1.20
+model cypress_slim.obj 83.53 2.56 -10.90 189 1.20
+model cypress_medium.obj 66.59 2.49 13.73 40 1.27
+model cypress.obj 63.67 2.15 19.33 149 1.63
+model cypress.obj 59.00 2.52 13.67 290 0.74
+model cypress_medium.obj 59.58 2.79 12.24 314 0.51
+model cypress_medium.obj 58.72 2.53 15.49 71 0.68
+model cypress.obj 45.68 1.14 24.85 49 0.83

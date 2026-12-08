@@ -38,7 +38,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
-| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -251,6 +251,14 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   leaf picture projected along the way it faces; the vertex colours are the palette divided by the picture's mean
   colour (so they can go above 1), so the picture adds leaf detail while the overall colour stays the palette's: dark
   greyish greens close to the hedges (the first, purer greens looked too bright).
+- h001's cypresses (`82bd14`, hidden in h001.txt only; common.txt still marks it `opaque`) are new models built to
+  the old tree's outline (11.43 tall at scale 1, widest 1.25 at 4.81), in three widths. 22 of them: the six placed
+  trees (SIMP TREE1-6, their places, yaws and scales from the level file) and 16 baked into the level mesh (centre,
+  lowest point, height; the width nearest each one's footprint against its height). Only the six placed ones sway:
+  filmed from above, their tips move and the baked ones' don't; filmed side-on against the sky, the old ones tilt
+  from the foot, the tip about 2% of the height each way, over 3.14 s. The level file has no animation for them, so
+  the game sways them itself. The new ones sway `0.022 x 11.43 x scale` over 3.14 s; their shadows sway with them.
+  About 360k more triangles; still 120 fps.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the treeline; the moon placed relative to the gate.
