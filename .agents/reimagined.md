@@ -37,7 +37,7 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Per-level file, entity moves, on/off, dev commands | `wiicompiled/runtime/src/no100f_devmenu.cpp` | `UpdateReimagined()` (runs every frame for everyone, at the top of `Draw()`, before the dev-tools check), `ReimaginedOn`/`SetReimagined` (this run's state: aurora's `-1` in a level with no file says nothing about on or off), `ReimaginedFileFor`, `move`/`shift`/`moontex` |
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
-| Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
+| Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -109,6 +109,7 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `boxlantern X Y Z YAW [SIZE [DROP [SWING]]]` | A hanging box lantern: square glass in a wire guard over a tapered font, a wide pagoda roof, 0.91 tall at SIZE 1 (ring top at Y + 0.43 x SIZE), hung by DROP of chain from a ring; YAW turns its faces. Light and SWING as `lantern` |
 | `pathlantern X GROUND_Y Z [YAW]` | A short post (0.95 tall) with an octagonal warm lantern on top; its light at 0.72, half the lanterns' radius, no shadow map |
 | `lanterncolor R G B [RADIUS]` | Both lanterns' light (default 1 0.7 0.35, radius 4.5) |
+| `model FILE X Y Z YAW [SCALE]` | A mesh from FILE beside the light file (`v x y z [r g b]` and `f a b c ...` lines: y up, facing +z, its origin at its foot), stood at X Y Z, turned YAW degrees (0 = +z, 90 = +x), scaled. Drawn and lit like the props, its vertices' colours as its own; casts moon and lamp shadows. With `hide` on the old model's texture it replaces one of the game's models (h001's cherub) |
 | `move ID X Y Z [YAW]` | Runtime: entity ID (hex) moved there |
 | `shift ID DX DY DZ` | Runtime: a trigger moved by an offset (its asset's position and box, and the entity's bound) |
 
