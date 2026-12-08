@@ -158,7 +158,10 @@ struct ModelVertex {
   float color[3];
   float uv[2];
   float layer;
+  float sway[3];  // a swaying model's: how far this vertex moves, the model's phase, its angular speed (0: still)
 };
+// A swaying model's default period ("model ... SCALE SWAY [PERIOD]"), seconds.
+constexpr float kModelSwayPeriod = 3.6f;
 // The models' pictures, all resampled to one size (they are the layers of one texture array).
 constexpr uint32_t kModelTextureSize = 512;
 struct ModelTexture {
@@ -266,11 +269,12 @@ int model_texture_layer(const std::filesystem::path& png, std::vector<ModelTextu
     return static_cast<int>(textures.size()) - 1;
 }
 
-// "model FILE X Y Z YAW [SCALE]": the mesh file's triangles into `out`, in world space with their vertices' colours
-// (t: X Y Z YAW SCALE, YAW in degrees), and its picture's coordinates when it names one ("texture PNG", "vt u v",
-// faces "a/ta ..."). Polygons are split into fans; a face naming a vertex that isn't there is left out. False when the
-// file can't be read.
-bool load_model(const std::filesystem::path& file, const float t[5], std::vector<ModelVertex>& out,
+// "model FILE X Y Z YAW [SCALE [SWAY [PERIOD]]]": the mesh file's triangles into `out`, in world space with their
+// vertices' colours (t: X Y Z YAW SCALE SWAY PERIOD, YAW in degrees), and its picture's coordinates when it names one
+// ("texture PNG", "vt u v", faces "a/ta ..."). With SWAY, the model sways in the wind: its top moves up to SWAY units,
+// lower parts less (with the square of their height), over PERIOD seconds. Polygons are split into fans; a face
+// naming a vertex that isn't there is left out. False when the file can't be read.
+bool load_model(const std::filesystem::path& file, const float t[7], std::vector<ModelVertex>& out,
                 std::vector<ModelTexture>& textures) {
     FILE* f = std::fopen(file.string().c_str(), "r");
     if (f == nullptr) {
@@ -330,8 +334,21 @@ bool load_model(const std::filesystem::path& file, const float t[5], std::vector
       }
     }
     std::fclose(f);
-    Log.info("Reimagined: model {}: {} triangles{}", file.string(), (out.size() - before) / 3,
-             layer >= 0 ? " (textured)" : "");
+    if (t[5] > 0.f && out.size() > before) {
+      float top = 0.f;
+      for (size_t i = before; i < out.size(); ++i) top = std::max(top, out[i].pos[1] - t[1]);
+      // a phase from where it stands, so neighbours don't sway in step
+      const float phase = std::fmod(std::abs(std::sin(t[0] * 12.9898f + t[2] * 78.233f) * 43758.5453f), 6.2831853f);
+      const float speed = 6.2831853f / (t[6] > 0.1f ? t[6] : kModelSwayPeriod);
+      for (size_t i = before; i < out.size() && top > 0.f; ++i) {
+        const float h = std::clamp((out[i].pos[1] - t[1]) / top, 0.f, 1.f);
+        out[i].sway[0] = t[5] * h * h;
+        out[i].sway[1] = phase;
+        out[i].sway[2] = speed;
+      }
+    }
+    Log.info("Reimagined: model {}: {} triangles{}{}", file.string(), (out.size() - before) / 3,
+             layer >= 0 ? " (textured)" : "", t[5] > 0.f ? " (swaying)" : "");
     return true;
 }
 
@@ -363,9 +380,9 @@ bool read_relight_file(const char* path, RelightScene& s) {
         s.warmGlow.emplace(key);
         continue;
       }
-      float model[5] = {0.f, 0.f, 0.f, 0.f, 1.f};
-      if (w == "model" && std::sscanf(line, "%15s %127s %f %f %f %f %f", word, key, &model[0], &model[1], &model[2],
-                                      &model[3], &model[4]) >= 6) {
+      float model[7] = {0.f, 0.f, 0.f, 0.f, 1.f, 0.f, kModelSwayPeriod};
+      if (w == "model" && std::sscanf(line, "%15s %127s %f %f %f %f %f %f %f", word, key, &model[0], &model[1],
+                                      &model[2], &model[3], &model[4], &model[5], &model[6]) >= 6) {
         load_model(std::filesystem::path(path).parent_path() / key, model, s.modelVertices, s.modelTextures);
         continue;
       }
@@ -2015,8 +2032,15 @@ struct Props {
     view1: vec4f,
     view2: vec4f,
     proj: mat4x4f,
+    wind: vec4f,  // x: the stage's clock, seconds
 };
 @group(0) @binding(0) var<uniform> props: Props;
+
+// A swaying model's offset now (s: how far, phase, angular speed): mostly along x, a slower part along z.
+fn sway_offset(s: vec3f, t: f32) -> vec3f {
+    let a = t * s.z + s.y;
+    return vec3f(s.x * sin(a), 0.0, s.x * 0.55 * sin(a * 0.73 + s.y * 2.1));
+}
 // The textured models' pictures, one layer each (a 1x1 white layer when there are none).
 @group(0) @binding(1) var modelTex: texture_2d_array<f32>;
 @group(0) @binding(2) var modelSampler: sampler;
@@ -2030,8 +2054,8 @@ struct VsOut {
 
 @vertex
 fn vs_props(@location(0) p: vec3f, @location(1) color: vec3f, @location(2) uv: vec2f,
-            @location(3) layer: f32) -> VsOut {
-    let w = vec4f(p, 1.0);
+            @location(3) layer: f32, @location(4) sway: vec3f) -> VsOut {
+    let w = vec4f(p + sway_offset(sway, props.wind.x), 1.0);
     let mv = vec3f(dot(props.view0, w), dot(props.view1, w), dot(props.view2, w));
     var out: VsOut;
     out.pos = vec4f(mv, 1.0) * props.proj;
@@ -2060,10 +2084,12 @@ struct PropVertex {
   float color[3];
   float uv[2]{};
   float layer = -1.f;  // a model's picture layer; -1: just the colour
+  float sway[3]{};     // a swaying model's (ModelVertex::sway)
 };
 struct PropParams {
   std::array<std::array<float, 4>, 3> view;
   Mat4x4<float> projection;
+  std::array<float, 4> wind{};  // the stage's clock, for the swaying models
 };
 
 struct PropState {
@@ -2759,7 +2785,11 @@ bool has_props(const RelightScene& scene) noexcept {
 
 void push_models(std::vector<PropVertex>& out, const RelightScene& scene) {
   for (const auto& v : scene.modelVertices)
-    out.push_back({{v.pos[0], v.pos[1], v.pos[2]}, {v.color[0], v.color[1], v.color[2]}, {v.uv[0], v.uv[1]}, v.layer});
+    out.push_back({{v.pos[0], v.pos[1], v.pos[2]},
+                   {v.color[0], v.color[1], v.color[2]},
+                   {v.uv[0], v.uv[1]},
+                   v.layer,
+                   {v.sway[0], v.sway[1], v.sway[2]}});
 }
 
 constexpr char kGlobeWgsl[] = R"WGSL(
@@ -2873,8 +2903,9 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 12, .shaderLocation = 1},
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x2, .offset = 24, .shaderLocation = 2},
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32, .offset = 32, .shaderLocation = 3},
+        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 36, .shaderLocation = 4},
     };
-    static_assert(sizeof(PropVertex) == 36, "props vertex layout");
+    static_assert(sizeof(PropVertex) == 48, "props vertex layout");
     const wgpu::VertexBufferLayout layout{
         .arrayStride = sizeof(PropVertex), .attributeCount = attributes.size(), .attributes = attributes.data()};
     const std::array targets{
@@ -2918,6 +2949,7 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
   for (int r = 0; r < 3; ++r)
     for (int c = 0; c < 4; ++c) params.view[r][c] = camera.view[r * 4 + c];
   params.projection = camera.projection;
+  params.wind[0] = stage_seconds();
   g_queue.WriteBuffer(g_props.params, 0, &params, sizeof(params));
   const std::array entries{
       wgpu::BindGroupEntry{.binding = 0, .buffer = g_props.params, .size = sizeof(PropParams)},
@@ -2960,12 +2992,19 @@ struct PropShadow {
     view1: vec4f,
     view2: vec4f,
     shadow: array<vec4f, 4>,
+    wind: vec4f,  // x: the stage's clock, seconds
 };
 @group(0) @binding(0) var<uniform> ps: PropShadow;
 
+// The same as the props' (kPropsWgsl), so a swaying model's shadow sways with it.
+fn sway_offset(s: vec3f, t: f32) -> vec3f {
+    let a = t * s.z + s.y;
+    return vec3f(s.x * sin(a), 0.0, s.x * 0.55 * sin(a * 0.73 + s.y * 2.1));
+}
+
 @vertex
-fn vs_prop_shadow(@location(0) p: vec3f) -> @builtin(position) vec4f {
-    let w = vec4f(p, 1.0);
+fn vs_prop_shadow(@location(0) p: vec3f, @location(1) sway: vec3f) -> @builtin(position) vec4f {
+    let w = vec4f(p + sway_offset(sway, ps.wind.x), 1.0);
     let mv = vec4f(dot(ps.view0, w), dot(ps.view1, w), dot(ps.view2, w), 1.0);
     return vec4f(dot(ps.shadow[0], mv), dot(ps.shadow[1], mv), dot(ps.shadow[2], mv), dot(ps.shadow[3], mv));
 }
@@ -2974,7 +3013,14 @@ fn vs_prop_shadow(@location(0) p: vec3f) -> @builtin(position) vec4f {
 struct PropShadowParams {
   std::array<std::array<float, 4>, 3> view;
   std::array<std::array<float, 4>, 4> shadow;
+  std::array<float, 4> wind{};
 };
+// The shadow passes' vertices: position and sway (PropVertex::sway), 6 floats each.
+constexpr uint32_t kPropShadowFloats = 6;
+void push_shadow_vertex(std::vector<float>& out, const PropVertex& v) {
+  out.insert(out.end(), v.pos, v.pos + 3);
+  out.insert(out.end(), v.sway, v.sway + 3);
+}
 
 struct PropShadowState {
   wgpu::RenderPipeline pipeline;
@@ -3033,8 +3079,8 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     }
     push_models(mesh, scene);  // the models too: shadows from the moon and every lamp
     std::vector<float> positions;
-    positions.reserve(mesh.size() * 3);
-    for (const auto& v : mesh) positions.insert(positions.end(), v.pos, v.pos + 3);
+    positions.reserve(mesh.size() * kPropShadowFloats);
+    for (const auto& v : mesh) push_shadow_vertex(positions, v);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined prop shadows",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
@@ -3051,8 +3097,13 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     wgsl.code = kPropShadowWgsl;
     const wgpu::ShaderModuleDescriptor moduleDescriptor{.nextInChain = &wgsl, .label = "Reimagined prop shadows"};
     const auto module = g_device.CreateShaderModule(&moduleDescriptor);
-    const wgpu::VertexAttribute attribute{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 0};
-    const wgpu::VertexBufferLayout layout{.arrayStride = 12, .attributeCount = 1, .attributes = &attribute};
+    const std::array attributes{
+        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 0},
+        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 12, .shaderLocation = 1},
+    };
+    const wgpu::VertexBufferLayout layout{.arrayStride = kPropShadowFloats * sizeof(float),
+                                          .attributeCount = attributes.size(),
+                                          .attributes = attributes.data()};
     const wgpu::DepthStencilState depthStencil{
         .format = webgpu::g_graphicsConfig.depthFormat,
         .depthWriteEnabled = true,
@@ -3083,6 +3134,7 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
   const auto& matrix = lampSlot < 0 ? camera.shadow : camera.lampShadow[lampSlot];
   for (int r = 0; r < 4; ++r)
     for (int c = 0; c < 4; ++c) params.shadow[r][c] = matrix[r * 4 + c];
+  params.wind[0] = stage_seconds();
   g_queue.WriteBuffer(buffer, 0, &params, sizeof(params));
   const wgpu::BindGroupEntry entry{.binding = 0, .buffer = buffer, .size = sizeof(PropShadowParams)};
   const wgpu::BindGroupDescriptor bindGroupDescriptor{
@@ -3112,8 +3164,8 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     std::vector<PropVertex> swung;
     swung_lanterns(scene, stage_seconds(), &swung, true, nullptr);
     std::vector<float> positions;
-    positions.reserve(swung.size() * 3);
-    for (const auto& v : swung) positions.insert(positions.end(), v.pos, v.pos + 3);
+    positions.reserve(swung.size() * kPropShadowFloats);
+    for (const auto& v : swung) push_shadow_vertex(positions, v);
     write_dynamic(g_propShadow.swing, g_propShadow.swingCapacity, positions.data(), positions.size() * sizeof(float),
                   "Reimagined swaying lantern shadows");
     pass.SetVertexBuffer(0, g_propShadow.swing);
