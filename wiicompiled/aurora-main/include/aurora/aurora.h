@@ -271,6 +271,10 @@ void aurora_set_reimagined(int mode);
 int aurora_get_reimagined();
 // Reimagined: the light file from now on (the level's; NULL or "" = none, the game as made). Read at once.
 void aurora_set_reimagined_file(const char* path);
+// Reimagined dev tool: gather the posts drawn with this texture (a level's old lamp posts); NULL or "" stops. The report
+// is one "lamp X GROUND_Y Z" line per post gathered so far, written into `out` (cut at `size`); returns its full length.
+void aurora_find_texture_posts(const char* key);
+size_t aurora_found_posts(char* out, size_t size);
 // Reimagined: blocks of the game's data (a level's texture assets) where a texture the file names is looked for when no
 // pack has it. Clear, then add.
 void aurora_clear_texture_sources();

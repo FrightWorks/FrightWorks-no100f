@@ -1511,6 +1511,114 @@ bool spin_angle(const float* m, float projX, float projY, float& angle) noexcept
   return true;
 }
 
+// ----- "lampfind": the posts a texture is drawn on (dev tool). Every vertex seen with the texture, in world space, once
+// each (to the millimetre). At the report, vertices less than kFindLink apart horizontally are one thing; the tall ones
+// with enough vertices are posts.
+namespace {
+constexpr float kFindLink = 0.5f;
+constexpr float kFindPostMinHeight = 2.5f;
+constexpr size_t kFindPostMinVertices = 8;
+std::mutex g_findMutex;
+std::atomic_bool g_finding{false};
+std::string g_findKey;
+std::vector<std::array<float, 3>> g_foundPoints;
+std::unordered_set<uint64_t> g_foundCells;
+}  // namespace
+
+void set_find_texture(const std::string& key) noexcept {
+  std::lock_guard lock(g_findMutex);
+  g_findKey = key;
+  g_foundPoints.clear();
+  g_foundCells.clear();
+  g_finding.store(!key.empty(), std::memory_order_relaxed);
+}
+
+bool finding_texture() noexcept { return g_finding.load(std::memory_order_relaxed); }
+
+bool is_find_texture(const std::string& key) noexcept {
+  std::lock_guard lock(g_findMutex);
+  return !key.empty() && key == g_findKey;
+}
+
+void note_found_positions(const float* p, size_t count) noexcept {
+  // View space back to the world with the frame's world matrix (as spin_angle): world = R^T (view - T).
+  const MatrixVote* best = nullptr;
+  for (size_t i = 0; i < g_voteCount; ++i)
+    if (best == nullptr || g_votes[i].n > best->n) best = &g_votes[i];
+  const float* v = best != nullptr ? best->m.data() : (g_camera.hasView ? g_camera.view.data() : nullptr);
+  if (v == nullptr) return;
+  std::lock_guard lock(g_findMutex);
+  for (size_t i = 0; i < count; ++i, p += 3) {
+    const float d[3] = {p[0] - v[3], p[1] - v[7], p[2] - v[11]};
+    const std::array<float, 3> w{v[0] * d[0] + v[4] * d[1] + v[8] * d[2], v[1] * d[0] + v[5] * d[1] + v[9] * d[2],
+                                 v[2] * d[0] + v[6] * d[1] + v[10] * d[2]};
+    const uint64_t cell = (static_cast<uint64_t>(std::llround(w[0] * 1000.0) & 0x1FFFFF) << 42) |
+                          (static_cast<uint64_t>(std::llround(w[1] * 1000.0) & 0x1FFFFF) << 21) |
+                          static_cast<uint64_t>(std::llround(w[2] * 1000.0) & 0x1FFFFF);
+    if (g_foundCells.insert(cell).second) g_foundPoints.push_back(w);
+  }
+}
+
+std::string found_posts_report() noexcept {
+  std::lock_guard lock(g_findMutex);
+  const auto& pts = g_foundPoints;
+  // Join vertices less than kFindLink apart (horizontally), through a grid of kFindLink cells.
+  std::vector<size_t> parent(pts.size());
+  for (size_t i = 0; i < pts.size(); ++i) parent[i] = i;
+  const auto root = [&](size_t i) {
+    while (parent[i] != i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const auto key = [](int64_t gx, int64_t gz) { return static_cast<uint64_t>(gx) * 0x9E3779B97F4A7C15ull ^ static_cast<uint64_t>(gz); };
+  std::unordered_map<uint64_t, std::vector<size_t>> grid;
+  for (size_t i = 0; i < pts.size(); ++i)
+    grid[key(static_cast<int64_t>(std::floor(pts[i][0] / kFindLink)), static_cast<int64_t>(std::floor(pts[i][2] / kFindLink)))]
+        .push_back(i);
+  for (size_t i = 0; i < pts.size(); ++i) {
+    const int64_t gx = static_cast<int64_t>(std::floor(pts[i][0] / kFindLink));
+    const int64_t gz = static_cast<int64_t>(std::floor(pts[i][2] / kFindLink));
+    for (int64_t dx = -1; dx <= 1; ++dx)
+      for (int64_t dz = -1; dz <= 1; ++dz) {
+        const auto it = grid.find(key(gx + dx, gz + dz));
+        if (it == grid.end()) continue;
+        for (const size_t j : it->second) {
+          const float ex = pts[i][0] - pts[j][0], ez = pts[i][2] - pts[j][2];
+          if (ex * ex + ez * ez < kFindLink * kFindLink) parent[root(i)] = root(j);
+        }
+      }
+  }
+  std::unordered_map<size_t, std::vector<size_t>> groups;
+  for (size_t i = 0; i < pts.size(); ++i) groups[root(i)].push_back(i);
+  std::string posts, others;
+  char line[200];
+  for (const auto& [r, members] : groups) {
+    float lo = 1e30f, hi = -1e30f;
+    for (const size_t i : members) lo = std::min(lo, pts[i][1]), hi = std::max(hi, pts[i][1]);
+    // The foot: the middle of the box around the vertices in its lowest 0.15 units; the head: of those in its top
+    // unit. The box, not the average: the old post's mesh has more vertices on one side, which pulls an average
+    // up to 0.15 off its centre.
+    float fmin[2] = {1e30f, 1e30f}, fmax[2] = {-1e30f, -1e30f}, hmin[2] = {1e30f, 1e30f}, hmax[2] = {-1e30f, -1e30f};
+    for (const size_t i : members) {
+      for (int k = 0; k < 2; ++k) {
+        const float v = pts[i][k * 2];
+        if (pts[i][1] < lo + 0.15f) fmin[k] = std::min(fmin[k], v), fmax[k] = std::max(fmax[k], v);
+        if (pts[i][1] > hi - 1.f) hmin[k] = std::min(hmin[k], v), hmax[k] = std::max(hmax[k], v);
+      }
+    }
+    const float foot[2] = {(fmin[0] + fmax[0]) * 0.5f, (fmin[1] + fmax[1]) * 0.5f};
+    const float head[2] = {(hmin[0] + hmax[0]) * 0.5f, (hmin[1] + hmax[1]) * 0.5f};
+    if (hi - lo >= kFindPostMinHeight && members.size() >= kFindPostMinVertices) {
+      std::snprintf(line, sizeof line, "lamp %.3f %.3f %.3f   # height %.2f, head off by %+.2f %+.2f, %zu vertices\n",
+                    foot[0], lo, foot[1], hi - lo, head[0] - foot[0], head[1] - foot[1], members.size());
+      posts += line;
+    } else {
+      std::snprintf(line, sizeof line, "# not a post: %.2f %.2f %.2f, %.2f tall, %zu vertices\n", foot[0], lo, foot[1],
+                    hi - lo, members.size());
+      others += line;
+    }
+  }
+  return posts + others;
+}
 bool is_opaque_texture(const std::string& key) noexcept {
   const auto& opaque = relight_scene().opaque;
   return !key.empty() && opaque.contains(key);

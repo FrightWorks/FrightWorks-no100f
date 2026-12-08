@@ -103,6 +103,9 @@ bool is_hidden_texture(const std::string&) noexcept { return false; }
 bool is_opaque_texture(const std::string&) noexcept { return false; }
 bool is_spin_texture(const std::string&) noexcept { return false; }
 bool spin_angle(const float*, float, float, float&) noexcept { return false; }
+bool finding_texture() noexcept { return false; }
+bool is_find_texture(const std::string&) noexcept { return false; }
+void note_found_positions(const float*, size_t) noexcept {}
 uint8_t emissive_strength(const std::string&) noexcept { return 0; }
 uint8_t emissive_halo(const std::string&) noexcept { return 0; }
 std::array<uint8_t, 3> emissive_tint(const std::string&) noexcept { return {}; }

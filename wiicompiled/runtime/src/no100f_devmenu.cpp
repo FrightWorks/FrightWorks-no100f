@@ -1646,6 +1646,8 @@ void DrawDiagnostics() {
 //                       full color (turns the motion vectors on while it shows)
 //   stageview MODE      scene stage view: 0 off, 1 tint (what is drawn before the stage is tinted blue), 2 depth,
 //                       3 the ambient occlusion alone, 4 the ink outlines alone
+//   lampfind KEY|off    Reimagined: gather the posts drawn with texture KEY (a level's old lamp posts) while the camera
+//                       looks round; "lampfind" alone writes one "lamp X GROUND_Y Z" line per post to devmenu_lamps.txt
 //   ao PERCENT          ambient occlusion strength for this run (0 off to 100; the setting is not changed)
 //   ink LEVEL           ink outlines for this run: 0 off, 1 thin, 2 bold (the setting is not changed)
 //   bloom PERCENT       bloom strength for this run (0 off to 100; the setting is not changed)
@@ -1857,6 +1859,19 @@ void PollCommandFile() {
             g_status = state < 0 ? "reimagined: no file for this level"
                                  : std::string("reimagined ") + (state ? "on" : "off") +
                                        (arg == "reload" ? " (reloaded)" : "");
+        } else if (cmd == "lampfind") {  // Reimagined: a level's old lamp posts, for its light file's "lamp" lines
+            if (!arg.empty()) {
+                aurora_find_texture_posts(arg == "off" ? "" : arg.c_str());
+                g_status = arg == "off" ? "lampfind off" : "lampfind: gathering posts drawn with " + arg;
+            } else {
+                std::string report(aurora_found_posts(nullptr, 0) + 1, '\0');
+                report.resize(aurora_found_posts(report.data(), report.size()));
+                std::ofstream("devmenu_lamps.txt") << report;
+                size_t posts = 0;
+                for (size_t at = 0; (at = report.find("lamp ", at)) != std::string::npos; at += 5)
+                    if (at == 0 || report[at - 1] == '\n') ++posts;
+                g_status = "lampfind: " + std::to_string(posts) + " posts, in devmenu_lamps.txt";
+            }
         } else if (cmd == "ao") {
             aurora_set_ambient_occlusion(static_cast<float>(std::atoi(arg.c_str())) / 100.0f);
             g_status = "ambient occlusion " + std::to_string(static_cast<int>(aurora_get_ambient_occlusion() * 100.0f + 0.5f)) + "%";

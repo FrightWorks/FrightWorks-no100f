@@ -2588,6 +2588,23 @@ void aurora_set_reimagined_file(const char* path) {
   aurora::gfx::scene_stage::set_relight_file(path != nullptr ? path : "");
 #endif
 }
+void aurora_find_texture_posts(const char* key) {
+#ifdef AURORA_ENABLE_GX
+  aurora::gfx::scene_stage::set_find_texture(key != nullptr ? key : "");
+#endif
+}
+size_t aurora_found_posts(char* out, size_t size) {
+  std::string report;
+#ifdef AURORA_ENABLE_GX
+  report = aurora::gfx::scene_stage::found_posts_report();
+#endif
+  if (out != nullptr && size > 0) {
+    const size_t n = std::min(report.size(), size - 1);
+    std::memcpy(out, report.data(), n);
+    out[n] = '\0';
+  }
+  return report.size();
+}
 void aurora_clear_texture_sources() { aurora::gfx::texture_replacement::clear_texture_sources(); }
 void aurora_add_texture_source(const void* data, size_t size) {
   aurora::gfx::texture_replacement::add_texture_source(static_cast<const uint8_t*>(data), size);

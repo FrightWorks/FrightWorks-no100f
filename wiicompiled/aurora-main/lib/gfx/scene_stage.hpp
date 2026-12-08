@@ -99,6 +99,15 @@ bool is_opaque_texture(const std::string& key) noexcept;
 // position matrix: rows of a 3x4) about its own up axis; false (no turn) when it isn't upright in the level.
 bool is_spin_texture(const std::string& key) noexcept;
 bool spin_angle(const float* positionMatrix, float projX, float projY, float& angle) noexcept;
+// Dev tool (the dev menu's "lampfind"): the vertices of every draw with this texture, gathered into posts standing in the
+// world, so a level's old lamp posts give the new lamps' places. set_find_texture("") stops; another key starts again.
+// finding_texture says whether one is set (cheap); is_find_texture whether `key` is it; note_found_positions takes a
+// draw's positions in view space (x y z each); found_posts_report is one "lamp" line per post gathered so far.
+void set_find_texture(const std::string& key) noexcept;
+bool finding_texture() noexcept;
+bool is_find_texture(const std::string& key) noexcept;
+void note_found_positions(const float* viewPositions, size_t count) noexcept;
+std::string found_posts_report() noexcept;
 // The file's "deblue" (0-255) for the relit draws' shader (ShaderConfig.deblue).
 uint8_t relight_deblue() noexcept;
 
