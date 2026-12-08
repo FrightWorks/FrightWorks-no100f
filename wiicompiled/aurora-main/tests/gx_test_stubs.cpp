@@ -95,6 +95,7 @@ bool is_solid_surface(HashType) noexcept { return false; }
 void note_world_matrix(const float*, float, float) noexcept {}
 void note_shadow_uniform(size_t) noexcept {}
 uint32_t lamp_shadow_slots() noexcept { return 0; }
+bool lamp_shadow_due(uint32_t) noexcept { return false; }
 void note_lamp_shadow_uniform(uint32_t, size_t) noexcept {}
 bool relighting() noexcept { return false; }
 unsigned relight_generation() noexcept { return 0; }

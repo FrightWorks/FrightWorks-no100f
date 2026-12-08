@@ -209,7 +209,10 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   Straight-down centring put every z about 0.15 short (x was right) and straight-down foot readings came out 1.5-2
   too high, so use the level views. The cutouts are fixed cards facing +-x (thin seen along z).
 - Lamp shadows: only the 4 nearest lamps, so a lamp further away can switch its shadows on or off as you walk; each
-  map sees about 70 degrees each way from straight down.
+  map sees about 70 degrees each way from straight down. The maps are kept from frame to frame and redrawn 2 a frame
+  in turns (`plan_lamp_shadows`): drawing all 4 every frame, with 4 uniform copies of every draw, made frames late
+  now and then. So a moving thing's lamp shadow updates every other frame, and a lamp new to a slot lights without
+  shadows for the frame before its map is drawn.
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files.
 - Later, as discussed: the treeline; the moon placed relative to the gate.

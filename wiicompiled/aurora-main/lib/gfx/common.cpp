@@ -1880,6 +1880,8 @@ static void encode_lamp_shadows(const wgpu::CommandEncoder& cmd, const std::vect
       passes.push_back(i);
   }
   for (u32 k = 0; k < camera.lampShadowCount; ++k) {
+    if (!(camera.lampShadowDue & (1u << k)))
+      continue;  // kept from an earlier frame (scene_stage::camera() redraws them in turns)
     for (size_t n = 0; n < passes.size(); ++n) {
       const std::array attachments{
           wgpu::RenderPassColorAttachment{

@@ -788,6 +788,7 @@ UniformRanges build_uniform(const ShaderInfo& info, u32 vtxStart, const BindGrou
     gfx::scene_stage::note_shadow_uniform(shadowRange.offset + projectionOffset);
     const uint32_t lampSlots = std::min<uint32_t>(gfx::scene_stage::lamp_shadow_slots(), lampShadowRanges.size());
     for (uint32_t k = 0; k < lampSlots; ++k) {
+      if (!gfx::scene_stage::lamp_shadow_due(k)) continue;  // a kept map: not drawn this frame
       lampShadowRanges[k] = gfx::copy_uniform(range).second;
       gfx::scene_stage::note_lamp_shadow_uniform(k, lampShadowRanges[k].offset + projectionOffset);
     }

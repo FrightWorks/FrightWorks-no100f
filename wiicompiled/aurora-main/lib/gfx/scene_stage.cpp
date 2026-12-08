@@ -416,6 +416,20 @@ std::array<std::vector<size_t>, kMaxLampShadows> g_lampShadowOffsets;  // per la
 LampShadowTargets g_lampShadowTargets;
 std::array<wgpu::Texture, kMaxLampShadows + 4> g_lampShadowTextures;
 uint32_t g_lampShadowSamples = 0;
+uint32_t g_lampShadowGeneration = 0;  // counts the lamp maps' textures being made anew (kept maps are gone)
+// The lamp maps' slots (plan_lamp_shadows): each one's light (kNoLampLight: free), which are drawn this frame and
+// which hold their lamp's map.
+constexpr uint32_t kNoLampLight = UINT32_MAX;
+struct LampSlots {
+  std::array<uint32_t, kMaxLampShadows> light = [] {
+    std::array<uint32_t, kMaxLampShadows> a{};
+    a.fill(UINT32_MAX);
+    return a;
+  }();
+  uint32_t due = 0, ready = 0, turn = 0, generation = UINT32_MAX;
+  const RelightScene* scene = nullptr;
+};
+LampSlots g_lampSlots;
 // Half the depth range of the shadow map, in units along the moon's direction.
 constexpr float kShadowDepth = 200.f;
 
@@ -1695,11 +1709,14 @@ void set_ink_outlines(int level) noexcept {
 }
 int ink_outlines() noexcept { return g_inkLevel.load(std::memory_order_relaxed); }
 
+void plan_lamp_shadows() noexcept;
+
 void begin_frame() noexcept {
   g_solidSurfaces.clear();
   g_voteCount = 0;
   g_shadowOffsets.clear();
   for (auto& o : g_lampShadowOffsets) o.clear();
+  plan_lamp_shadows();
 }
 
 void note_shadow_uniform(size_t offset) noexcept { g_shadowOffsets.push_back(offset); }
@@ -1709,6 +1726,78 @@ uint32_t lamp_shadow_slots() noexcept {
   const auto& scene = relight_scene();
   return scene.lamps.empty() ? 0 : std::min<uint32_t>(scene.lampShadowCount, scene.lamps.size());
 }
+
+// The lamps nearest the view get shadow maps (lights flagged as shadowing, within the moon's shadow radius or 40).
+// Each map redraws the whole solid scene, and every solid draw gets a uniform copy for each map being drawn, so the
+// maps are kept: a lamp keeps its slot while it stays among the nearest, and the maps are redrawn in turns,
+// kLampShadowRedraws a frame (a map is in its lamp's space, so it stays right for what doesn't move; what moves gets
+// its lamp shadows that share of frames). A lamp new to a slot is drawn first and lights without shadows until it has
+// been. Planned at the frame's start from the last frame's view, before the draws make their copies. Drawing all
+// four every frame, with four copies of every draw even with no lamp near, made frames late now and then.
+void plan_lamp_shadows() noexcept {
+  constexpr uint32_t kLampShadowRedraws = 2;
+  auto& p = g_lampSlots;
+  const auto& scene = relight_scene();
+  if (&scene != p.scene || g_lampShadowGeneration != p.generation) {  // new lights, or new (empty) maps
+    p.light.fill(kNoLampLight);
+    p.ready = 0;
+    p.scene = &scene;
+    p.generation = g_lampShadowGeneration;
+  }
+  p.due = 0;
+  const uint32_t slots = lamp_shadow_slots();
+  std::vector<std::pair<float, uint32_t>> nearby;
+  if (g_camera.hasView && slots > 0) {
+    const auto& v = g_camera.view;
+    float eye[3];
+    for (int i = 0; i < 3; ++i) eye[i] = -(v[0 + i] * v[3] + v[4 + i] * v[7] + v[8 + i] * v[11]);
+    const float reach = scene.shadowRadius > 0.f ? scene.shadowRadius : 40.f;
+    for (uint32_t i = 0; i < scene.lights.size(); ++i) {
+      if (!scene.lights[i].shadow) continue;
+      const float dx = scene.lights[i].pos[0] - eye[0], dz = scene.lights[i].pos[2] - eye[2];
+      const float d2 = dx * dx + dz * dz;
+      if (d2 <= reach * reach) nearby.emplace_back(d2, i);
+    }
+    std::sort(nearby.begin(), nearby.end());
+  }
+  const uint32_t count = std::min<uint32_t>(slots, nearby.size());
+  const auto wanted = [&](uint32_t light) {
+    for (uint32_t k = 0; k < count; ++k)
+      if (nearby[k].second == light) return true;
+    return false;
+  };
+  for (uint32_t k = 0; k < kMaxLampShadows; ++k) {  // free the slots whose lamps are no longer among the nearest
+    if (p.light[k] != kNoLampLight && (k >= slots || !wanted(p.light[k]))) {
+      p.light[k] = kNoLampLight;
+      p.ready &= ~(1u << k);
+    }
+  }
+  for (uint32_t n = 0; n < count; ++n) {  // and give the newly nearest ones free slots
+    const uint32_t light = nearby[n].second;
+    if (std::find(p.light.begin(), p.light.end(), light) != p.light.end()) continue;
+    for (uint32_t k = 0; k < slots; ++k) {
+      if (p.light[k] == kNoLampLight) {
+        p.light[k] = light;
+        p.ready &= ~(1u << k);
+        break;
+      }
+    }
+  }
+  uint32_t drawn = 0;
+  for (uint32_t k = 0; k < slots && drawn < kLampShadowRedraws; ++k) {  // new lamps first
+    if (p.light[k] != kNoLampLight && !(p.ready & (1u << k))) p.due |= 1u << k, ++drawn;
+  }
+  for (uint32_t i = 0; i < slots && drawn < kLampShadowRedraws; ++i) {  // then the others in turn
+    const uint32_t k = (p.turn + i) % slots;
+    if (p.light[k] != kNoLampLight && !(p.due & (1u << k))) {
+      p.due |= 1u << k, ++drawn;
+      p.turn = (k + 1) % slots;
+    }
+  }
+  p.ready |= p.due;  // drawn this frame, before the stage reads them
+}
+
+bool lamp_shadow_due(uint32_t slot) noexcept { return slot < kMaxLampShadows && (g_lampSlots.due & (1u << slot)); }
 
 void note_lamp_shadow_uniform(uint32_t slot, size_t offset) noexcept {
   if (slot < kMaxLampShadows) g_lampShadowOffsets[slot].push_back(offset);
@@ -2242,8 +2331,10 @@ PropShadowState g_propShadow;
 void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& depth, const Camera& camera,
                          uint32_t samples, int lampSlot) {
   const auto& scene = relight_scene();
-  if (lampSlot < 0 ? !camera.hasShadow : static_cast<uint32_t>(lampSlot) >= camera.lampShadowCount) return;
   if (!relighting() || (!scene.hasFire && !has_lamps(scene)) || !camera.hasView) return;
+  if (lampSlot < 0 ? !camera.hasShadow
+                   : static_cast<uint32_t>(lampSlot) >= camera.lampShadowCount || !(camera.lampShadowDue & (1u << lampSlot)))
+    return;
   if (g_propShadow.scene != &scene) {
     auto mesh = scene.hasFire ? campfire_mesh(scene) : std::vector<PropVertex>{};
     g_propShadow.lampRanges.clear();
@@ -2586,6 +2677,7 @@ const LampShadowTargets& lamp_shadow_targets(uint32_t samples, bool motion) {
     g_lampShadowTargets = {};
     g_lampShadowSamples = samples;
     g_lampShadowTargets.size = size;
+    ++g_lampShadowGeneration;
   }
   const auto make = [&](size_t i, wgpu::TextureView& view, wgpu::TextureFormat format, bool sampled) {
     if (g_lampShadowTextures[i]) return;
@@ -2637,27 +2729,21 @@ const Camera& camera() noexcept {
   g_camera.hasShadow = g_camera.hasView && scene.hasMoon && scene.shadowRadius > 0.f;
   if (g_camera.hasShadow)
     g_camera.shadow = shadow_matrix(g_camera.view, scene.moonDir, scene.shadowRadius, scene.shadowSize);
-  // The lamps nearest the view get shadow maps (lights flagged as shadowing, within the moon's shadow radius or 40).
+  // The lamp maps planned at the frame's start (plan_lamp_shadows), with this frame's view.
   g_camera.lampShadowCount = 0;
-  if (g_camera.hasView && relighting()) {
-    const auto& v = g_camera.view;
-    float eye[3];
-    for (int i = 0; i < 3; ++i) eye[i] = -(v[0 + i] * v[3] + v[4 + i] * v[7] + v[8 + i] * v[11]);
-    const float reach = scene.shadowRadius > 0.f ? scene.shadowRadius : 40.f;
-    std::vector<std::pair<float, uint32_t>> nearby;
-    for (uint32_t i = 0; i < scene.lights.size(); ++i) {
-      if (!scene.lights[i].shadow) continue;
-      const float dx = scene.lights[i].pos[0] - eye[0], dz = scene.lights[i].pos[2] - eye[2];
-      const float d2 = dx * dx + dz * dz;
-      if (d2 <= reach * reach) nearby.emplace_back(d2, i);
+  g_camera.lampShadowDue = 0;
+  g_camera.lampShadowReady = 0;
+  if (g_camera.hasView && relighting() && g_lampSlots.scene == &scene) {
+    for (uint32_t k = 0; k < kMaxLampShadows; ++k) {
+      const uint32_t light = g_lampSlots.light[k];
+      g_camera.lampShadowLight[k] = light;
+      if (light != kNoLampLight && light < scene.lights.size()) {
+        g_camera.lampShadow[k] = lamp_shadow_matrix(g_camera.view, scene.lights[light].pos);
+        g_camera.lampShadowCount = k + 1;
+      }
     }
-    std::sort(nearby.begin(), nearby.end());
-    const uint32_t count = std::min<uint32_t>(lamp_shadow_slots(), nearby.size());
-    for (uint32_t k = 0; k < count; ++k) {
-      g_camera.lampShadowLight[k] = nearby[k].second;
-      g_camera.lampShadow[k] = lamp_shadow_matrix(v, scene.lights[nearby[k].second].pos);
-    }
-    g_camera.lampShadowCount = count;
+    g_camera.lampShadowDue = g_lampSlots.due;
+    g_camera.lampShadowReady = g_lampSlots.ready;
   }
   // The moon's picture, looked up once per name (and again after a reload).
   static std::string s_moonName;
@@ -2767,7 +2853,8 @@ void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color,
       for (int c = 0; c < 3; ++c) rp.lights[i * 2 + 1][c] = l.color[c] * scene.pointIntensity;
       rp.lights[i * 2 + 1][3] = 0.f;
       for (uint32_t k = 0; k < camera.lampShadowCount; ++k)
-        if (camera.lampShadowLight[k] == i) rp.lights[i * 2 + 1][3] = static_cast<float>(k + 1);
+        if (camera.lampShadowLight[k] == i && (camera.lampShadowReady & (1u << k)))
+          rp.lights[i * 2 + 1][3] = static_cast<float>(k + 1);
     }
     if (scene.hasFire) {
       static const auto start = std::chrono::steady_clock::now();

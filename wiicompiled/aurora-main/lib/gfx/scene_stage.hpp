@@ -58,9 +58,12 @@ struct Camera {
   // Moon shadows: view space to the moon's shadow map's clip space (rows of a 4x4), when the frame has them.
   std::array<float, 16> shadow{};
   bool hasShadow = false;
-  // Reimagined lamps' shadow maps this frame: how many, each one's light (index in the light file's lights) and its
-  // view space to clip space (rows of a 4x4).
+  // Reimagined lamps' shadow maps this frame: how many slots, each one's light (index in the light file's lights;
+  // UINT32_MAX: a free slot) and its view space to clip space (rows of a 4x4). The maps are kept from frame to frame:
+  // lampShadowDue has a bit for each slot to draw this frame, lampShadowReady for each the stage may read.
   uint32_t lampShadowCount = 0;
+  uint32_t lampShadowDue = 0;
+  uint32_t lampShadowReady = 0;
   std::array<uint32_t, 4> lampShadowLight{};
   std::array<std::array<float, 16>, 4> lampShadow{};
   // Reimagined sky: the file's moon texture ("moontex KEY"), found at the capture (texture packs can replace it).
@@ -143,6 +146,8 @@ struct LampShadowTargets {
 };
 const LampShadowTargets& lamp_shadow_targets(uint32_t samples, bool motion);
 uint32_t lamp_shadow_slots() noexcept;
+// Whether lamp map `slot` is drawn this frame (the maps are kept and redrawn in turns): only those need the copies.
+bool lamp_shadow_due(uint32_t slot) noexcept;
 void note_lamp_shadow_uniform(uint32_t slot, size_t offset) noexcept;
 
 // The light file's night sky ("sky", "moondisc", "stars"): drawn over the whole EFB at the start of the scene's pass
