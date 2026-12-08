@@ -11,6 +11,8 @@ mountains 0
 # light 25.49 4.00 3.33 7.0 0.102 0.741 0.902   # HEDGE LIGHTS0 (off: not a lamp post, human 2026-11-25; may return)
 hide tex1_256x256_33613af462796201_14   # the game's sky band: replaced by the sky
 hide tex1_256x256_28d8ee449edb5338_6   # the bare tree's shadow painted on the ice rink
+opaque tex1_128x128_035f1e3a271238e3_5   # rink_side: the ice rink's posts (V-shaped faces fading to vertex alpha 72 at
+# the edges, so relit the inner part drew solid and the outer part stayed see-through: a pale strip down every post)
 # the groundskeeper (NPC 40379556) moved into the open, in front of the start, facing it (was 27.5 0.09 3.94)
 move 40379556 24.7 0.09 -7.4 0
 # its talk trigger (GROUNDS TRIGGER) moved by the same offset
