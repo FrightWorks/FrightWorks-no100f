@@ -586,7 +586,7 @@ struct ShaderConfig {
   u8 relight = 0; // relighting experiment: a solid perspective draw, drawn without its baked vertex colours
   u8 deblue = 0;  // Reimagined: how much blue its textures lose (0-255, the light file's "deblue"), relit draws only
   u8 emissive = 0; // Reimagined: the emissive replay of a relit draw (its colour times emissive/255, added on top)
-  u8 _relightPad[1]{};
+  u8 emissiveWarm = 0; // Reimagined "warmglow": the emissive replay scaled by how warm its colour is (red over blue)
   // Reimagined: the emissive replay's colour (0-255 each; all 0: the draw's own colour), at the draw's brightness.
   u8 emissiveTint[3]{};
   u8 _tintPad[1]{};

@@ -1875,6 +1875,13 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
       fragmentReturn = fmt::format("    prev = vec4f(prev.rgb * {:.4f}, prev.a);\n", config.emissive / 255.0f) +
                        fragmentReturn;
     }
+    // "warmglow": first scaled by how warm the colour is, red over blue as a share of red (a lit window's yellow
+    // glass about 0.4-0.6: all of it; its grey-green frame below 0: none), so only the glass glows.
+    if (config.emissiveWarm != 0) {
+      fragmentReturn = std::string("    prev = vec4f(prev.rgb * smoothstep(0.15, 0.35, (prev.r - prev.b) / "
+                                   "max(prev.r, 0.01)), prev.a);\n") +
+                       fragmentReturn;
+    }
   }
   if (config.relight != 0 && config.deblue != 0) {
     fragmentReturn = fmt::format("    {{\n"

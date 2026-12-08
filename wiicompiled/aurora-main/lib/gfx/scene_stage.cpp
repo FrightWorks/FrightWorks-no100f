@@ -79,7 +79,9 @@ Camera g_camera;
 //   emissive KEY STRENGTH [HALO [R G B]] (a texture that glows: lit as usual, then STRENGTH (0..1) of its own colour
 //                                 added; with HALO (0..1), that share also makes a thin halo round it (needs the bloom
 //                                 on); with R G B (0..1), both glow in that colour at the texture's brightness)
-//   spin KEY                     (models with this texture turned about their own up axis by an angle from where they
+//   warmglow KEY                 (an emissive texture glows only from its warm texels (red well above blue): a lit
+//                                 window's glass, not its frame)
+//   spin KEY                    (models with this texture turned about their own up axis by an angle from where they
 //                                 stand: pickups the game spins in step start at different angles)
 //   deblue S                     (0..1: how much blue the original textures lose under the new light)
 //   fire X Y Z [SIZE [INTENSITY]] (a campfire on the ground there: flickering light, flame, embers, logs; SIZE = the
@@ -173,6 +175,7 @@ struct RelightScene {
   std::unordered_set<std::string> hidden;
   std::unordered_set<std::string> opaque;
   std::unordered_map<std::string, std::array<float, 5>> emissive;  // "emissive KEY STRENGTH [HALO [R G B]]"
+  std::unordered_set<std::string> warmGlow;                        // "warmglow KEY"
   std::unordered_set<std::string> spin;
   std::vector<std::array<float, 3>> lamps;    // "lamp X GROUND_Y Z"
   float lampColor[3] = {0.5f, 0.85f, 1.f};   // "lampcolor R G B [RADIUS]": the light each lamp adds at its globe
@@ -287,6 +290,10 @@ bool read_relight_file(const char* path, RelightScene& s) {
       }
       if (w == "hide" && std::sscanf(line, "%15s %127s", word, key) == 2) {
         s.hidden.emplace(key);
+        continue;
+      }
+      if (w == "warmglow" && std::sscanf(line, "%15s %127s", word, key) == 2) {
+        s.warmGlow.emplace(key);
         continue;
       }
       float model[5] = {0.f, 0.f, 0.f, 0.f, 1.f};
@@ -1465,6 +1472,10 @@ std::array<uint8_t, 3> emissive_tint(const std::string& key) noexcept {
   return {static_cast<uint8_t>(std::lround(it->second[2] * 255.f)),
           static_cast<uint8_t>(std::lround(it->second[3] * 255.f)),
           static_cast<uint8_t>(std::lround(it->second[4] * 255.f))};
+}
+
+bool is_warm_glow_texture(const std::string& key) noexcept {
+  return !key.empty() && relight_scene().warmGlow.contains(key);
 }
 
 bool is_unlit_texture(const std::string& key) noexcept {
