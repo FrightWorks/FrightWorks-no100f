@@ -622,8 +622,11 @@ std::array<float, 2> read_motion(unsigned x, unsigned y) {
 // coordinates, so 32 pixels per unit; the matrix moves it 4 units per unit) to the right by its position matrix.
 // `blended`: alpha-blended, still writing depth. `twoQuads`: instead two narrower quads, x -0.9 to -0.6 and -0.4 to
 // -0.1 (y -0.25 to 0.25), each its own draw on its own matrix slot, both moved the same: two still draws that agree on
-// the camera's change, so a frame-wide shift reads as the camera's own.
-void draw_motion_frame(float shift, bool blended = false, bool twoQuads = false) {
+// the camera's change, so a frame-wide shift reads as the camera's own. `copies`: instead two copies of one mesh
+// (a quad 0.3 wide, y -0.25 to 0.25) on the same matrix slot, centred at x = copies[0], then x = copies[1] (`shift` is
+// ignored), each placed by its matrix.
+void draw_motion_frame(float shift, bool blended = false, bool twoQuads = false,
+                       const std::array<float, 2>* copies = nullptr) {
   gx::g_gxState.clearColor = {0.f, 0.f, 0.f, 1.f};
   require(gfx::begin_frame(), "Motion frame begin failed");
   gfx::push_draw_command(gfx::clear::DrawData{.pipeline = gfx::pipeline_ref(gfx::clear::PipelineConfig{}),
@@ -670,7 +673,13 @@ void draw_motion_frame(float shift, bool blended = false, bool twoQuads = false)
     }
     GXEnd();
   };
-  if (twoQuads) {
+  if (copies != nullptr) {
+    for (const float x : *copies) {
+      const float placed[3][4]{{1.f, 0.f, 0.f, x * -z}, {0.f, 1.f, 0.f, 0.f}, {0.f, 0.f, 1.f, 0.f}};
+      GXLoadPosMtxImm(placed, GX_PNMTX0);
+      quad(-.15f, .15f, -.25f, .25f);
+    }
+  } else if (twoQuads) {
     quad(-.9f, -.6f, -.25f, .25f);
     GXSetCurrentMtx(GX_PNMTX1);
     quad(-.4f, -.1f, -.25f, .25f);
@@ -1139,6 +1148,21 @@ int main(int argc, char** argv) {
     draw_motion_frame(.25f);
     check_motion(36, 32, {-8.f, 0.f}, "moved");
     check_motion(4, 32, {0.f, 0.f}, "background");
+    // Two copies of one mesh: the first drawn moves from x -0.5 to 0.15 and passes nearer the still one (at 0.5) than
+    // its own last position. Pairing each in draw order with the nearest copy gave it the still copy's last draw, and
+    // the still copy the mover's: 32 pixels of motion on a copy that never moved (the h002 swing tire passing the tree
+    // tire). Nearest pairs first, the still copy keeps its own and the mover moves 0.65 (20.8 pixels).
+    {
+      const std::array<float, 2> before{-.5f, .5f};
+      const std::array<float, 2> after{.15f, .5f};
+      for (int frame = 0; frame < 2; ++frame) {
+        draw_motion_frame(0.f, false, false, &before);
+      }
+      draw_motion_frame(0.f, false, false, &after);
+      check_motion(48, 32, {0.f, 0.f}, "still copy, another copy passing near it");
+      check_motion(37, 32, {-20.8f, 0.f}, "copy passing near another");
+      std::printf("Actual Aurora motion vectors: a still copy keeps no motion while another copy passes near it\n");
+    }
     // Copies of a CPU-animated mesh, out of phase: copy 1 now has the shape copy 2 had last frame. It pairs with its
     // own draw, not copy 2's (which would read a 32-pixel jump), and gets its vertices' own motion: up 0.5 units, 4
     // pixels.

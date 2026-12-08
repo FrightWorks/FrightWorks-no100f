@@ -1239,9 +1239,81 @@ void write_motion_still(const PendingMotionUniform& task, const FrameTransformSn
   }
 }
 
-// Pairs one motion draw: its exact identity group, then the stable one, then the motion-only one. A one-matrix draw
-// with an exact match takes the nearer of it and the nearest copy in the stable group. Claims the partner.
+// One-matrix draws' partners among the copies of their mesh (exact and stable identity groups), given out nearest
+// pair first over all of them (assign_motion_partners), by this frame's transform index; SIZE_MAX for none.
+// Pairing each draw in draw order with the nearest copy still free let a moving copy take a still copy's partner
+// whenever it passed nearer to it than its own last position: the h002 swing tire swinging past the tire hanging
+// from the tree took the tree tire's, which got the swing tire's as its own and smeared it across the screen for
+// one frame (h002 by the ice rink, every few seconds).
+std::vector<size_t> s_motionAssigned;
+
+// Fills s_motionAssigned for the one-matrix draws of `tasks` (the camera estimate must be current), claiming each
+// partner. Skinned draws, and draws with no free copy of their mesh, are left to pair_motion_draw's own search.
+void assign_motion_partners(const std::vector<PendingMotionUniform>& tasks) noexcept {
+  s_motionAssigned.assign(s_currentFrameTransforms.size(), SIZE_MAX);
+  if (s_motionClaimed.size() < s_previousFrameTransforms.size()) {
+    s_motionClaimed.resize(s_previousFrameTransforms.size(), 0);
+  }
+  struct Edge {
+    float distance;
+    size_t current;
+    size_t previous;
+  };
+  static std::vector<Edge> edges;
+  edges.clear();
+  constexpr float kMaximumDistance = kMaximumTranslationPerFrame * kMaximumTranslationPerFrame;
+  for (const auto& task : tasks) {
+    const size_t current = task.currentTransformIndex;
+    if (task.indexedMatrices || current >= s_currentFrameTransforms.size()) {
+      continue;
+    }
+    const auto& entry = s_currentFrameTransforms[current];
+    if (entry.transform.indexedMatrices || motion_camera_cut(entry.transform.viewportIdentity)) {
+      continue;
+    }
+    const Mat3x4<float> predicted = predicted_still(entry.transform);
+    const auto addGroup = [&](const auto& previousGroups, HashType key) {
+      const auto it = previousGroups.find(key);
+      if (it == previousGroups.end()) {
+        return;
+      }
+      for (const size_t previous : it->second) {
+        if (previous >= s_previousFrameTransforms.size() || s_motionClaimed[previous] ||
+            s_previousFrameTransforms[previous].transform.indexedMatrices) {
+          continue;
+        }
+        const float distance =
+            translation_delta_squared(s_previousFrameTransforms[previous].transform.position, predicted);
+        if (distance <= kMaximumDistance) {
+          edges.push_back({distance, current, previous});
+        }
+      }
+    };
+    addGroup(s_previousTransformIndices, entry.identity.combined);
+    addGroup(s_previousStableTransformIndices, stable_identity(entry.identity));
+  }
+  // Ties (copies at one spot) keep draw order on both sides.
+  std::sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
+    if (a.distance != b.distance) {
+      return a.distance < b.distance;
+    }
+    return a.current != b.current ? a.current < b.current : a.previous < b.previous;
+  });
+  for (const auto& edge : edges) {
+    if (s_motionAssigned[edge.current] == SIZE_MAX && !s_motionClaimed[edge.previous]) {
+      s_motionAssigned[edge.current] = edge.previous;
+      s_motionClaimed[edge.previous] = 1;
+    }
+  }
+}
+
+// Pairs one motion draw: a one-matrix draw takes its partner from assign_motion_partners (the nearest copy of its mesh,
+// nearest pairs first); otherwise its exact identity group, then the stable one, then the motion-only one. Claims the
+// partner.
 size_t pair_motion_draw(size_t currentIndex, bool indexed) noexcept {
+  if (!indexed && currentIndex < s_motionAssigned.size() && s_motionAssigned[currentIndex] != SIZE_MAX) {
+    return s_motionAssigned[currentIndex];
+  }
   const auto& entry = s_currentFrameTransforms[currentIndex];
   const auto search = [&](const auto& currentGroups, const auto& previousGroups, HashType key) {
     const auto previousIt = previousGroups.find(key);
@@ -1987,6 +2059,7 @@ void finalize_frame_interpolation() noexcept {
     // with no partner keeps this frame's matrices: no motion. Before the interpolated copies below are made (they copy
     // the whole block), so an interpolated frame's motion also reaches back to last frame, and the HUD is flagged in
     // them too.
+    assign_motion_partners(s_pendingMotionUniforms);
     for (const auto& task : s_pendingMotionUniforms) {
       if (task.currentTransformIndex >= s_currentFrameTransforms.size()) {
         continue;
@@ -2090,14 +2163,15 @@ uint32_t interpolated_frame_count() noexcept {
 
 // Motion vectors for draws whose uniforms are uploaded before the frame seals (a mid-frame split: the game reads
 // the EFB back, or staging ran full). The prefix renders now, so its draws are paired now, with a simpler rule than
-// the seal's global matcher: pair_motion_draw for every draw. One-matrix draws take the nearest unclaimed translation
-// (of the exact group and the stable one, when there is an exact match), skinned draws the same occurrence (else the
-// first unclaimed) with a palette, from the exact group first, then the stable one.
+// the seal's global matcher: pair_motion_draw for every draw. One-matrix draws take the nearest copy of their mesh
+// (assign_motion_partners: the exact group and the stable one, nearest pairs first), skinned draws the same occurrence
+// (else the first unclaimed) with a palette, from the exact group first, then the stable one.
 void resolve_pending_motion_uniforms_early() noexcept {
   if (s_pendingMotionUniforms.empty()) {
     return;
   }
   estimate_motion_camera_deltas();
+  assign_motion_partners(s_pendingMotionUniforms);
   for (const auto& task : s_pendingMotionUniforms) {
     if (task.currentTransformIndex >= s_currentFrameTransforms.size()) {
       continue;
