@@ -105,6 +105,9 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `lampheight H` | Every lamp's height, ground to finial tip (default 4.1): the pole stretches, the globe and cap keep their shape |
 | `walllamp X Y Z YAW` | A wall lantern: the post-top's globe and cap at half size on an iron bracket. X Y Z on the wall at the light's height, YAW the way it faces (degrees, 0 = +z, 90 = +x). Its light: the lamps' colour, 0.6 of their radius, no shadow map. h001's gate pillars: along the wall from level front views, out from it from above (the two pillars' faces aren't in line) |
 | `lampcolor R G B [RADIUS]` | Every lamp's light (default 0.5 0.85 1.0, radius 5) |
+| `lantern X Y Z YAW [SIZE [REACH [DROP]]]` | A hanging carriage lantern with warm glass. X Y Z the middle of its glass; SIZE scales it (1: glass 0.3 wide); DROP the chain above its roof (the ring's top is Y + 0.43 x SIZE). REACH > 0: an iron arm (backplate, brace) from a wall REACH behind it, YAW the way the arm points out (degrees, 0 = +z); 0: the chain ends in a ring. Its light: `lanterncolor`, no shadow map |
+| `pathlantern X GROUND_Y Z [YAW]` | A short post (0.95 tall) with an octagonal warm lantern on top; its light at 0.72, half the lanterns' radius, no shadow map |
+| `lanterncolor R G B [RADIUS]` | Both lanterns' light (default 1 0.7 0.35, radius 4.5) |
 | `move ID X Y Z [YAW]` | Runtime: entity ID (hex) moved there |
 | `shift ID DX DY DZ` | Runtime: a trigger moved by an offset (its asset's position and box, and the entity's bound) |
 
