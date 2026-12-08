@@ -338,6 +338,8 @@ void aurora_texture_replacement_highlight(const char* name);
 // Dev menu (F8): read the texture folders and packs again, as at start, and redraw every texture from them. Does
 // nothing when texture replacement was off at start.
 void aurora_texture_replacement_reload();
+// The level now loaded ("h001"; nullptr or "" = none): texture packs' level folders (<pack>/h001/...) apply while it is.
+void aurora_texture_replacement_set_level(const char* level);
 // Dev menu (F8): log every texture's draw states to devmenu_texlog.csv, rows tagged with this scene; nullptr or
 // "" = off.
 void aurora_texture_log(const char* scene);

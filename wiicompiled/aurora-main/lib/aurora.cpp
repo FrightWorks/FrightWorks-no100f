@@ -2770,6 +2770,11 @@ void aurora_texture_replacement_reload() {
   aurora::gfx::texture_replacement::request_reload();
 #endif
 }
+void aurora_texture_replacement_set_level(const char* level) {
+#ifdef AURORA_ENABLE_GX
+  aurora::gfx::texture_replacement::set_level(level != nullptr ? level : "");
+#endif
+}
 void aurora_texture_log(const char* scene) {
 #ifdef AURORA_ENABLE_GX
   aurora::gfx::texture_replacement::set_texture_log_scene(scene != nullptr ? scene : "");

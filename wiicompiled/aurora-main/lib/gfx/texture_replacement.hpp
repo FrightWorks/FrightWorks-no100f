@@ -55,6 +55,11 @@ bool take_highlight_change() noexcept;
 // textures are resolved, does it and returns true once: the caller must then drop its cached textures.
 void request_reload() noexcept;
 bool take_reload() noexcept;
+// The level now loaded (four characters, e.g. "h001"; "" = none), for the packs' level folders (any thread).
+// take_level_change, on the renderer's thread before textures are resolved, applies it and returns true when textures
+// with a level file were dropped from the cache: the caller must then drop its cached textures too.
+void set_level(std::string_view level) noexcept;
+bool take_level_change() noexcept;
 // Dev menu (F8): whether this handle is the magenta highlight texture (never creates it).
 bool is_highlight_handle(const TextureHandle& handle) noexcept;
 // Dev menu (F8): texture log (gx.cpp, devmenu_texlog.csv): the scene its rows are tagged with, "" = off.

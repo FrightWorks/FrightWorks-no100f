@@ -24,7 +24,9 @@
 
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/vi.h>
+#include <aurora/aurora.h>
 #include <aurora/gfx.h>
+#include "hle/no100f_xbox_layout.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -36,6 +38,7 @@
 #include <string>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -570,6 +573,27 @@ void LogSceneChanges() {
             s_presentedXfbFrames.load(std::memory_order_relaxed));
 }
 
+// Tell the texture packs which level is loaded, for their level folders (<pack>/h001/...): the scene's four-character
+// ID, e.g. "h001", or "" between levels.
+void UpdateTexturePackLevel() {
+    static uint32_t s_last = 0xFFFFFFFFu;
+    uint32_t scenePtr = 0, scene = 0;
+    if (!Memory::TryRead32(No100fXboxLayout::kScenePointer, scenePtr) || scenePtr == 0 ||
+        !Memory::TryRead32(scenePtr + No100fXboxLayout::kSceneIdOffset, scene)) {
+        scene = 0;
+    }
+    if (scene == s_last) {
+        return;
+    }
+    s_last = scene;
+    char id[5] = {};
+    for (int i = 0; i < 4; ++i) {
+        const char c = static_cast<char>(scene >> (24 - 8 * i));
+        id[i] = c >= '0' && c <= 'z' ? c : '\0';
+    }
+    aurora_texture_replacement_set_level(std::strlen(id) == 4 ? id : "");
+}
+
 void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool serviceAurora) {
     // Prevent re-entry - this can happen if OSWakeupThread triggers SelectThread
     // which goes idle and calls ProcessTimerEvents again
@@ -579,6 +603,7 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
     StartStallWatchdogOnce();
     LogGuestModulesOnce();
     LogSceneChanges();
+    UpdateTexturePackLevel();
     LogMovieChanges();
     no100f_progress::Update();
     no100f_achievements::Update();

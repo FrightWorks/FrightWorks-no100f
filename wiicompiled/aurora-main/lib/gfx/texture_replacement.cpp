@@ -76,9 +76,16 @@ struct ReplacementIndexEntry {
   bool buttonIcons = false;  // the button prompt atlas, put together from button_icons (compose_button_icons)
   bool builtIn = false;      // from the game's own texture_replacements or the extra folder: the sharp font wins over it
   bool xbox = false;         // from the extra folder (the player's Xbox textures): not an HD file
+  uint32_t root = 0;         // the folder it came from, in priority order (0 wins)
 };
 
 absl::flat_hash_map<RuntimeTextureKey, ReplacementIndexEntry> s_replacementIndex;
+// Level folders: a folder named after a level (h001, i002, s006: a letter and three digits) anywhere in a texture
+// folder holds that level's own versions of textures. While that level is loaded, such a file wins over the same
+// key in its own folder and in any folder of lower priority (a higher-priority pack's plain file still wins), so a
+// pack can tune one texture per level. Keyed by the level, lower case.
+absl::flat_hash_map<std::string, absl::flat_hash_map<RuntimeTextureKey, ReplacementIndexEntry>> s_levelIndex;
+std::string s_level;  // the level whose folders are used now (renderer thread), "" = none
 // button_icons beside the game (<resourcesPath>, tools/make-button-icons.py; shipped, so never in the user's
 // folder): the game's button picture, an atlas of the GameCube A, B, X
 // and Y buttons, put together from one icon per pad button of the controller in use, so the prompts follow the
@@ -150,6 +157,24 @@ bool is_xbox_pack(const std::filesystem::path& folder) noexcept {
   while (digits < name.size() && name[digits] >= '0' && name[digits] <= '9') ++digits;
   if (digits > at && digits < name.size() && name[digits] == '-') at = digits + 1;
   return iequals_ascii(std::string_view(name).substr(at), "xbox");
+}
+
+// The level folder a file sits in under `root` (s_levelIndex), lower case, or "" when none: the first folder on the way
+// down whose name is a level's (a letter and three digits, any case: h001, H002).
+std::string level_folder(const std::filesystem::path& file, const std::filesystem::path& root) noexcept {
+  std::error_code ec;
+  const auto relative = file.parent_path().lexically_relative(root);
+  for (const auto& part : relative) {
+    const auto u8 = part.u8string();
+    const std::string name(u8.begin(), u8.end());
+    if (name.size() == 4 && std::isalpha(static_cast<unsigned char>(name[0])) &&
+        std::all_of(name.begin() + 1, name.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+      std::string level = name;
+      level[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(level[0])));
+      return level;
+    }
+  }
+  return {};
 }
 
 bool is_sidecar_mip(std::string_view stem) noexcept {
@@ -788,12 +813,22 @@ void build_index(bool buttonIcons = true) noexcept {
       continue;
     }
 
-    s_replacementIndex.try_emplace(*parsed,
-                                   ReplacementIndexEntry{.path = path, .builtIn = builtIn, .xbox = xboxRoot[rootIndex]});
+    const ReplacementIndexEntry entry{.path = path,
+                                      .builtIn = builtIn,
+                                      .xbox = xboxRoot[rootIndex],
+                                      .root = static_cast<uint32_t>(rootIndex)};
+    if (const std::string level = level_folder(path, root); !level.empty()) {
+      s_levelIndex[level].try_emplace(*parsed, entry);
+    } else {
+      s_replacementIndex.try_emplace(*parsed, entry);
+    }
   }
   }
 
-  Log.info("Indexed {} texture replacements from {} folder(s) ({})", s_replacementIndex.size(), roots.size(),
+  size_t levelFiles = 0;
+  for (const auto& [level, files] : s_levelIndex) levelFiles += files.size();
+  Log.info("Indexed {} texture replacements and {} level file(s) for {} level(s) from {} folder(s) ({})",
+           s_replacementIndex.size(), levelFiles, s_levelIndex.size(), roots.size(),
            g_config.extraTexturesOnly ? "the Xbox textures alone"
                                       : "texture_replacements + mods + texture packs + the game's own + the extra folder");
   if (!g_config.extraTexturesOnly) {
@@ -803,30 +838,44 @@ void build_index(bool buttonIcons = true) noexcept {
   }
 }
 
-const ReplacementIndexEntry* find_replacement_path(const RuntimeTextureKey& key) noexcept {
-  if (s_appliedButtonIcons.family >= 0 && s_buttonIconLayout.valid && key == s_buttonIconLayout.atlasKey) {
-    return &s_buttonIconEntry;
-  }
-  if (!g_config.allowTextureReplacements) return nullptr;
-  if (const auto it = s_replacementIndex.find(key); it != s_replacementIndex.end()) {
+const ReplacementIndexEntry* find_in_index(const absl::flat_hash_map<RuntimeTextureKey, ReplacementIndexEntry>& index,
+                                           const RuntimeTextureKey& key) noexcept {
+  if (const auto it = index.find(key); it != index.end()) {
     return &it->second;
   }
 
   if (key.hasTlut) {
     RuntimeTextureKey tlutWildcardKey = key;
     tlutWildcardKey.tlutHash = kReplacementWildcardTlutHash;
-    if (const auto it = s_replacementIndex.find(tlutWildcardKey); it != s_replacementIndex.end()) {
+    if (const auto it = index.find(tlutWildcardKey); it != index.end()) {
       return &it->second;
     }
   }
 
   RuntimeTextureKey textureWildcardKey = key;
   textureWildcardKey.textureHash = kReplacementWildcardTextureHash;
-  if (const auto it = s_replacementIndex.find(textureWildcardKey); it != s_replacementIndex.end()) {
+  if (const auto it = index.find(textureWildcardKey); it != index.end()) {
     return &it->second;
   }
 
   return nullptr;
+}
+
+const ReplacementIndexEntry* find_replacement_path(const RuntimeTextureKey& key) noexcept {
+  if (s_appliedButtonIcons.family >= 0 && s_buttonIconLayout.valid && key == s_buttonIconLayout.atlasKey) {
+    return &s_buttonIconEntry;
+  }
+  if (!g_config.allowTextureReplacements) return nullptr;
+  const ReplacementIndexEntry* base = find_in_index(s_replacementIndex, key);
+  if (!s_level.empty()) {
+    if (const auto level = s_levelIndex.find(s_level); level != s_levelIndex.end()) {
+      // the level's file wins unless a folder of higher priority has a plain file for the key
+      if (const auto* own = find_in_index(level->second, key); own != nullptr && (!base || own->root <= base->root)) {
+        return own;
+      }
+    }
+  }
+  return base;
 }
 
 const gfx::TextureHandle* find_cached_replacement(const RuntimeTextureKey& key) noexcept {
@@ -1110,6 +1159,7 @@ bool take_reload() noexcept {
     return false;
   }
   s_replacementIndex.clear();
+  s_levelIndex.clear();
   s_replacementCache.clear();
   s_replacementLru.clear();
   s_replacementCacheBytes = 0;
@@ -1125,6 +1175,63 @@ bool take_reload() noexcept {
   Log.info("Texture packs: reloading");
   build_index(false);
   return true;
+}
+
+// The level now loaded, for the level folders (s_levelIndex). set_level runs on the game's thread; take_level_change,
+// on the renderer's before textures are resolved, switches s_level and drops the cached textures that have a level
+// file in the old or new level, so they resolve again from the right file.
+std::mutex s_levelMutex;
+std::string s_pendingLevel;  // guarded by s_levelMutex
+std::atomic<bool> s_levelChanged{false};
+
+void set_level(std::string_view level) noexcept {
+  std::string lower(level);
+  for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  std::lock_guard lock(s_levelMutex);
+  if (lower == s_pendingLevel) return;
+  s_pendingLevel = std::move(lower);
+  s_levelChanged.store(true);
+}
+
+bool take_level_change() noexcept {
+  if (!s_levelChanged.exchange(false)) return false;
+  std::string level;
+  {
+    std::lock_guard lock(s_levelMutex);
+    level = s_pendingLevel;
+  }
+  if (level == s_level) return false;
+  bool dropped = false, wildcard = false;
+  const auto drop = [&](const std::string& name) {
+    const auto files = s_levelIndex.find(name);
+    if (files == s_levelIndex.end()) return;
+    for (const auto& [key, entry] : files->second) {
+      if (key.textureHash == kReplacementWildcardTextureHash || key.tlutHash == kReplacementWildcardTlutHash) {
+        wildcard = true;
+        continue;
+      }
+      dropped = true;
+      s_failedKeys.erase(key);
+      if (const auto it = s_replacementCache.find(key); it != s_replacementCache.end()) {
+        s_replacementCacheBytes -= std::min(s_replacementCacheBytes, it->second.bytes);
+        s_replacementLru.erase(it->second.lruIt);
+        s_replacementCache.erase(it);
+      }
+    }
+  };
+  drop(s_level);
+  drop(level);
+  if (wildcard) {  // a wildcard file can stand for any key: start the cache again
+    s_replacementCache.clear();
+    s_replacementLru.clear();
+    s_replacementCacheBytes = 0;
+    s_failedKeys.clear();
+    dropped = true;
+  }
+  if (dropped) Log.info("Texture packs: level {} (was {}), its level files apply", level.empty() ? "-" : level,
+                        s_level.empty() ? "-" : s_level);
+  s_level = std::move(level);
+  return dropped;
 }
 
 bool is_highlighted(const RuntimeTextureKey& key) noexcept {

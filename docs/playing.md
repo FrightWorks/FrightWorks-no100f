@@ -99,6 +99,13 @@ name with the mouse. The textures from your own Xbox disc are a pack here too ([
 X removes a downloaded pack; the launcher never deletes a folder you added. To keep the order it
 numbers the folders (`10-`, `20-`, ...). Your own `texture_replacements` folder and mods still win over every pack.
 
+**Textures for one level.** A texture can look right in one level and wrong in another that uses it differently (the
+same texture stretched along a path, say). A pack (or your `texture_replacements`, or a mod's `textures`) can hold a
+folder named after a level, such as `h001` or `e002`, anywhere inside it. While that level is loaded, a file in that
+folder is used instead of the same file elsewhere in that pack and in packs lower in the list; a higher pack's
+ordinary file still wins. The level names are the disc's level files (`H001.HIP` is `h001`); the dev menu (F8)
+shows the one you're in.
+
 The same list is in game: **F10 > Extras > Texture packs** switches, moves, removes (X, or Delete) and downloads packs
 while you play, and the game shows the change straight away. If HD textures were off when the game started, the
 changes show after a restart. It uses the game's helper (`FrightWorks-No100F.exe`) for the downloads and the folder

@@ -1660,6 +1660,8 @@ void resolve_sampled_textures(const ShaderInfo& info) noexcept {
     s_drawStatesLogged.clear();
   }
   if (gfx::texture_replacement::take_reload()) drop_static_texture_caches();
+  // New level with level files in a pack: a texture can change file, or gain or lose one, so resolve them all again.
+  if (gfx::texture_replacement::take_level_change()) drop_static_texture_caches();
 
   for (u32 i = 0; i < MaxTextures; ++i) {
     if (!info.sampledTextures.test(i)) {
