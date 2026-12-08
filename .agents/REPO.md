@@ -380,6 +380,7 @@ To build old source there, set only the paths that differ with `git restore --so
   The storage staging buffer is 32 MB because each indexed draw re-uploads its arrays from index 0 (the hubs need over 16 MB a frame).
   `NO100F_PASS_LOG=1` logs what forced a split.
 - Motion vectors (`frame_interpolation.cpp`): `pair_motion_draw` leaves camera motion out and takes the nearer of the exact match and the nearest copy.
+  One-matrix draws get their partners from `assign_motion_partners`, nearest pair first over all copies of a mesh (camera left out). Pairing each draw in draw order let a moving copy take a still copy's partner when it passed near it: the h002 swing tire smeared the tree tire for a frame (the f007 conveyor belts showed the same one-frame smear, likely the same cause).
   `matchGroups` has a distance limit (60 units/s times the frame's real step) and sorts on the smaller of the two moves: keep them together, the limit alone made slow turns about 6x worse.
   Motion blur on CPU-animated meshes gives in-between images their share of vertex motion, with vertex history from the nearest copy.
 - Cut-outs: `[video] cutout_mode`, default two passes.
