@@ -88,6 +88,11 @@ Camera g_camera;
 //   fire X Y Z [SIZE [INTENSITY]] (a campfire on the ground there: flickering light, flame, embers, logs; SIZE = the
 //                                 scorched patch's radius, default 0.6)
 //   firemask 0|1                 (the flame's core into the depth buffer, default 1)
+//   beacon X Y Z [PERIOD [LENGTH [R G B]]] (a lighthouse's lamp at X Y Z: a beam of light turning round it once every
+//                                 PERIOD seconds (default 6; negative turns the other way), seen in the air for LENGTH
+//                                 units (default 60) and lighting what it sweeps over farther, past the "far" fade too;
+//                                 a warm light in the lamp room and a flare when the beam faces the camera; colour
+//                                 default 1 0.88 0.62)
 //   lamp X GROUND_Y Z            (a mercury-vapour post-top lamp standing there; its light in its globe)
 //   lampcolor R G B [RADIUS]     (every lamp's light; default 0.5 0.85 1.0, radius 5)
 //   lampheight H                 (every lamp's height, ground to finial tip; default 4.1: the pole stretches)
@@ -106,6 +111,7 @@ Camera g_camera;
 //   lanterncolor R G B [RADIUS]  (both lanterns' light; default 1 0.7 0.35, radius 4.5 (a size 2.5 lantern; a
 //                                 smaller one less, a path lantern half); no shadow maps of their own)
 //   mountains LOW_DEG HIGH_DEG R G B (ridges round the sky's horizon between those heights; colour of the nearest)
+//   mountains 0                     (no ridges: a level whose own scenery closes the horizon)
 //   model FILE X Y Z YAW [SCALE] (a mesh from FILE, beside the light file: "v x y z [r g b]" and "f a b c ..." lines,
 //                                 y up, facing +z, its origin at its foot; stood at X Y Z, turned YAW degrees (0 = +z,
 //                                 90 = +x), scaled; drawn and lit like the other props, its vertices' colours as its
@@ -123,6 +129,13 @@ Camera g_camera;
 //                                 replace it; the disc's colour multiplies it; none or missing: a drawn disc)
 //   stars DENSITY                (0 to about 0.1)
 constexpr size_t kMaxRelightLights = 32;
+// A beacon's beam ("beacon"): its radius at the lamp, how much wider it gets per unit out, how strongly it lights what
+// it falls on and how bright it shows in the air; and the radius of the light in its lamp room.
+constexpr float kBeaconRadius = 0.45f;
+constexpr float kBeaconSpread = 0.11f;
+constexpr float kBeaconSurface = 1.2f;
+constexpr float kBeaconAir = 0.55f;
+constexpr float kBeaconLampRadius = 7.f;
 // A Reimagined lamp at its default height: the fluted pole between kLampPoleBottom and kLampPoleTop, the globe (drawn by
 // push_lamp_globe) and its light, inside the globe about where it is widest, all above its ground; the finial's tip at
 // kLampHeight. "lampheight H" stretches the pole only: everything above it rises by H - kLampHeight.
@@ -182,6 +195,11 @@ struct RelightScene {
   float fireSize = 0.6f;
   bool fireMask = true;  // "firemask 0": no flame core in the depth buffer (for comparing)
   float fireIntensity = 1.f;
+  bool hasBeacon = false;  // "beacon X Y Z [PERIOD [LENGTH [R G B]]]"
+  float beaconPos[3] = {};
+  float beaconPeriod = 6.f;
+  float beaconLength = 60.f;
+  float beaconColor[3] = {1.f, 0.88f, 0.62f};
   bool hasMountains = false;
   float mountainLow = 2.f, mountainHigh = 7.f;
   float mountainColor[3] = {0.03f, 0.07f, 0.08f};  // "deblue S": 0..1, how much of the original textures' blue (positive Cb) goes
@@ -421,6 +439,12 @@ bool read_relight_file(const char* path, RelightScene& s) {
         std::copy(v, v + 3, s.firePos);
         if (n >= 5) s.fireSize = std::max(v[3], 0.05f);
         if (n >= 6) s.fireIntensity = std::max(v[4], 0.f);
+      } else if (w == "beacon" && n >= 4) {
+        s.hasBeacon = true;
+        std::copy(v, v + 3, s.beaconPos);
+        if (n >= 5 && std::abs(v[3]) > 0.1f) s.beaconPeriod = v[3];
+        if (n >= 6) s.beaconLength = std::max(v[4], 1.f);
+        if (n >= 9) std::copy(v + 5, v + 8, s.beaconColor);
       } else if (w == "lamp" && n >= 4) {
         s.lamps.push_back({v[0], v[1], v[2]});
       } else if (w == "walllamp" && n >= 5) {
@@ -458,6 +482,8 @@ bool read_relight_file(const char* path, RelightScene& s) {
         s.mountainLow = v[0];
         s.mountainHigh = std::max(v[1], v[0]);
         std::copy(v + 2, v + 5, s.mountainColor);
+      } else if (w == "mountains" && n >= 2 && v[0] == 0.f) {  // "mountains 0": none (a level with its own)
+        s.hasMountains = false;
       } else if (w == "deblue" && n >= 2) {
         s.deblue = std::clamp(v[0], 0.f, 1.f);
       } else if (w == "scale" && n >= 3) {
@@ -522,6 +548,10 @@ RelightScene load_relight_scene(const std::string& chosen) {
       light.pos[2] = l[2];
       light.radius = s.lanternRadius * 0.5f;
       s.lights.push_back(light);
+    }
+    if (s.hasBeacon && s.lights.size() < kMaxRelightLights - 1) {  // the beacon's lamp lights its own lamp room
+      s.lights.push_back({{s.beaconPos[0], s.beaconPos[1], s.beaconPos[2]}, kBeaconLampRadius,
+                          {s.beaconColor[0], s.beaconColor[1], s.beaconColor[2]}, false});
     }
     s.loaded = true;
     Log.info("Reimagined: {} lights, moon {}, {} unlit, {} hidden, {} opaque and {} emissive textures, sky {}, from {}{}",
@@ -598,6 +628,10 @@ struct RelightParams {
   std::array<float, 4> fireInfo;   // size, unused, time (s), flicker
   std::array<float, 4> fireUp;     // world up in view space
   std::array<float, 4> fireEast;   // world +x in view space
+  std::array<float, 4> beaconPos;   // view space; w = 1 when there is a beacon
+  std::array<float, 4> beaconDir;   // the beam's way, view space; w = its length
+  std::array<float, 4> beaconInfo;  // radius at the lamp, widening per unit, surface strength, air strength
+  std::array<float, 4> beaconColor;
   std::array<std::array<float, 4>, kMaxLampShadows * 4> lampShadow;  // each: view space to its map's clip (rows)
   std::array<float, 4> lampInfo;   // map size, near, bias (units), tan(half the view)
   std::array<std::array<float, 4>, kMaxRelightLights * 2> lights; // (view pos, radius), (colour, 0)
@@ -755,6 +789,10 @@ struct Relight {
     fire_info: vec4f,
     fire_up: vec4f,
     fire_east: vec4f,
+    beacon_pos: vec4f,
+    beacon_dir: vec4f,
+    beacon_info: vec4f,
+    beacon_color: vec4f,
     lamp_shadow: array<vec4f, 16>,
     lamp_info: vec4f,
     lights: array<vec4f, 64>,
@@ -1101,7 +1139,65 @@ fn light_at(p: vec2i) -> vec3f {
     if (relight.fire_pos.w > 0.0) {
         light *= fire_ground(c).x;
     }
-    return mix(light, vec3f(1.0), smoothstep(relight.info.y, relight.info.z, length(c)));
+    return mix(light, vec3f(1.0), smoothstep(relight.info.y, relight.info.z, length(c))) + beacon_surface(c, n);
+}
+
+// Reimagined lighthouse ("beacon"): a beam turning round its lamp. Its width at `s` units out from the lamp.
+fn beacon_width(s: f32) -> f32 {
+    return relight.beacon_info.x + relight.beacon_info.y * s;
+}
+
+// The beam's light on a surface at c (view space), normal n. It reaches farther than it shows in the air.
+fn beacon_surface(c: vec3f, n: vec3f) -> vec3f {
+    if (relight.beacon_pos.w == 0.0) {
+        return vec3f(0.0);
+    }
+    let rel = c - relight.beacon_pos.xyz;
+    let a = relight.beacon_dir.xyz;
+    let len = relight.beacon_dir.w;
+    let s = dot(rel, a);
+    if (s <= 0.5 || s >= len * 1.6) {
+        return vec3f(0.0);
+    }
+    let perp = length(rel - a * s);
+    let w = beacon_width(s) * 1.3;
+    let k = exp(-(perp * perp) / (w * w));
+    let lambert = max(dot(n, -rel / max(length(rel), 1e-4)), 0.0);
+    let reach = 1.0 - smoothstep(len * 0.6, len * 1.6, s);
+    return relight.beacon_color.rgb * relight.beacon_info.z * k * lambert * reach;
+}
+
+// The beam in the air along the camera ray `dir` (view space), hidden behind the scene `scene_dist` away: the soft
+// tube's brightness where the ray passes closest to its axis, more where the ray runs along it; and the lamp, flaring
+// when the beam turns towards the camera.
+fn beacon_air(dir: vec3f, scene_dist: f32) -> vec3f {
+    let p = relight.beacon_pos.xyz;
+    let a = relight.beacon_dir.xyz;
+    let len = relight.beacon_dir.w;
+    let colour = relight.beacon_color.rgb;
+    // the closest points of the ray (from the camera) and the axis (from the lamp)
+    let b = dot(dir, a);
+    let d = -dot(dir, p);
+    let e = -dot(a, p);
+    let den = 1.0 - b * b;
+    let s = clamp(select((e - b * d) / den, e, den < 1e-5), 0.0, len);
+    let q = p + a * s;
+    let t = max(dot(q, dir), 0.0);
+    let perp = length(dir * t - q);
+    let w = beacon_width(s);
+    let k = exp(-(perp * perp) / (w * w));
+    let chord = min(inverseSqrt(max(den, 1e-4)), 6.0);
+    let seen = clamp((scene_dist - t) / w + 0.5, 0.0, 1.0);
+    let fade = (1.0 - s / len) * smoothstep(0.0, 1.5, s);
+    var col = colour * relight.beacon_info.w * k * chord * fade * seen / (1.0 + 0.25 * w);
+    // the lamp
+    let tl = max(dot(p, dir), 0.0);
+    let pd = length(dir * tl - p) / (0.3 + 0.006 * tl);
+    let toward = max(dot(a, -normalize(p)), 0.0);
+    let flare = pow(toward, 12.0);
+    let lamp_seen = select(0.0, 1.0, length(p) < scene_dist + 1.0);
+    col += colour * lamp_seen * (exp(-pd * 1.5) * 0.6 + exp(-pd * 0.25) * 0.35 * flare);
+    return col;
 }
 
 // Reimagined campfire ("fire" in the light file): the scorched ground and its logs darken the light here; the flame and
@@ -1213,6 +1309,12 @@ fn fs_fire(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let t = relight.fire_info.z;
     let flick = relight.fire_info.w;
     var col = vec3f(0.0);
+    if (relight.beacon_pos.w > 0.0) {
+        col += beacon_air(dir, scene_dist);
+    }
+    if (relight.fire_pos.w == 0.0) {
+        return vec4f(col, 1.0);
+    }
 
     // Embers on the ground (and glowing log ends).
     if (c4.w != 0.0) {
@@ -3645,6 +3747,16 @@ void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color,
       for (int c = 0; c < 3; ++c) rp.lights[i * 2 + 1][c] = fireColor[c] * 1.6f * flicker * scene.fireIntensity;
       rp.info[0] = static_cast<float>(i + 1);
     }
+    if (scene.hasBeacon) {
+      const float turn = 6.2831853f * std::fmod(now / scene.beaconPeriod, 1.f);
+      const float way[3] = {std::sin(turn), 0.f, std::cos(turn)};  // 0 = +z, a quarter turn later +x
+      toView(scene.beaconPos, 1.f, rp.beaconPos.data());
+      rp.beaconPos[3] = 1.f;
+      toView(way, 0.f, rp.beaconDir.data());
+      rp.beaconDir[3] = scene.beaconLength;
+      rp.beaconInfo = {kBeaconRadius, kBeaconSpread, kBeaconSurface, kBeaconAir};
+      std::copy(scene.beaconColor, scene.beaconColor + 3, rp.beaconColor.begin());
+    }
     if (!g_relightParams) {
       const wgpu::BufferDescriptor descriptor{
           .label = "Scene stage relighting",
@@ -3659,9 +3771,9 @@ void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color,
       return;
     }
     draw(encoder, Kind::Relight, color, size, &depth, nullptr);
-    if (scene.hasFire) {
+    if (scene.hasFire || scene.hasBeacon) {  // the flame and embers, the beacon's beam: added light
       draw(encoder, Kind::Fire, color, size, &depth, nullptr);
-      if (scene.fireMask) draw_fire_depth(encoder, depth, size);
+      if (scene.hasFire && scene.fireMask) draw_fire_depth(encoder, depth, size);
     }
     if (lamps_wanted(camera)) {
       const wgpu::RenderPassColorAttachment attachment{
