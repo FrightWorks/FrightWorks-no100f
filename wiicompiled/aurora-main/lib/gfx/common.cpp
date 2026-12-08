@@ -1624,7 +1624,7 @@ struct SkyInsert {
 static void render_pass_impl(const wgpu::RenderPassEncoder& pass, const std::vector<RenderPass>& passes, u32 idx,
                              int32_t interpolatedFrame, DebugFrameData& debugFrame, bool onlyLight = false,
                              bool shadow = false, const SkyInsert* sky = nullptr,
-                             int lampSlot = -1, bool emissive = false, bool halo = false);
+                             int lampSlot = -1, bool emissive = false, bool halo = false, bool normals = false);
 
 static bool pass_has(const RenderPass& rp, bool gx::DrawData::*flag) {
   const auto has = [flag](const CommandList& list) {
@@ -1864,6 +1864,41 @@ static void encode_emissive(const wgpu::CommandEncoder& cmd, const std::vector<R
   pass.End();
 }
 
+// Reimagined smooth normals: before the relighting, the solid passes' draws with vertex normals once more with their
+// normal pipelines (gx::DrawData::normalPipeline) into the stage's normal target, over their own pixels (depth equal).
+// The target is cleared every frame (alpha 0: no normal, the stage takes the depth's), drawn into or not.
+static void encode_normals(const wgpu::CommandEncoder& cmd, const std::vector<RenderPass>& renderPasses,
+                           u32 stagePass, int32_t interpolatedFrame, DebugFrameData& debugFrame) {
+  if (!scene_stage::relighting())
+    return;
+  const auto& stage = renderPasses[stagePass];
+  const wgpu::TextureView target = scene_stage::normal_target(stage.targetSize, stage.msaaSamples);
+  std::vector<u32> passes;
+  for (u32 i = 0; i < stagePass; ++i) {
+    const auto& rp = renderPasses[i];
+    if (rp.colorView.Get() == stage.colorView.Get() && pass_has(rp, &gx::DrawData::normals))
+      passes.push_back(i);
+  }
+  const wgpu::RenderPassColorAttachment attachment{
+      .view = target, .loadOp = wgpu::LoadOp::Clear, .storeOp = wgpu::StoreOp::Store, .clearValue = {0, 0, 0, 0}};
+  const wgpu::RenderPassDepthStencilAttachment depthStencilAttachment{
+      .view = stage.depthView,
+      .depthLoadOp = wgpu::LoadOp::Load,
+      .depthStoreOp = wgpu::StoreOp::Store,
+  };
+  const wgpu::RenderPassDescriptor renderPassDescriptor{
+      .label = "Reimagined normals",
+      .colorAttachmentCount = 1,
+      .colorAttachments = &attachment,
+      .depthStencilAttachment = &depthStencilAttachment,
+  };
+  auto pass = cmd.BeginRenderPass(&renderPassDescriptor);
+  for (const u32 i : passes)
+    render_pass_impl(pass, renderPasses, i, interpolatedFrame, debugFrame, false, false, nullptr, -1, false, false,
+                     true);
+  pass.End();
+}
+
 // Reimagined lamp shadows: the same solid scene into each chosen lamp's map, with that map's uniform copies.
 static void encode_lamp_shadows(const wgpu::CommandEncoder& cmd, const std::vector<RenderPass>& renderPasses,
                                 u32 stagePass, int32_t interpolatedFrame, DebugFrameData& debugFrame) {
@@ -2001,6 +2036,7 @@ static void render_impl(std::vector<RenderPass>& renderPasses, wgpu::CommandEnco
     if (i == sceneStagePass) {
       encode_moon_shadow(cmd, renderPasses, i, interpolatedFrame, debugFrame);
       encode_lamp_shadows(cmd, renderPasses, i, interpolatedFrame, debugFrame);
+      encode_normals(cmd, renderPasses, i, interpolatedFrame, debugFrame);
       scene_stage::encode(cmd, passInfo.colorView, passInfo.depthView, passInfo.targetSize, passInfo.msaaSamples,
                           passInfo.sceneCamera);
       encode_emissive(cmd, renderPasses, i, interpolatedFrame, debugFrame);
@@ -2243,7 +2279,7 @@ void after_submit() noexcept {
 
 static void render_pass_impl(const wgpu::RenderPassEncoder& pass, const std::vector<RenderPass>& renderPasses, u32 idx,
                              int32_t interpolatedFrame, DebugFrameData& debugFrame, bool onlyLight, bool shadow,
-                             const SkyInsert* sky, int lampSlot, bool emissive, bool halo) {
+                             const SkyInsert* sky, int lampSlot, bool emissive, bool halo, bool normals) {
   // Per-invocation, not per-process: two encoders can be recording at once.
   gx::DrawEncodeState encodeState{};
   encodeState.boundTextureBindGroup = gx::g_emptyTextureBindGroup.Get();
@@ -2364,6 +2400,8 @@ static void render_pass_impl(const wgpu::RenderPassEncoder& pass, const std::vec
           break;
         if (emissive && !draw.gx.emissive)
           break;
+        if (normals && !draw.gx.normals)
+          break;
         const gfx::Range* shadowRange = !shadow        ? nullptr
                                         : lampSlot >= 0 ? &draw.gx.lampShadowUniformRanges[lampSlot]
                                                         : &draw.gx.shadowUniformRange;
@@ -2375,16 +2413,16 @@ static void render_pass_impl(const wgpu::RenderPassEncoder& pass, const std::vec
             draw.gx.interpolatedUniformRanges[interpolatedFrame].size != 0) {
           uniformOverride = &draw.gx.interpolatedUniformRanges[interpolatedFrame];
         }
-        if (emissive || halo) {
+        if (emissive || halo || normals) {
           gx::DrawData replay = draw.gx;
-          replay.pipeline = halo ? draw.gx.haloPipeline : draw.gx.emissivePipeline;
+          replay.pipeline = normals ? draw.gx.normalPipeline : halo ? draw.gx.haloPipeline : draw.gx.emissivePipeline;
           gx::render(replay, pass, encodeState, renderPasses[idx].requireReadyPipelines, uniformOverride);
         } else {
           gx::render(draw.gx, pass, encodeState, renderPasses[idx].requireReadyPipelines, uniformOverride);
         }
       } break;
       case ShaderType::Clear:
-        if (!onlyLight && !shadow && !emissive && !halo)
+        if (!onlyLight && !shadow && !emissive && !halo && !normals)
           clear::render(draw.clear, pass, renderPasses[idx].targetSize, encodeState.currentPipeline);
         break;
       }

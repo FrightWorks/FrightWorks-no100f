@@ -34,10 +34,15 @@ struct DrawData {
   // Its halo: drawn with this pipeline (the same, at the HALO share) into the bloom's light target.
   bool halo = false;
   gfx::PipelineRef haloPipeline{};
+  // Reimagined smooth normals: a relit draw with vertex normals, drawn before the relighting with this pipeline
+  // (ShaderConfig.normalOut: its interpolated normal into the stage's normal target, depth equal, no depth write).
+  bool normals = false;
+  gfx::PipelineRef normalPipeline{};
 };
 
-constexpr uint32_t GXPipelineConfigVersion = 25;  // 21: ShaderConfig.relight (relighting experiment); 22: deblue;
-                                                  // 23: ShaderConfig.emissive; 24: emissiveTint; 25: emissiveWarm
+constexpr uint32_t GXPipelineConfigVersion = 26;  // 21: ShaderConfig.relight (relighting experiment); 22: deblue;
+                                                  // 23: ShaderConfig.emissive; 24: emissiveTint; 25: emissiveWarm;
+                                                  // 26: normalOut
 
 constexpr GXFogType effective_pipeline_fog_type(GXFogType fogType, GXZTexOp zTextureOp,
                                                 bool zCompLocBeforeTex, GXBlendMode blendMode,

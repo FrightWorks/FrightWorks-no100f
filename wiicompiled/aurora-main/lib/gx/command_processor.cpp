@@ -2342,6 +2342,38 @@ static const CachedPipelineState& resolve_pipeline_state(GXPrimitive prim, GXVtx
   return state;
 }
 
+// Reimagined smooth normals: the normal replay's pipeline for the current state (ShaderConfig.normalOut), or none when
+// the draw is not relit or its vertices have no normals. Memoized like resolve_pipeline_state.
+static std::optional<gfx::PipelineRef> normal_pipeline(GXPrimitive prim, GXVtxFmt fmt) {
+  struct Memo {
+    bool valid = false;
+    std::optional<gfx::PipelineRef> ref;
+    u32 generation = 0;
+    u32 sampleCount = 0;
+    GXPrimitive prim = static_cast<GXPrimitive>(0);
+    GXVtxFmt fmt = static_cast<GXVtxFmt>(0);
+    unsigned relightGeneration = 0;
+  };
+  static Memo memo{};
+  const u32 sampleCount = gfx::get_sample_count();
+  const u32 generation = g_gxState.pipelineStateGeneration;
+  const unsigned relightGeneration = gfx::scene_stage::relight_generation();
+  if (memo.valid && memo.generation == generation && memo.sampleCount == sampleCount && memo.prim == prim &&
+      memo.fmt == fmt && memo.relightGeneration == relightGeneration) LIKELY {
+    return memo.ref;
+  }
+  PipelineConfig config{};
+  populate_pipeline_config(config, prim, fmt);
+  std::optional<gfx::PipelineRef> ref;
+  if (config.shaderConfig.relight && config.shaderConfig.attrs[GX_VA_NRM].attrType != GX_NONE &&
+      config.shaderConfig.zTexture == 0) {
+    config.shaderConfig.normalOut = 1;
+    ref = gfx::pipeline_ref(config);
+  }
+  memo = Memo{.valid = true, .ref = ref, .generation = generation, .sampleCount = sampleCount, .prim = prim,
+              .fmt = fmt, .relightGeneration = relightGeneration};
+  return ref;
+}
 
 // Diagnostic: runtime sets g_gxDrawDump during the drawdump frame; g_gxCullOff forces GX_CULL_NONE.
 static void gx_log_draw_extent(u8 prim, GXVtxFmt fmt, const u8* verts, u32 count, u32 vtxSize, bool be);
@@ -3601,6 +3633,15 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
         draw.halo = true;
         draw.haloPipeline = gfx::pipeline_ref(emissiveConfig);
       }
+    }
+  }
+  // Reimagined smooth normals: a relit draw whose vertices carry normals (characters, the game's models) is drawn once
+  // more before the relighting, its normal into the stage's normal target, so the new light shades it smoothly instead
+  // of by the depth buffer's flat facets.
+  if (!unlit && pipelineStatePtr->shaderInfo.relight && gfx::scene_stage::relighting()) {
+    if (const auto ref = normal_pipeline(prim, fmt)) {
+      draw.normals = true;
+      draw.normalPipeline = *ref;
     }
   }
   const auto cutoutMode = cutout_mode();

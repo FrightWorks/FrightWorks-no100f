@@ -2071,10 +2071,12 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
   ZoneScoped;
   // Reimagined emissive replay (ShaderConfig.emissive): over its own pixels only, adding its colour.
   const bool emissive = config.shaderConfig.emissive != 0;
+  // Reimagined smooth normals (ShaderConfig.normalOut): the same, into the stage's normal target, nothing blended.
+  const bool normalOut = config.shaderConfig.normalOut != 0;
   const wgpu::DepthStencilState depthStencil{
       .format = g_graphicsConfig.depthFormat,
-      .depthWriteEnabled = config.depthUpdate && !emissive,
-      .depthCompare = emissive               ? wgpu::CompareFunction::Equal
+      .depthWriteEnabled = config.depthUpdate && !emissive && !normalOut,
+      .depthCompare = emissive || normalOut  ? wgpu::CompareFunction::Equal
                       : config.depthCompare ? to_compare_function(config.depthFunc)
                                             : wgpu::CompareFunction::Always,
   };
@@ -2135,11 +2137,12 @@ wgpu::RenderPipeline build_pipeline(const PipelineConfig& config, ArrayRef<wgpu:
           .writeMask = writesMark ? wgpu::ColorWriteMask::Red : wgpu::ColorWriteMask::None,
       },
   };
+  const wgpu::ColorTargetState normalTarget{.format = wgpu::TextureFormat::RGBA16Float};
   const wgpu::FragmentState fragmentState{
       .module = shader,
       .entryPoint = "fs_main",
-      .targetCount = config.shaderConfig.motionVectors ? colorTargets.size() : 1,
-      .targets = colorTargets.data(),
+      .targetCount = normalOut ? 1 : config.shaderConfig.motionVectors ? colorTargets.size() : 1,
+      .targets = normalOut ? &normalTarget : colorTargets.data(),
   };
   const wgpu::RenderPipelineDescriptor descriptor{
       .label = label,

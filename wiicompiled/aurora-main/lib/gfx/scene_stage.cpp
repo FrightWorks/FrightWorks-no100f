@@ -669,6 +669,11 @@ LampSlots g_lampSlots;
 constexpr float kShadowDepth = 200.f;
 
 ShadowTargets g_shadowTargets;
+// Reimagined smooth normals (normal_target): the EFB's size and samples, RGBA16Float.
+wgpu::Texture g_normalTexture;
+wgpu::TextureView g_normalView;
+wgpu::Extent3D g_normalSize{};
+uint32_t g_normalSamples = 0;
 std::array<wgpu::Texture, 5> g_shadowTextures;
 uint32_t g_shadowSamples = 0;
 
@@ -803,6 +808,9 @@ struct Relight {
 @group(0) @binding(6) var lamp_tex1: EfbDepth;
 @group(0) @binding(7) var lamp_tex2: EfbDepth;
 @group(0) @binding(8) var lamp_tex3: EfbDepth;
+// Reimagined smooth normals: what the relit draws with vertex normals wrote before the stage (view space; a = 1 where
+// there is one, 0 where the depth's facets are all there is).
+@group(0) @binding(9) var normal_tex: EfbNormal;
 
 // How much of the moon reaches view-space point `c` (normal `n`): 3x3 samples of the moon's depth map (depth
 // reversed: an occluder is nearer the moon, so larger). Outside the map: lit.
@@ -1111,8 +1119,8 @@ fn light_at(p: vec2i) -> vec3f {
         return vec3f(1.0);
     }
     let c = c4.xyz;
-    let n = normal_at(p, c);
-    if (relight.info.w != 0.0) {
+    let n = lit_normal(p, c);
+    if (relight.info.w == 1.0) {
         return vec3f(moon_shadow(c, n) * 2.0);  // debug view 6: the moon's shadow alone
     }
     var light = relight.ambient.rgb;
@@ -1198,6 +1206,21 @@ fn beacon_air(dir: vec3f, scene_dist: f32) -> vec3f {
     let lamp_seen = select(0.0, 1.0, length(p) < scene_dist + 1.0);
     col += colour * lamp_seen * (exp(-pd * 1.5) * 0.6 + exp(-pd * 0.25) * 0.35 * flare);
     return col;
+}
+
+// The normal the light shades by: the smooth one a relit draw with vertex normals wrote (normal_tex), facing the
+// camera, else the depth buffer's (flat per triangle).
+fn lit_normal(p: vec2i, c: vec3f) -> vec3f {
+    let size = vec2i(params.sizes.xy);
+    if (relight.info.w == 2.0) {
+        return normal_at(p, c);  // debug view 7: the depth-derived (flat) normals, for comparison
+    }
+    let drawn = textureLoad(normal_tex, clamp(p, vec2i(0), size - 1), 0);
+    if (drawn.a > 0.5 && dot(drawn.xyz, drawn.xyz) > 0.25) {
+        let n = normalize(drawn.xyz);
+        return select(-n, n, dot(n, -c) > 0.0);
+    }
+    return normal_at(p, c);
 }
 
 // Reimagined campfire ("fire" in the light file): the scorched ground and its logs darken the light here; the flame and
@@ -1394,7 +1417,9 @@ void build_pipelines(wgpu::TextureFormat format, uint32_t samples) {
     return;
   }
   const std::string code = std::string(samples > 1 ? "alias EfbDepth = texture_depth_multisampled_2d;\n"
-                                                   : "alias EfbDepth = texture_depth_2d;\n") +
+                                                         "alias EfbNormal = texture_multisampled_2d<f32>;\n"
+                                                   : "alias EfbDepth = texture_depth_2d;\n"
+                                                     "alias EfbNormal = texture_2d<f32>;\n") +
                            kStageWgsl;
   wgpu::ShaderSourceWGSL wgsl{};
   wgsl.code = code.c_str();
@@ -1515,6 +1540,7 @@ void draw(const wgpu::CommandEncoder& encoder, Kind kind, const wgpu::TextureVie
     entries.push_back(wgpu::BindGroupEntry{.binding = 4, .textureView = g_shadowTargets.depth});
     for (uint32_t k = 0; k < kMaxLampShadows; ++k)
       entries.push_back(wgpu::BindGroupEntry{.binding = 5 + k, .textureView = g_lampShadowTargets.depth[k]});
+    entries.push_back(wgpu::BindGroupEntry{.binding = 9, .textureView = normal_target(size, g_pipelines.samples)});
   }
   const wgpu::BindGroupDescriptor bindGroupDescriptor{
       .layout = pipeline.GetBindGroupLayout(0),
@@ -3504,6 +3530,24 @@ void encode_sky_only(const wgpu::RenderPassEncoder& pass, const Camera& camera, 
   pass.Draw(3);
 }
 
+wgpu::TextureView normal_target(wgpu::Extent3D size, uint32_t samples) {
+  if (!g_normalTexture || g_normalSamples != samples || g_normalSize.width != size.width ||
+      g_normalSize.height != size.height) {
+    const wgpu::TextureDescriptor descriptor{
+        .label = "Reimagined normals",
+        .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
+        .size = {std::max(size.width, 1u), std::max(size.height, 1u), 1},
+        .format = wgpu::TextureFormat::RGBA16Float,
+        .sampleCount = samples,
+    };
+    g_normalTexture = g_device.CreateTexture(&descriptor);
+    g_normalView = g_normalTexture.CreateView();
+    g_normalSize = descriptor.size;
+    g_normalSamples = samples;
+  }
+  return g_normalView;
+}
+
 const ShadowTargets& shadow_targets(uint32_t samples, bool motion) {
   const uint32_t size = relight_scene().shadowSize;
   if (g_shadowSamples != samples || g_shadowTargets.size != size) {
@@ -3575,7 +3619,7 @@ void set_ambient_occlusion(float strength) noexcept {
 }
 float ambient_occlusion() noexcept { return g_aoStrength.load(std::memory_order_relaxed); }
 
-void set_view(int mode) noexcept { g_viewMode.store(mode >= 0 && mode <= 6 ? mode : 0, std::memory_order_relaxed); }
+void set_view(int mode) noexcept { g_viewMode.store(mode >= 0 && mode <= 7 ? mode : 0, std::memory_order_relaxed); }
 int view() noexcept { return g_viewMode.load(std::memory_order_relaxed); }
 
 void note_camera(const Mat4x4<float>& projection, const webgpu::Viewport& viewport) noexcept {
@@ -3696,7 +3740,7 @@ void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color,
     rp.info[0] = static_cast<float>(scene.lights.size());
     rp.info[1] = scene.fadeNear;
     rp.info[2] = scene.fadeFar;
-    rp.info[3] = mode == 6 ? 1.f : 0.f;
+    rp.info[3] = mode == 6 ? 1.f : mode == 7 ? 2.f : 0.f;
     lamp_shadow_targets(samples, false);  // bound even when the frame has none
     for (uint32_t k = 0; k < camera.lampShadowCount; ++k)
       for (int r = 0; r < 4; ++r)
@@ -3839,6 +3883,9 @@ void shutdown() noexcept {
   g_skyNoMoon = {};
   g_skyNoMoonView = {};
   g_shadowTextures = {};
+  g_normalTexture = {};
+  g_normalView = {};
+  g_normalSamples = 0;
   g_shadowTargets = {};
   g_shadowSamples = 0;
   g_lampShadowTextures = {};

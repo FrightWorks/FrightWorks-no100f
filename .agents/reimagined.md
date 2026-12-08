@@ -53,7 +53,8 @@ The renderer's **scene stage** is the point where the solid scene is finished, b
 2. **Props** (campfire logs and rocks, lamp posts) are real geometry drawn in that pass with depth, so the game's draws
    hide them and the stage lights them.
 3. At the scene stage: **moon shadow map** (the solid passes replayed from the moon with their shadow uniform copies,
-   then the props), then the **lamp shadow maps** (the same per lamp, without that lamp's own post).
+   then the props), then the **lamp shadow maps** (the same per lamp, without that lamp's own post), then the
+   **normal replay** (lit draws with vertex normals again, depth Equal, into an RGBA16F target: `encode_normals`).
 4. `scene_stage::encode`: **relight** pass (`fs_relight`: ambient + moon x shadow + each point light x its lamp shadow,
    the campfire's scorch), the **flame** (`fs_fire`, added) and its core into the depth buffer (`fs_fire_depth`, so the
    late footprints behind it are hidden but Scooby in front still draws over it), the **lamp globes** (unlit, own pass
@@ -143,7 +144,7 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   looks down) and `freecam off`, `tp X Y Z [yaw]`, `scene <level>`, `ents`, `stageview N`, `bloom <percent>`,
   `bloomview N`, `textures [all]`, `texhl [KEY]`.
 - **Stage views** (`stageview`): 1 tint, 2 depth, 3 AO alone, 4 ink alone, 5 the new light alone, 6 the moon's shadow
-  alone, 0 off.
+  alone, 7 the full picture with the old depth (flat) normals, to compare with 0, 0 off.
 - **Bloom is 0% in test sessions**: `bloom 100` before judging the globes.
 - **Screenshots**: `manual-session.ps1 shot -Label X`.
 - **A/B diffs**: to prove an effect, shoot the same `cam` pose with it on and off (edit the file, `reimagined reload`)
@@ -167,8 +168,14 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
 
 ## Notes by feature
 
-- **Relighting** only touches solid perspective draws that write depth ("lit" draws, `ShaderInfo.relight`). The normal
-  comes from the depth buffer; the light fades out past `far`.
+- **Relighting** only touches solid perspective draws that write depth ("lit" draws, `ShaderInfo.relight`). The light
+  fades out past `far`.
+- **Smooth normals**: a depth-derived normal is flat per triangle, which made the characters' low-poly facets stand out
+  under the new light. So each lit draw whose vertex format has normals (`GX_VA_NRM`) is replayed at the stage with
+  `ShaderConfig.normalOut` (`DrawData::normalPipeline`, `normal_pipeline()` in `command_processor.cpp`): the vertex
+  shader passes `mv_nrm` through, the fragment writes it normalised, depth Equal, no depth write. `fs_relight` reads it
+  at binding 9 (`normal_tex`, `lit_normal`), flips it to face the camera, and falls back to the depth normal where
+  nothing was written (Reimagined models, props, draws without normals). Pipeline config version 26.
 - **Sky and props**: drawn right after the game's frame clear (the last colour clear before the stage). The sky is
   also what turns `encode_props` on, so `sky_wanted` includes fire and lamps.
 - **Campfire**: flame and embers are a full-screen pass on a camera-facing sheet (`flame_hit`, `flame_shape`). Its

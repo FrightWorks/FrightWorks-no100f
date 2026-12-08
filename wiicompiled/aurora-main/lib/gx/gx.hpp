@@ -589,7 +589,7 @@ struct ShaderConfig {
   u8 emissiveWarm = 0; // Reimagined "warmglow": the emissive replay scaled by how warm its colour is (red over blue)
   // Reimagined: the emissive replay's colour (0-255 each; all 0: the draw's own colour), at the draw's brightness.
   u8 emissiveTint[3]{};
-  u8 _tintPad[1]{};
+  u8 normalOut = 0; // Reimagined: the normal replay of a relit draw (its interpolated view-space normal, no colour)
   u32 zTexture = 0; // bias[0:23], format[24:25], op[26:27]; 0 disables shader depth output.
   std::array<AttrConfig, MaxVtxAttr> attrs;
   std::array<TevSwap, MaxTevSwap> tevSwapTable;

@@ -165,6 +165,10 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
 void encode_sky(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgpu::Extent3D size, uint32_t samples,
                 bool motion);
 
+// Reimagined smooth normals: the target the relit draws with vertex normals write their normals into before the
+// stage (view space, alpha 1 where there is one; the EFB's size and samples), made or remade as needed.
+wgpu::TextureView normal_target(wgpu::Extent3D size, uint32_t samples);
+
 // The stage itself, encoded between the two EFB passes: draws over `color` (the EFB, `samples` per pixel, `size`),
 // reading `depth` (its depth buffer).
 void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color, const wgpu::TextureView& depth,

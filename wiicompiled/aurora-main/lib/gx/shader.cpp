@@ -1138,6 +1138,11 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
       "\n    let nrm_tmp = vec4f({}, 0.0) * ubuf.nrm_mtx[in_pnmtxidx];"
       "\n    let mv_nrm = select(nrm_tmp, normalize(nrm_tmp), dot(nrm_tmp, nrm_tmp) > 1e-10);",
       vtx_attr(config, GX_VA_NRM));
+  // Reimagined (ShaderConfig.normalOut): the normal replay hands the view-space normal to the fragment.
+  if (config.normalOut != 0) {
+    vtxOutAttrs += fmt::format("\n    @location({}) nrm_out: vec3f,", vtxOutIdx++);
+    vtxXfrAttrs += "\n    out.nrm_out = mv_nrm;";
+  }
 
   uniBufAttrs += "\n    proj: mat4x4f,";
   // Only the matrix slots this shader can read are uploaded, in compacted order; see UniformMatrixLayout.
@@ -1883,7 +1888,15 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
                        fragmentReturn;
     }
   }
-  if (config.relight != 0 && config.deblue != 0) {
+  // Reimagined (ShaderConfig.normalOut): the normal replay writes its smooth normal (after the alpha test, so cut-out
+  // texels write none), alpha 1 = a normal is here; the scene stage's light reads it instead of the depth's facets.
+  if (config.normalOut != 0) {
+    fragmentReturnType = "@location(0) vec4f";
+    fragmentReturn = "    let nrm_len = dot(in.nrm_out, in.nrm_out);\n"
+                     "    return select(vec4f(0.0), vec4f(in.nrm_out * inverseSqrt(max(nrm_len, 1e-12)), 1.0), "
+                     "nrm_len > 1e-8);";
+  }
+  if (config.normalOut == 0 && config.relight != 0 && config.deblue != 0) {
     fragmentReturn = fmt::format("    {{\n"
                                  "        let dbY = dot(prev.rgb, vec3f(0.299, 0.587, 0.114));\n"
                                  "        let dbCb = (prev.b - dbY) * 0.564;\n"
