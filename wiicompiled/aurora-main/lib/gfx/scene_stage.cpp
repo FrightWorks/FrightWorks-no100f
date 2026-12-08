@@ -91,10 +91,14 @@ Camera g_camera;
 //   walllamp X Y Z YAW           (a wall lantern: the post-top's globe at half size on an iron bracket; X Y Z on the
 //                                 wall, at the globe's light; YAW: the way it faces, degrees, 0 = +z, 90 = +x; its
 //                                 light is the lamps' colour, 0.6 of their radius, with no shadow map of its own)
-//   lantern X Y Z YAW [SIZE [REACH [DROP]]] (a hanging carriage lantern, warm: X Y Z the middle of its glass; SIZE
-//                                 scales it (1: 0.3 wide glass); DROP: the chain above its roof; REACH > 0: an iron arm
-//                                 from a wall REACH behind it (YAW: the way the arm points out, degrees, 0 = +z), with
-//                                 a backplate and brace; 0: the chain ends in a ring (hung from something there))
+//   lantern X Y Z YAW [SIZE [REACH [DROP [SWING]]]] (a hanging carriage lantern, warm: X Y Z the middle of its glass;
+//                                 SIZE scales it (1: 0.3 wide glass); DROP: the chain above its roof; REACH > 0: an iron
+//                                 arm from a wall REACH behind it (YAW: the way the arm points out, degrees, 0 = +z),
+//                                 with a backplate and brace; 0: the chain ends in a ring (hung from something there);
+//                                 SWING: degrees it sways across the arm in the breeze (half that along it), 0 = still)
+//   boxlantern X Y Z YAW [SIZE [DROP [SWING]]] (a hanging box lantern, warm: square glass in a wire guard on a tapered
+//                                 font, a wide pagoda roof; X Y Z the middle of its glass, 0.91 tall at SIZE 1 (the ring
+//                                 on top at Y + 0.43 x SIZE); hung by DROP of chain from a ring; YAW turns its faces)
 //   pathlantern X GROUND_Y Z [YAW] (a short post with an octagonal lantern on top, warm, 0.95 tall)
 //   lanterncolor R G B [RADIUS]  (both lanterns' light; default 1 0.7 0.35, radius 4.5 (a size 2.5 lantern; a
 //                                 smaller one less, a path lantern half); no shadow maps of their own)
@@ -136,6 +140,7 @@ struct RelightLight {
   float radius;
   float color[3];
   bool shadow = false;  // casts shadows from the solid scene's depth (the lamps' lights)
+  int lantern = -1;     // a swinging lantern's light: its index in `lanterns`, moved with the glass each frame
 };
 struct RelightScene {
   bool loaded = false;
@@ -169,7 +174,8 @@ struct RelightScene {
   float lampRadius = 5.f;
   float lampRise = 0.f;  // "lampheight H": H - kLampHeight, how far the pole is stretched
   std::vector<std::array<float, 4>> wallLamps;  // "walllamp X Y Z YAW" (YAW in radians here)
-  std::vector<std::array<float, 7>> lanterns;   // "lantern X Y Z YAW SIZE REACH DROP" (YAW in radians)
+  // "lantern X Y Z YAW SIZE REACH DROP SWING" and "boxlantern" (YAW and SWING in radians), then the style (kLanternStyle)
+  std::vector<std::array<float, 9>> lanterns;
   std::vector<std::array<float, 4>> pathLanterns;  // "pathlantern X GROUND_Y Z YAW" (YAW in radians)
   float lanternColor[3] = {1.f, 0.7f, 0.35f};
   float lanternRadius = 4.5f;
@@ -221,9 +227,9 @@ bool read_relight_file(const char* path, RelightScene& s) {
     char line[256];
     while (std::fgets(line, sizeof line, f) != nullptr) {
       char word[16] = {};
-      float v[7] = {};
-      const int n = std::sscanf(line, "%15s %f %f %f %f %f %f %f", word, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5],
-                                &v[6]);
+      float v[8] = {};
+      const int n = std::sscanf(line, "%15s %f %f %f %f %f %f %f %f", word, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5],
+                                &v[6], &v[7]);
       if (n < 1 || word[0] == '#') continue;
       const std::string_view w(word);
       char key[128] = {};
@@ -275,8 +281,15 @@ bool read_relight_file(const char* path, RelightScene& s) {
       } else if (w == "walllamp" && n >= 5) {
         s.wallLamps.push_back({v[0], v[1], v[2], v[3] * 3.14159265f / 180.f});
       } else if (w == "lantern" && n >= 5) {
-        s.lanterns.push_back({v[0], v[1], v[2], v[3] * 3.14159265f / 180.f, n >= 6 ? std::max(v[4], 0.1f) : 1.f,
-                              n >= 7 ? std::max(v[5], 0.f) : 0.f, n >= 8 ? std::max(v[6], 0.f) : 0.f});
+        constexpr float kRad = 3.14159265f / 180.f;
+        s.lanterns.push_back({v[0], v[1], v[2], v[3] * kRad, n >= 6 ? std::max(v[4], 0.1f) : 1.f,
+                              n >= 7 ? std::max(v[5], 0.f) : 0.f, n >= 8 ? std::max(v[6], 0.f) : 0.f,
+                              n >= 9 ? std::clamp(v[7], 0.f, 30.f) * kRad : 0.f, 0.f});
+      } else if (w == "boxlantern" && n >= 5) {
+        constexpr float kRad = 3.14159265f / 180.f;
+        s.lanterns.push_back({v[0], v[1], v[2], v[3] * kRad, n >= 6 ? std::max(v[4], 0.1f) : 1.f, 0.f,
+                              n >= 7 ? std::max(v[5], 0.f) : 0.f, n >= 8 ? std::clamp(v[6], 0.f, 30.f) * kRad : 0.f,
+                              1.f});
       } else if (w == "pathlantern" && n >= 4) {
         s.pathLanterns.push_back({v[0], v[1], v[2], n >= 5 ? v[3] * 3.14159265f / 180.f : 0.f});
       } else if (w == "lanterncolor" && n >= 4) {
@@ -347,11 +360,13 @@ RelightScene load_relight_scene(const std::string& chosen) {
                           s.lampRadius * kWallLightRadius, {s.lampColor[0], s.lampColor[1], s.lampColor[2]}, false});
     }
     const RelightLight warm{{}, 0.f, {s.lanternColor[0], s.lanternColor[1], s.lanternColor[2]}, false};
-    for (const auto& l : s.lanterns) {  // in the middle of the glass; a smaller lantern lights less far
+    for (size_t i = 0; i < s.lanterns.size(); ++i) {  // in the middle of the glass; a smaller lantern lights less far
       if (s.lights.size() >= kMaxRelightLights - 1) break;
+      const auto& l = s.lanterns[i];
       RelightLight light = warm;
       std::copy(l.begin(), l.begin() + 3, light.pos);
       light.radius = s.lanternRadius * std::clamp(0.5f + 0.2f * l[4], 0.4f, 1.2f);
+      if (l[7] > 0.f) light.lantern = static_cast<int>(i);
       s.lights.push_back(light);
     }
     for (const auto& l : s.pathLanterns) {
@@ -1907,6 +1922,8 @@ struct PropState {
   bool motion = false;
   wgpu::Buffer vertices;
   uint32_t vertexCount = 0;
+  wgpu::Buffer swing;  // the swaying lanterns, posed each frame
+  uint64_t swingCapacity = 0;
   wgpu::Buffer params;
   const RelightScene* scene = nullptr;
 };
@@ -2191,14 +2208,59 @@ struct LanternFrame {
   }
   V3 dir(float o, float s) const { return v_add(v_mul(out, o), v_mul(side, s)); }
 };
-LanternFrame lantern_frame(const std::array<float, 7>& l) {
+using Lantern = std::array<float, 9>;  // as RelightScene::lanterns holds them
+LanternFrame lantern_frame(const Lantern& l) {
   return {{l[0], l[1], l[2]}, {std::sin(l[3]), 0.f, std::cos(l[3])}, {std::cos(l[3]), 0.f, -std::sin(l[3])}, l[4]};
 }
-// Its body in its own units (size 1), from the glass's middle: the glass between kLanternGlass[0] and [1], half as wide
-// as kLanternGlassHalf at its foot and top (it widens upward); the ring at the roof's top up to kLanternTop.
-constexpr float kLanternGlass[2] = {-0.13f, 0.13f};
-constexpr float kLanternGlassHalf[2] = {0.14f, 0.165f};
+// The two hanging lanterns: "lantern" (a carriage lantern) and "boxlantern".
+enum LanternStyle : int { kCarriageLantern = 0, kBoxLantern = 1 };
+int lantern_style(const Lantern& l) { return l[8] > 0.5f ? kBoxLantern : kCarriageLantern; }
+// Their bodies in their own units (size 1), from the glass's middle: the glass from y0 to y1, half as wide as h0 at its
+// foot and h1 at its top; the ring at the roof's top up to kLanternTop (both).
+struct LanternGlass {
+  float y0, y1, h0, h1;
+};
+constexpr LanternGlass kLanternGlass[2] = {{-0.13f, 0.13f, 0.14f, 0.165f}, {-0.12f, 0.12f, 0.15f, 0.15f}};
 constexpr float kLanternTop = 0.43f;
+
+// A hanging lantern sways round the top of its chain (where it hangs from the arm or the ring): across the arm by its
+// SWING at most, along it by half that, each to its own slow beat (the game's porch lanterns: about 4.4 and 6.1 seconds),
+// each lantern a little out of step with the others.
+constexpr float kSwingAcrossPeriod = 4.4f;
+constexpr float kSwingAlongPeriod = 6.1f;
+float stage_seconds() {
+  static const auto start = std::chrono::steady_clock::now();
+  return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+}
+V3 lantern_pivot(const Lantern& l) {
+  return v_add(lantern_frame(l).at(0.f, 0.f, kLanternTop), V3{0.f, l[6], 0.f});
+}
+struct LanternSwing {
+  V3 pivot;
+  std::array<V3, 3> rows;  // the rotation
+  V3 point(V3 p) const {
+    const V3 d = v_sub(p, pivot);
+    return v_add(pivot, V3{v_dot(rows[0], d), v_dot(rows[1], d), v_dot(rows[2], d)});
+  }
+  V3 direction(V3 d) const { return {v_dot(rows[0], d), v_dot(rows[1], d), v_dot(rows[2], d)}; }
+};
+std::array<V3, 3> rotation_about(V3 u, float angle) {
+  const float c = std::cos(angle), s = std::sin(angle), k = 1.f - c;
+  return {V3{c + k * u[0] * u[0], k * u[0] * u[1] - s * u[2], k * u[0] * u[2] + s * u[1]},
+          V3{k * u[1] * u[0] + s * u[2], c + k * u[1] * u[1], k * u[1] * u[2] - s * u[0]},
+          V3{k * u[2] * u[0] - s * u[1], k * u[2] * u[1] + s * u[0], c + k * u[2] * u[2]}};
+}
+LanternSwing lantern_swing(const Lantern& l, float t) {
+  const LanternFrame f = lantern_frame(l);
+  const float phase = 6.2831853f * (l[0] * 0.37f + l[2] * 0.61f - std::floor(l[0] * 0.37f + l[2] * 0.61f));
+  const float across = l[7] * std::sin(6.2831853f * t / kSwingAcrossPeriod + phase);
+  const float along = 0.5f * l[7] * std::sin(6.2831853f * t / kSwingAlongPeriod + 1.7f * phase);
+  const auto a = rotation_about(f.out, across), b = rotation_about(f.side, along);
+  LanternSwing swing{lantern_pivot(l), {}};
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c) swing.rows[r][c] = b[r][0] * a[0][c] + b[r][1] * a[1][c] + b[r][2] * a[2][c];
+  return swing;
+}
 
 // A square frustum in a lantern's frame (its own units): from height y0 (half-width h0) to y1 (h1), sides and caps.
 void push_frustum(std::vector<PropVertex>& out, const LanternFrame& f, float y0, float h0, float y1, float h1, V3 colour) {
@@ -2247,39 +2309,80 @@ void push_chain(std::vector<PropVertex>& out, V3 top, V3 bottom, float link, V3 
   }
 }
 
-// A hanging lantern's iron: the base and its pan with a drop, posts up the glass's corners, the eave and the pyramid
-// roof, the ring; the chain DROP above it; and, with REACH, the arm from the wall it hangs from.
-void push_lantern_metal(std::vector<PropVertex>& out, const std::array<float, 7>& l) {
+// A carriage lantern's body: the base and its pan with a drop, posts up the glass's corners, the eave and the pyramid
+// roof up to its ring.
+void push_carriage_body(std::vector<PropVertex>& out, const LanternFrame& f, V3 iron, V3 trim) {
+  const float k = f.k;
+  const LanternGlass& g = kLanternGlass[kCarriageLantern];
+  push_frustum(out, f, g.y0 - 0.035f, 0.2f, g.y0, 0.2f, iron);             // the base
+  push_frustum(out, f, g.y0 - 0.11f, 0.07f, g.y0 - 0.035f, 0.18f, iron);   // its pan
+  push_lathe(out, f.at(0.f, 0.f, g.y0 - 0.11f), {{-0.07f * k, 0.f}, {-0.05f * k, 0.03f * k}, {-0.02f * k, 0.035f * k},
+                                                  {0.f, 0.025f * k}}, 8, trim);  // the drop
+  for (int i = 0; i < 4; ++i) {  // the corner posts, leaning out with the glass
+    const float so = i & 1 ? 1.f : -1.f, ss = i & 2 ? 1.f : -1.f;
+    const float h0 = g.h0 + 0.01f, h1 = g.h1 + 0.01f;
+    push_bar(out, f.at(so * h0, ss * h0, g.y0), f.at(so * h1, ss * h1, g.y1), 0.012f * k, trim);
+  }
+  push_frustum(out, f, g.y1, 0.175f, g.y1 + 0.025f, 0.18f, trim);           // the top rail
+  push_frustum(out, f, g.y1 + 0.025f, 0.25f, g.y1 + 0.05f, 0.25f, iron);    // the eave
+  push_frustum(out, f, g.y1 + 0.05f, 0.235f, kLanternTop - 0.1f, 0.035f, iron);  // the roof
+  push_frustum(out, f, kLanternTop - 0.1f, 0.035f, kLanternTop - 0.07f, 0.035f, trim);
+}
+
+// A box lantern's body: a font under the glass that widens upward to a lip, with a drop under it; square glass with
+// posts at its corners, a wire guard (two bars down each face, a band round the middle); a wide eave and a pagoda roof
+// that curves in to a finial, up to its ring.
+void push_box_body(std::vector<PropVertex>& out, const LanternFrame& f, V3 iron, V3 trim) {
+  const float k = f.k;
+  const LanternGlass& g = kLanternGlass[kBoxLantern];
+  push_frustum(out, f, -0.38f, 0.13f, -0.36f, 0.13f, trim);     // the font's foot
+  push_frustum(out, f, -0.36f, 0.12f, -0.15f, 0.17f, iron);     // the font
+  push_frustum(out, f, -0.15f, 0.19f, g.y0, 0.19f, trim);       // its lip
+  push_lathe(out, f.at(0.f, 0.f, -0.38f), {{-0.1f * k, 0.f}, {-0.07f * k, 0.025f * k}, {-0.03f * k, 0.04f * k},
+                                            {0.f, 0.03f * k}}, 8, trim);  // the drop
+  for (int i = 0; i < 4; ++i) {
+    const float so = i & 1 ? 1.f : -1.f, ss = i & 2 ? 1.f : -1.f;
+    const float h = g.h0 + 0.012f;
+    push_bar(out, f.at(so * h, ss * h, g.y0), f.at(so * h, ss * h, g.y1), 0.014f * k, trim);  // the corner posts
+    const float face = so * (g.h0 + 0.022f), across = ss * 0.06f;                              // the guard's bars
+    push_bar(out, f.at(face, across, g.y0), f.at(face, across, g.y1), 0.007f * k, iron);
+    push_bar(out, f.at(across, face, g.y0), f.at(across, face, g.y1), 0.007f * k, iron);
+  }
+  push_frustum(out, f, -0.008f, g.h0 + 0.026f, 0.008f, g.h0 + 0.026f, iron);  // the guard's band
+  push_frustum(out, f, g.y1, 0.18f, g.y1 + 0.025f, 0.18f, trim);             // the top rail
+  push_frustum(out, f, g.y1 + 0.025f, 0.27f, g.y1 + 0.045f, 0.27f, iron);    // the eave
+  push_frustum(out, f, g.y1 + 0.045f, 0.26f, 0.215f, 0.15f, iron);           // the roof, steepening as it rises
+  push_frustum(out, f, 0.215f, 0.15f, 0.3f, 0.045f, iron);
+  push_lathe(out, f.at(0.f, 0.f, 0.3f), {{0.f, 0.04f * k}, {0.025f * k, 0.028f * k}, {0.045f * k, 0.032f * k},
+                                          {0.06f * k, 0.014f * k}}, 8, trim);  // the finial
+  push_frustum(out, f, 0.355f, 0.03f, kLanternTop - 0.07f, 0.03f, trim);
+}
+
+// A hanging lantern's iron: its body, the ring on top and the chain DROP above it into `hanging` (what sways); the ring
+// it hangs from or, with REACH, the arm from the wall into `fixed`.
+void push_lantern_metal(std::vector<PropVertex>& hanging, std::vector<PropVertex>& fixed, const Lantern& l) {
   const V3 iron{0.07f, 0.1f, 0.09f};
   const V3 trim{0.11f, 0.14f, 0.12f};
   const LanternFrame f = lantern_frame(l);
   const float k = f.k;
-  const float g0 = kLanternGlass[0], g1 = kLanternGlass[1];
-  push_frustum(out, f, g0 - 0.035f, 0.2f, g0, 0.2f, iron);             // the base
-  push_frustum(out, f, g0 - 0.11f, 0.07f, g0 - 0.035f, 0.18f, iron);   // its pan
-  push_lathe(out, f.at(0.f, 0.f, g0 - 0.11f), {{-0.07f * k, 0.f}, {-0.05f * k, 0.03f * k}, {-0.02f * k, 0.035f * k},
-                                                {0.f, 0.025f * k}}, 8, trim);  // the drop
-  for (int i = 0; i < 4; ++i) {  // the corner posts, leaning out with the glass
-    const float so = i & 1 ? 1.f : -1.f, ss = i & 2 ? 1.f : -1.f;
-    const float h0 = kLanternGlassHalf[0] + 0.01f, h1 = kLanternGlassHalf[1] + 0.01f;
-    push_bar(out, f.at(so * h0, ss * h0, g0), f.at(so * h1, ss * h1, g1), 0.012f * k, trim);
+  if (lantern_style(l) == kBoxLantern) {
+    push_box_body(hanging, f, iron, trim);
+  } else {
+    push_carriage_body(hanging, f, iron, trim);
   }
-  push_frustum(out, f, g1, 0.175f, g1 + 0.025f, 0.18f, trim);           // the top rail
-  push_frustum(out, f, g1 + 0.025f, 0.25f, g1 + 0.05f, 0.25f, iron);    // the eave
-  push_frustum(out, f, g1 + 0.05f, 0.235f, kLanternTop - 0.1f, 0.035f, iron);  // the roof
-  push_frustum(out, f, kLanternTop - 0.1f, 0.035f, kLanternTop - 0.07f, 0.035f, trim);
   // The ring on top (a link standing across the arm).
   const V3 ringBottom = f.at(0.f, 0.f, kLanternTop - 0.07f), ringTop = f.at(0.f, 0.f, kLanternTop);
   const float t = 0.01f * k;
   const V3 a = v_mul(f.side, 0.03f * k);
-  push_bar(out, v_add(ringBottom, a), v_add(ringTop, a), t, iron);
-  push_bar(out, v_sub(ringBottom, a), v_sub(ringTop, a), t, iron);
-  push_bar(out, v_sub(ringTop, a), v_add(ringTop, a), t, iron);
+  push_bar(hanging, v_add(ringBottom, a), v_add(ringTop, a), t, iron);
+  push_bar(hanging, v_sub(ringBottom, a), v_sub(ringTop, a), t, iron);
+  push_bar(hanging, v_sub(ringTop, a), v_add(ringTop, a), t, iron);
   // The chain, and what it hangs from.
-  const float drop = l[6], reach = l[5];
-  const V3 hang = v_add(ringTop, V3{0.f, drop, 0.f});
+  const float reach = l[5];
+  const V3 hang = lantern_pivot(l);
   const float link = std::clamp(0.07f * k, 0.05f, 0.16f);
-  push_chain(out, hang, ringTop, link, f.out, f.side, iron);
+  push_chain(hanging, hang, ringTop, link, f.out, f.side, iron);
+  std::vector<PropVertex>& out = fixed;
   if (reach <= 0.f) {  // a ring to hang it from a hook already there
     const V3 b = v_mul(f.out, link * 0.35f);
     const V3 up{0.f, link * 0.7f, 0.f};
@@ -2344,17 +2447,15 @@ void push_pane(std::vector<GlobeVertex>& out, V3 a, V3 b, V3 c, V3 d, V3 n) {
   out.insert(out.end(), {va, vb, vc, va, vc, vd});
 }
 
-void push_lantern_glass(std::vector<GlobeVertex>& out, const std::array<float, 7>& l) {
+void push_lantern_glass(std::vector<GlobeVertex>& out, const Lantern& l) {
   const LanternFrame f = lantern_frame(l);
+  const LanternGlass& g = kLanternGlass[lantern_style(l)];
   static constexpr float kSign[4][2] = {{1.f, 1.f}, {-1.f, 1.f}, {-1.f, -1.f}, {1.f, -1.f}};
   for (int i = 0; i < 4; ++i) {
     const int j = (i + 1) % 4;
-    const float h0 = kLanternGlassHalf[0], h1 = kLanternGlassHalf[1];
     const V3 n = v_norm(f.dir(kSign[i][0] + kSign[j][0], kSign[i][1] + kSign[j][1]));
-    push_pane(out, f.at(kSign[i][0] * h0, kSign[i][1] * h0, kLanternGlass[0]),
-              f.at(kSign[j][0] * h0, kSign[j][1] * h0, kLanternGlass[0]),
-              f.at(kSign[j][0] * h1, kSign[j][1] * h1, kLanternGlass[1]),
-              f.at(kSign[i][0] * h1, kSign[i][1] * h1, kLanternGlass[1]), n);
+    push_pane(out, f.at(kSign[i][0] * g.h0, kSign[i][1] * g.h0, g.y0), f.at(kSign[j][0] * g.h0, kSign[j][1] * g.h0, g.y0),
+              f.at(kSign[j][0] * g.h1, kSign[j][1] * g.h1, g.y1), f.at(kSign[i][0] * g.h1, kSign[i][1] * g.h1, g.y1), n);
   }
 }
 
@@ -2371,9 +2472,82 @@ void push_path_lantern_glass(std::vector<GlobeVertex>& out, const std::array<flo
 }
 
 // The glass as a solid, for the shadow maps.
-void push_lantern_glass_solid(std::vector<PropVertex>& out, const std::array<float, 7>& l) {
-  push_frustum(out, lantern_frame(l), kLanternGlass[0], kLanternGlassHalf[0], kLanternGlass[1], kLanternGlassHalf[1],
-               V3{});
+void push_lantern_glass_solid(std::vector<PropVertex>& out, const Lantern& l) {
+  const LanternGlass& g = kLanternGlass[lantern_style(l)];
+  push_frustum(out, lantern_frame(l), g.y0, g.h0, g.y1, g.h1, V3{});
+}
+
+// The swaying lanterns' parts that sway, as they hang at rest; posed for each frame by swung_lanterns.
+struct SwingParts {
+  const RelightScene* scene = nullptr;
+  std::vector<size_t> lanterns;                    // their indices in the scene's
+  std::vector<std::vector<PropVertex>> metal;      // body, ring and chain
+  std::vector<std::vector<PropVertex>> solid;      // the glass as a solid, for the shadow maps
+  std::vector<std::vector<GlobeVertex>> glass;
+  size_t metalCount = 0, solidCount = 0, glassCount = 0;
+};
+SwingParts g_swingParts;
+
+const SwingParts& swing_parts(const RelightScene& scene) {
+  auto& p = g_swingParts;
+  if (p.scene == &scene) return p;
+  p = SwingParts{};
+  p.scene = &scene;
+  std::vector<PropVertex> fixed;
+  for (size_t i = 0; i < scene.lanterns.size(); ++i) {
+    const auto& l = scene.lanterns[i];
+    if (l[7] <= 0.f) continue;
+    p.lanterns.push_back(i);
+    push_lantern_metal(p.metal.emplace_back(), fixed, l);
+    push_lantern_glass_solid(p.solid.emplace_back(), l);
+    push_lantern_glass(p.glass.emplace_back(), l);
+    p.metalCount += p.metal.back().size();
+    p.solidCount += p.solid.back().size();
+    p.glassCount += p.glass.back().size();
+  }
+  return p;
+}
+
+// The swaying parts posed for time `t`: the metal (and with `solids`, the glass as a solid after it) into `props`, the
+// glass into `glass` (either may be null).
+void swung_lanterns(const RelightScene& scene, float t, std::vector<PropVertex>* props, bool solids,
+                    std::vector<GlobeVertex>* glass) {
+  const auto& p = swing_parts(scene);
+  for (size_t n = 0; n < p.lanterns.size(); ++n) {
+    const LanternSwing swing = lantern_swing(scene.lanterns[p.lanterns[n]], t);
+    const auto pose = [&](const std::vector<PropVertex>& rest) {
+      for (PropVertex v : rest) {
+        const V3 q = swing.point(V3{v.pos[0], v.pos[1], v.pos[2]});
+        std::copy(q.begin(), q.end(), v.pos);
+        props->push_back(v);
+      }
+    };
+    if (props != nullptr) {
+      pose(p.metal[n]);
+      if (solids) pose(p.solid[n]);
+    }
+    if (glass != nullptr) {
+      for (GlobeVertex v : p.glass[n]) {
+        const V3 q = swing.point(V3{v.pos[0], v.pos[1], v.pos[2]});
+        const V3 m = swing.direction(V3{v.normal[0], v.normal[1], v.normal[2]});
+        std::copy(q.begin(), q.end(), v.pos);
+        std::copy(m.begin(), m.end(), v.normal);
+        glass->push_back(v);
+      }
+    }
+  }
+}
+
+// A vertex buffer rewritten each frame (grown as needed). `bytes` is a whole number of vertices of 4-byte floats.
+void write_dynamic(wgpu::Buffer& buffer, uint64_t& capacity, const void* data, uint64_t bytes, const char* label) {
+  if (bytes == 0) return;
+  if (!buffer || capacity < bytes) {
+    const wgpu::BufferDescriptor descriptor{
+        .label = label, .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst, .size = bytes};
+    buffer = g_device.CreateBuffer(&descriptor);
+    capacity = bytes;
+  }
+  g_queue.WriteBuffer(buffer, 0, data, bytes);
 }
 void push_path_lantern_glass_solid(std::vector<PropVertex>& out, const std::array<float, 4>& l) {
   push_lathe(out, V3{l[0], l[1], l[2]}, {{kPathLanternGlassBottom, 0.12f}, {kPathLanternGlassTop, 0.135f}}, 8, V3{},
@@ -2441,6 +2615,8 @@ struct GlobeState {
   wgpu::Buffer vertices;
   uint32_t vertexCount = 0;
   uint32_t lanternFirst = 0;  // the lanterns' glass from here on, drawn warm with lanternParams
+  wgpu::Buffer swing;         // the swaying lanterns' glass, posed each frame
+  uint64_t swingCapacity = 0;
   wgpu::Buffer params;
   wgpu::Buffer lanternParams;
   const RelightScene* scene = nullptr;
@@ -2455,7 +2631,8 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     auto mesh = scene.hasFire ? campfire_mesh(scene) : std::vector<PropVertex>{};
     for (const auto& l : scene.lamps) push_lamp_metal(mesh, V3{l[0], l[1], l[2]}, scene.lampRise);
     for (const auto& l : scene.wallLamps) push_wall_lamp_metal(mesh, l);
-    for (const auto& l : scene.lanterns) push_lantern_metal(mesh, l);
+    std::vector<PropVertex> swaying;  // drawn posed, below
+    for (const auto& l : scene.lanterns) push_lantern_metal(l[7] > 0.f ? swaying : mesh, mesh, l);
     for (const auto& l : scene.pathLanterns) push_path_lantern_metal(mesh, l);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined props",
@@ -2538,6 +2715,14 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
   pass.SetBindGroup(0, bindGroup);
   pass.SetVertexBuffer(0, g_props.vertices);
   pass.Draw(g_props.vertexCount);
+  if (!swing_parts(scene).lanterns.empty()) {
+    std::vector<PropVertex> swung;
+    swung_lanterns(scene, stage_seconds(), &swung, false, nullptr);
+    write_dynamic(g_props.swing, g_props.swingCapacity, swung.data(), swung.size() * sizeof(PropVertex),
+                  "Reimagined swaying lanterns");
+    pass.SetVertexBuffer(0, g_props.swing);
+    pass.Draw(static_cast<uint32_t>(swung.size()));
+  }
 }
 
 
@@ -2572,6 +2757,8 @@ struct PropShadowState {
   wgpu::Buffer vertices;  // positions only
   uint32_t vertexCount = 0;
   std::vector<std::pair<uint32_t, uint32_t>> lampRanges;  // each lamp's vertices (first, count), in lamp order
+  wgpu::Buffer swing;  // the swaying lanterns, posed each frame
+  uint64_t swingCapacity = 0;
   std::array<wgpu::Buffer, 1 + kMaxLampShadows> params;  // the moon's, then each lamp map's
   const RelightScene* scene = nullptr;
 };
@@ -2609,9 +2796,11 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
       }
       push_lathe(mesh, wall_frame(l).axis(), globe, 12, V3{});
     }
+    std::vector<PropVertex> swaying;  // posed each time, below
     for (const auto& l : scene.lanterns) {  // the same: shadows from the lamps and the moon, no maps of their own
-      push_lantern_metal(mesh, l);
-      push_lantern_glass_solid(mesh, l);
+      const bool sways = l[7] > 0.f;
+      push_lantern_metal(sways ? swaying : mesh, mesh, l);
+      if (!sways) push_lantern_glass_solid(mesh, l);
     }
     for (const auto& l : scene.pathLanterns) {
       push_path_lantern_metal(mesh, l);
@@ -2692,6 +2881,18 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
   if (own.first > 0) pass.Draw(own.first);
   const uint32_t after = own.first + own.second;
   if (after < g_propShadow.vertexCount) pass.Draw(g_propShadow.vertexCount - after, 1, after);
+  if (!swing_parts(scene).lanterns.empty()) {
+    // The swaying lanterns as they hang now (the same pose for every map this frame: the buffer's last write wins).
+    std::vector<PropVertex> swung;
+    swung_lanterns(scene, stage_seconds(), &swung, true, nullptr);
+    std::vector<float> positions;
+    positions.reserve(swung.size() * 3);
+    for (const auto& v : swung) positions.insert(positions.end(), v.pos, v.pos + 3);
+    write_dynamic(g_propShadow.swing, g_propShadow.swingCapacity, positions.data(), positions.size() * sizeof(float),
+                  "Reimagined swaying lantern shadows");
+    pass.SetVertexBuffer(0, g_propShadow.swing);
+    pass.Draw(static_cast<uint32_t>(swung.size()));
+  }
   pass.End();
 }
 
@@ -2708,7 +2909,8 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
     for (const auto& l : scene.lamps) push_lamp_globe(mesh, V3{l[0], l[1] + scene.lampRise, l[2]});
     for (const auto& l : scene.wallLamps) push_wall_lamp_globe(mesh, l);
     g_globes.lanternFirst = static_cast<uint32_t>(mesh.size());
-    for (const auto& l : scene.lanterns) push_lantern_glass(mesh, l);
+    for (const auto& l : scene.lanterns)
+      if (l[7] <= 0.f) push_lantern_glass(mesh, l);  // a swaying one's is posed each frame, below
     for (const auto& l : scene.pathLanterns) push_path_lantern_glass(mesh, l);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined lamp globes",
@@ -2795,9 +2997,17 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
     pass.SetBindGroup(0, bindGroup);
     pass.Draw(g_globes.lanternFirst);
   }
-  if (g_globes.vertexCount > g_globes.lanternFirst) {
-    pass.SetBindGroup(0, bind(g_globes.lanternParams));
+  const bool swaying = !swing_parts(scene).lanterns.empty();
+  if (g_globes.vertexCount > g_globes.lanternFirst || swaying) pass.SetBindGroup(0, bind(g_globes.lanternParams));
+  if (g_globes.vertexCount > g_globes.lanternFirst)
     pass.Draw(g_globes.vertexCount - g_globes.lanternFirst, 1, g_globes.lanternFirst);
+  if (swaying) {
+    std::vector<GlobeVertex> swung;
+    swung_lanterns(scene, stage_seconds(), nullptr, false, &swung);
+    write_dynamic(g_globes.swing, g_globes.swingCapacity, swung.data(), swung.size() * sizeof(GlobeVertex),
+                  "Reimagined swaying lantern glass");
+    pass.SetVertexBuffer(0, g_globes.swing);
+    pass.Draw(static_cast<uint32_t>(swung.size()));
   }
 }
 
@@ -3120,9 +3330,16 @@ void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color,
       const float size = static_cast<float>(scene.shadowSize);
       rp.shadowInfo = {1.f, size, 6.f * scene.shadowRadius / size, scene.shadowBias / (2.f * kShadowDepth)};
     }
+    const float now = stage_seconds();
     for (size_t i = 0; i < scene.lights.size(); ++i) {
       const auto& l = scene.lights[i];
-      toView(l.pos, 1.f, rp.lights[i * 2].data());
+      if (l.lantern >= 0 && static_cast<size_t>(l.lantern) < scene.lanterns.size()) {  // it sways with the glass
+        const auto& lantern = scene.lanterns[l.lantern];
+        const V3 at = lantern_swing(lantern, now).point(V3{lantern[0], lantern[1], lantern[2]});
+        toView(at.data(), 1.f, rp.lights[i * 2].data());
+      } else {
+        toView(l.pos, 1.f, rp.lights[i * 2].data());
+      }
       rp.lights[i * 2][3] = l.radius * scene.radiusScale;
       for (int c = 0; c < 3; ++c) rp.lights[i * 2 + 1][c] = l.color[c] * scene.pointIntensity;
       rp.lights[i * 2 + 1][3] = 0.f;
