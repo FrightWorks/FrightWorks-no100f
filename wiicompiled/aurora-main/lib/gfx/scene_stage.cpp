@@ -103,7 +103,12 @@ Camera g_camera;
 //   lanterncolor R G B [RADIUS]  (both lanterns' light; default 1 0.7 0.35, radius 4.5 (a size 2.5 lantern; a
 //                                 smaller one less, a path lantern half); no shadow maps of their own)
 //   mountains LOW_DEG HIGH_DEG R G B (ridges round the sky's horizon between those heights; colour of the nearest)
-//   move ID X Y Z [YAW]          (read by the runtime: an entity moved there, no100f_devmenu.cpp)
+//   model FILE X Y Z YAW [SCALE] (a mesh from FILE, beside the light file: "v x y z [r g b]" and "f a b c ..." lines,
+//                                 y up, facing +z, its origin at its foot; stood at X Y Z, turned YAW degrees (0 = +z,
+//                                 90 = +x), scaled; drawn and lit like the other props, its vertices' colours as its
+//                                 own; casts moon and lamp shadows. With `hide` on the old model's texture, it
+//                                 replaces a model of the game's)
+//   move ID X Y Z [YAW]         (read by the runtime: an entity moved there, no100f_devmenu.cpp)
 //   shift ID DX DY DZ            (read by the runtime: a trigger moved by an offset)
 // Each level's file is reimagined/<level>.txt beside the game, read after common.txt beside it (what every level
 // shares; a level's own lines add to it or override it); all of Reimagined: .agents/reimagined.md.
@@ -177,6 +182,7 @@ struct RelightScene {
   // "lantern X Y Z YAW SIZE REACH DROP SWING" and "boxlantern" (YAW and SWING in radians), then the style (kLanternStyle)
   std::vector<std::array<float, 9>> lanterns;
   std::vector<std::array<float, 4>> pathLanterns;  // "pathlantern X GROUND_Y Z YAW" (YAW in radians)
+  std::vector<std::array<float, 6>> modelVertices;  // "model": every model's triangles, world position and colour
   float lanternColor[3] = {1.f, 0.7f, 0.35f};
   float lanternRadius = 4.5f;
   float moonShadowStrength = 1.f;
@@ -217,6 +223,48 @@ std::string shared_relight_path(const std::string& chosen) {
     return shared.string();
 }
 
+// "model FILE X Y Z YAW [SCALE]": the mesh file's triangles into `out`, in world space with their vertices' colours
+// (t: X Y Z YAW SCALE, YAW in degrees). Polygons are split into fans; a face naming a vertex that isn't there is left
+// out. False when the file can't be read.
+bool load_model(const std::filesystem::path& file, const float t[5], std::vector<std::array<float, 6>>& out) {
+    FILE* f = std::fopen(file.string().c_str(), "r");
+    if (f == nullptr) {
+      Log.warn("Reimagined: can't open model {}", file.string());
+      return false;
+    }
+    const float yaw = t[3] * 3.14159265f / 180.f, c = std::cos(yaw), sn = std::sin(yaw);
+    const float scale = t[4] > 0.f ? t[4] : 1.f;
+    std::vector<std::array<float, 6>> verts;
+    const size_t before = out.size();
+    char line[512];
+    while (std::fgets(line, sizeof line, f) != nullptr) {
+      if (line[0] == 'v' && line[1] == ' ') {
+        float v[6] = {0.f, 0.f, 0.f, 0.7f, 0.7f, 0.7f};
+        std::sscanf(line + 2, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
+        const float x = v[0] * scale, y = v[1] * scale, z = v[2] * scale;
+        verts.push_back({t[0] + x * c + z * sn, t[1] + y, t[2] - x * sn + z * c, v[3], v[4], v[5]});
+      } else if (line[0] == 'f' && line[1] == ' ') {
+        long idx[32];
+        int count = 0;
+        for (char* p = line + 2; count < 32;) {
+          char* end = nullptr;
+          const long i = std::strtol(p, &end, 10);
+          if (end == p) break;
+          idx[count++] = i < 0 ? static_cast<long>(verts.size()) + i : i - 1;  // "a/b/c": the position's index
+          p = end;
+          while (*p != '\0' && *p != ' ' && *p != '\t') ++p;
+        }
+        const auto valid = [&](long i) { return i >= 0 && static_cast<size_t>(i) < verts.size(); };
+        for (int j = 2; j < count; ++j)
+          if (valid(idx[0]) && valid(idx[j - 1]) && valid(idx[j]))
+            for (const long i : {idx[0], idx[j - 1], idx[j]}) out.push_back(verts[i]);
+      }
+    }
+    std::fclose(f);
+    Log.info("Reimagined: model {}: {} triangles", file.string(), (out.size() - before) / 3);
+    return true;
+}
+
 // One light file's lines into `s`, on top of what is there. False when it can't be opened.
 bool read_relight_file(const char* path, RelightScene& s) {
     FILE* f = std::fopen(path, "r");
@@ -239,6 +287,12 @@ bool read_relight_file(const char* path, RelightScene& s) {
       }
       if (w == "hide" && std::sscanf(line, "%15s %127s", word, key) == 2) {
         s.hidden.emplace(key);
+        continue;
+      }
+      float model[5] = {0.f, 0.f, 0.f, 0.f, 1.f};
+      if (w == "model" && std::sscanf(line, "%15s %127s %f %f %f %f %f", word, key, &model[0], &model[1], &model[2],
+                                      &model[3], &model[4]) >= 6) {
+        load_model(std::filesystem::path(path).parent_path() / key, model, s.modelVertices);
         continue;
       }
       float strength = 0.f;
@@ -2558,6 +2612,15 @@ bool has_lamps(const RelightScene& scene) noexcept {
   return !scene.lamps.empty() || !scene.wallLamps.empty() || !scene.lanterns.empty() || !scene.pathLanterns.empty();
 }
 
+// Anything drawn in the props pass: the campfire, the lamps and lanterns, the models.
+bool has_props(const RelightScene& scene) noexcept {
+  return scene.hasFire || has_lamps(scene) || !scene.modelVertices.empty();
+}
+
+void push_models(std::vector<PropVertex>& out, const RelightScene& scene) {
+  for (const auto& v : scene.modelVertices) out.push_back({{v[0], v[1], v[2]}, {v[3], v[4], v[5]}});
+}
+
 constexpr char kGlobeWgsl[] = R"WGSL(
 struct Globe {
     view0: vec4f,
@@ -2626,7 +2689,7 @@ GlobeState g_globes;
 void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgpu::Extent3D size, uint32_t samples,
                   bool motion) {
   const auto& scene = relight_scene();
-  if ((!scene.hasFire && !has_lamps(scene)) || !camera.hasView) return;
+  if (!has_props(scene) || !camera.hasView) return;
   if (g_props.scene != &scene) {
     auto mesh = scene.hasFire ? campfire_mesh(scene) : std::vector<PropVertex>{};
     for (const auto& l : scene.lamps) push_lamp_metal(mesh, V3{l[0], l[1], l[2]}, scene.lampRise);
@@ -2634,6 +2697,7 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     std::vector<PropVertex> swaying;  // drawn posed, below
     for (const auto& l : scene.lanterns) push_lantern_metal(l[7] > 0.f ? swaying : mesh, mesh, l);
     for (const auto& l : scene.pathLanterns) push_path_lantern_metal(mesh, l);
+    push_models(mesh, scene);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined props",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
@@ -2767,7 +2831,7 @@ PropShadowState g_propShadow;
 void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& depth, const Camera& camera,
                          uint32_t samples, int lampSlot) {
   const auto& scene = relight_scene();
-  if (!relighting() || (!scene.hasFire && !has_lamps(scene)) || !camera.hasView) return;
+  if (!relighting() || !has_props(scene) || !camera.hasView) return;
   if (lampSlot < 0 ? !camera.hasShadow
                    : static_cast<uint32_t>(lampSlot) >= camera.lampShadowCount || !(camera.lampShadowDue & (1u << lampSlot)))
     return;
@@ -2806,6 +2870,7 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
       push_path_lantern_metal(mesh, l);
       push_path_lantern_glass_solid(mesh, l);
     }
+    push_models(mesh, scene);  // the models too: shadows from the moon and every lamp
     std::vector<float> positions;
     positions.reserve(mesh.size() * 3);
     for (const auto& v : mesh) positions.insert(positions.end(), v.pos, v.pos + 3);
@@ -3012,7 +3077,7 @@ void encode_lamp_glow(const wgpu::RenderPassEncoder& pass, const Camera& camera,
 }
 
 bool sky_wanted(const Camera& camera) noexcept {
-  return relighting() && (relight_scene().hasSky || relight_scene().hasFire || has_lamps(relight_scene())) &&
+  return relighting() && (relight_scene().hasSky || has_props(relight_scene())) &&
          camera.hasView;
 }
 

@@ -54,3 +54,9 @@ pathlantern -35.10 -0.04 2.28
 pathlantern -32.36 -0.04 2.38
 # the one at the dock, hanging from the tip of the wooden post's slanted arm (the old one: 2.29 to 3.23, still)
 boxlantern -42.04 2.77 41.64 287 1.0 0.05
+# the fountain's cherub: a new statue (cherub.obj, made by tools/models/make_cherub.py) in place of the old one, whose
+# texture is hidden (it paints only that statue, its jar included). Feet and jar top measured with the old statue painted
+# magenta ("find") from level views on two sides: feet about -5.92 3.05 3.40, jar top -6.01 4.57 3.31; the new urn's
+# mouth is 1.52 above its feet, where the old jar let the fountain's spray out. It faces the front gate.
+hide tex1_64x64_2a7aafaa4fe2dea0_14   # the old cherub statue
+model cherub.obj -5.96 3.05 3.36 203
