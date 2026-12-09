@@ -216,8 +216,9 @@ Video recording and the fullscreen monitor choice aren't there yet on Linux.
 ## Reimagined (experimental)
 
 **Reimagined** (**F10 > Extras**, or RecompLauncher's settings) gives a level a new look: a moonlit night sky, new
-lamps, real shadows and a campfire.
-Only the playground (the second hub area) has one so far; other levels look as they always did. F10 switches it at
+lamps and lanterns, real shadows, new trees, grass, fallen leaves and, in the playground, a campfire.
+Only the two hub areas (Mystic Manor's front grounds and the playground) have one so far; other levels look as they
+always did. F10 switches it at
 once, and the game keeps it for the next start. Each level's look is a text file in `reimagined` beside the game.
 
 ## Developer tools

@@ -6,20 +6,28 @@ this file only covers Reimagined. Keep it current: a change to how Reimagined wo
 ## What it is
 
 An optional new look, drawn on top of the original renderer and **only when it is on**: with it off, every level must
-look and play exactly as the original. So far one level has one: **h002** (the playground, second hub area). It covers:
+look and play exactly as the original. So far two levels have one: **h001** (the front of Mystic Manor, first hub
+area) and **h002** (the playground, second hub area). Both get:
 
-- relighting: the solid scene lit again from an ambient light, the moon and point lights, with the original textures'
-  blue partly taken out (`deblue`);
-- a night sky (gradient, stars, the moon's disc with h001's moon texture), mountains round the horizon;
+- relighting: the solid scene lit again from an ambient light, the moon and point lights, with smooth normals and the
+  original textures' blue partly taken out (`deblue`);
+- a night sky (gradient, stars, the moon's disc with h001's moon texture); h002 also had mountains round the horizon,
+  now off in both (`mountains 0`);
 - moon shadows from a shadow map of the level;
-- a 3D campfire (logs, rocks, a flame, embers, flickering light) in front of the groundskeeper, who is moved there;
-- 12 1960s mercury-vapour post-top lamps in place of the game's lamp posts: their globes glow and feed the bloom, their
+- 1960s mercury-vapour post-top lamps in place of the game's lamp posts: their globes glow and feed the bloom, their
   light casts shadows from depth maps, the posts cast moon shadows;
 - texture rules: textures hidden (the old lamps, their glow sprite, the blob shadows, the painted shadow decals),
-  drawn solid (cypresses);
-- h001's trees: leafy cypresses, leafy crowns on the round-topped trees, the dark forest in place of the painted
-  treeline band and the flat tree cards, and a lighter canopy forest behind it in place of the second painted treeline;
+  drawn solid (cypresses), clear glass (the hint pickups' magnifying-glass lens), glowing (lit windows);
+- new trees as models: leafy cypresses, leafy crowns on the round-topped trees, a dark forest in place of the painted
+  treeline (h002 also a lighter canopy forest behind it);
+- ground cover: grass clumps, leaf piles and stone piles on the lawns and path edges (in place of the game's flat tuft
+  cards and pebble patches), and short shell grass ("fuzz") grown on the lawn textures themselves;
 - each Scooby snack on the ground starts its spin at its own angle.
+
+h002 also has a 3D campfire (logs, rocks, a flame, embers, flickering light) in front of the groundskeeper, who is moved
+there; its rocks block Scooby and its flames hurt him. h001 also has wall lanterns on the gate pillars, hanging and path
+lanterns, its fountain's cherub, bushes and rose beds, modelled sea cliffs with a lighthouse (a turning `beacon`) and a
+wrecked ship.
 
 **Turning it on**: **F10 > Extras > Reimagined (experimental)** switches it at once and writes `[game] reimagined` to
 `Config.toml`; the game reads that at start (`RuntimeConfigFile::Reimagined()`). RecompLauncher's settings screen has
@@ -32,15 +40,16 @@ saving. A test run's `NO100F_REIMAGINED=<file>` turns it on and uses that file f
 | Piece | File | What |
 | --- | --- | --- |
 | Light file, relighting, sky, moon, mountains, fire, props, lamps, shadows | `wiicompiled/aurora-main/lib/gfx/scene_stage.cpp` (+ `.hpp`) | Nearly everything. The keyword list is the comment block near the top |
-| Frame wiring | `wiicompiled/aurora-main/lib/gfx/common.cpp` | `encode_moon_shadow`, `encode_lamp_shadows`, the sky insert, `scene_stage::encode` at the scene stage pass, the lamp globes' extra pass in `encode_bloom` |
-| Per-draw texture rules, snack spin | `wiicompiled/aurora-main/lib/gx/command_processor.cpp` | `hide`/`unlit`/`opaque`/`spin` per draw; the spun position matrix round `build_uniform` |
+| Frame wiring | `wiicompiled/aurora-main/lib/gfx/common.cpp` | `encode_moon_shadow`, `encode_lamp_shadows`, the sky insert, `scene_stage::encode` at the scene stage pass, the lamp globes' extra pass in `encode_bloom`; in `render_pass_impl`, a draw's grass shells right after it (`DrawData::fuzzLayers`) |
+| Per-draw texture rules, snack spin | `wiicompiled/aurora-main/lib/gx/command_processor.cpp` | `hide`/`unlit`/`opaque`/`glass`/`emissive`/`fuzz`/`spin` per draw (extra pipelines hung on the draw: normal replay, glow, grass shells); the spun position matrix round `build_uniform` |
+| Shader pieces for those rules | `wiicompiled/aurora-main/lib/gx/shader.cpp` | `ShaderConfig.normalOut`, `glass`, `emissive*`, `fuzz`/`fuzzHeight`/`fuzzGreen` (the grass shells' lift in the vertex shader, the blade test at the top of the fragment shader); `gx.hpp` holds the fields, `pipeline.hpp` the config version (29) |
 | Shadow uniform copies | `wiicompiled/aurora-main/lib/gx/shader_info.cpp` | Each lit solid draw gets a uniform copy for the moon's map and one per lamp map; `pipeline.hpp` keeps their ranges on the draw |
 | Public API | `wiicompiled/aurora-main/include/aurora/aurora.h`, `lib/aurora.cpp` | `aurora_set_reimagined(0/1/2 reload)`, `aurora_get_reimagined()` (-1 = no file for this level), `aurora_set_reimagined_file(path)`, texture sources |
-| Per-level file, entity moves, on/off, dev commands | `wiicompiled/runtime/src/no100f_devmenu.cpp` | `UpdateReimagined()` (runs every frame for everyone, at the top of `Draw()`, before the dev-tools check), `ReimaginedOn`/`SetReimagined` (this run's state: aurora's `-1` in a level with no file says nothing about on or off), `ReimaginedFileFor`, `move`/`shift`/`moontex` |
+| Per-level file, entity moves, on/off, dev commands | `wiicompiled/runtime/src/no100f_devmenu.cpp` | `UpdateReimagined()` (runs every frame for everyone, at the top of `Draw()`, before the dev-tools check), `ReimaginedOn`/`SetReimagined` (this run's state: aurora's `-1` in a level with no file says nothing about on or off), `ReimaginedFileFor`, `move`/`shift`/`moontex`; `UpdateCampfire` (the `fire` line's rock ring and burns, from the guest's player state) |
 | Setting | `wiicompiled/runtime/include/runtime_config.h`, `settings_table.h`, `recomplauncher.json` | `[game] reimagined`; the table's row (checked against RecompLauncher's by `no100f_settings_table_tests`) |
 | F10 row | `wiicompiled/runtime/src/settings_overlay.cpp` | Extras > Reimagined: `no100f_devmenu::SetReimagined` and `WriteSetting` |
 | Light files | `reimagined/<level>.txt`, `reimagined/common.txt` (repo root) | One per level, on top of the shared `common.txt`; `tools/stage-assets.py` copies them, and the `.obj` models beside them, into `Play/reimagined/` and the packages' `data/reimagined/` (Windows and Linux) |
-| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture); `cypress_squat.obj`: h002's small egg-shaped ones (the cypress squashed, stood at about scale 0.24). `forest_fir_a..d.obj`, `forest_snag_a..c.obj`, `forest_understory.obj`: h001's dark forest (`make_forest.py`, numpy only, untextured, deterministic); h002 uses the same trees with its own band behind them, `forest_understory_h002.obj`, and `forest_canopy_h002.obj` farther out (rows of broadleaf crowns, each a cluster of small puffs, in lighter misty blue-greens). `cliffs.obj`, `lighthouse.obj`, `ship.obj`: h001's sea cliffs, lighthouse and wrecked ship (`make_cliffs.py`, numpy only, untextured, deterministic) |
+| Models | `reimagined/*.obj`, made by `tools/models/make_<name>.py` | New models the light files stand in a level (`model`): made from numbers by a Blender script, never from the game's own models. `cherub.obj`: h001's fountain statue (`make_cherub.py`, run headless, deterministic). `shrub.obj` and `rosebush.obj`: h001's bushes (`make_shrubs.py`, plain Python with numpy and Pillow, no Blender, deterministic), textured with `shrub_leaves.png` and `rosebush_leaves.png` (the texture pack repo's generated hedge_leaves.png and rose_bush.png, resized). `cypress.obj`, `cypress_medium.obj`, `cypress_slim.obj`: h001's cypresses in three widths (`make_shrubs.py` too, with the shrubs' leaf picture); `cypress_squat.obj`: h002's small egg-shaped ones (the cypress squashed, stood at about scale 0.24). `forest_fir_a..d.obj`, `forest_snag_a..c.obj`, `forest_understory.obj`: h001's dark forest (`make_forest.py`, numpy only, untextured, deterministic); h002 uses the same trees with its own band behind them, `forest_understory_h002.obj`, and `forest_canopy_h002.obj` farther out (rows of broadleaf crowns, each a cluster of small puffs, in lighter misty blue-greens). `cliffs.obj`, `lighthouse.obj`, `ship.obj`: h001's sea cliffs, lighthouse and wrecked ship (`make_cliffs.py`, numpy only, untextured, deterministic). `grass_clump_a..f.obj` (untextured blades), `grass_clump_h001_a..f.obj` (the same, recoloured for h001's teal lawn), `leaf_pile_a..c.obj`, `leaf_scatter_a..b.obj` (textured with `leaves.png`, a leaf atlas drawn by the script), `stone_pile_a..c.obj`: the hubs' ground cover (`make_ground_cover.py`, numpy and Pillow, deterministic; it also rewrites the `# --- ground cover` block of model lines at the end of `h001.txt` and `h002.txt`) |
 | Lamp post finder (dev) | `scene_stage.cpp` (`note_found_positions`, `found_posts_report`), `command_processor.cpp` (`find_note_vertices`) | The dev menu's `lampfind`: a texture's vertices in world space, gathered into posts |
 | Player docs | `docs/playing.md` | "Reimagined (experimental)" |
 
@@ -146,7 +155,7 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
 - **Dev commands** (write one per line to `Play/devmenu.txt`; wait about a second between lines, two writes in a row
   can lose the first): `reimagined 0|1|reload`, `cam X Y Z YAW PITCH` (free camera; yaw 180 looks toward -z, pitch > 0
   looks down) and `freecam off`, `tp X Y Z [yaw]`, `scene <level>`, `ents`, `stageview N`, `bloom <percent>`,
-  `bloomview N`, `textures [all]`, `texhl [KEY]`.
+  `bloomview N`, `textures [all]`, `texhl [KEY]`, `where`, `perf` (frame times: avg, p95, jitter; at 120 fps the target is 8.33 ms), `ao PERCENT`.
 - **Stage views** (`stageview`): 1 tint, 2 depth, 3 AO alone, 4 ink alone, 5 the new light alone, 6 the moon's shadow
   alone, 7 the full picture with the old depth (flat) normals, to compare with 0, 0 off.
 - **Bloom is 0% in test sessions**: `bloom 100` before judging the globes.
@@ -330,8 +339,38 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   - h002 now places about 1.81M model triangles (h001: 1.32M; the canopy is 274k of them). Still 120 fps (dev menu
     `perf`: p95 under 8.7 ms from Scooby's spot and two wide free-camera views). While another game ran on the PC the
     timings jumped about even with no models at all, so time on an otherwise idle machine.
+- Ground cover (`make_ground_cover.py`; its docstring has the full placement rules): grass clumps, leaf piles, loose
+  leaves and stone piles stood on each hub's ground from the level file's own triangles (numbers only), kept clear of
+  fences, lamps, the campfire and the trees. The game's flat tuft cards (`ogsh0002`, `tex1_64x64_eaa9190e2331f413_5`) and
+  pebble patches (`odto2401`, `tex1_64x64_e5856a36751d84c2_5`; relit they turned into blue blobs) are hidden in the
+  block, with a clump or a stone pile in each one's place; more clumps gather along fences, path edges, lamps and trees.
+  The clumps sway (0.035). h002: 146 clumps, 16 stone piles, 20 leaf piles, 5 loose drifts; h001: 305 clumps, 30 stone
+  piles, 57 leaf piles, 9 drifts. Rerunning the script rewrites the blocks (seeded, so the same places).
+  - h001's clumps are their own set: its lawn is mostly `ogsh0000`, which draws teal (the texture pack's grade follows
+    the original's), and the shared yellow-green blades stood out on it as olive-brown. Measured in game under the same
+    light: the tufts at r/g 0.82, b/g 0.54, the lawn round them at r/g 0.47, b/g 0.94. `H001_GRASS` scales the green
+    blades by red 0.57, blue 1.74 (dry ones part way); afterwards the tufts measured 0.077 0.141 0.130 against the lawn's
+    0.065 0.137 0.130. Measured with the pilot texture pack on: if its `ogsh0000` grade changes, measure again.
+- Shell grass (`fuzz` rules, both hubs): 8 cm, 16 layers on the lawn textures (`ogsh0000`
+  `tex1_128x128_b39208d826410c1c_44009f5a60a33c02_9`, `oflg0002` `tex1_128x128_93a4b115142d80bb_14`), and with `green`
+  on the path tiles that have grass painted round the gravel (h001: `ofle0101`, `end_path02`; h002: `end_path01/02`,
+  `mix_path01/02`). Without the path tiles' rules a flat strip of painted grass showed between the blades and the
+  gravel. How it got here, in order of what the user saw: rows (the grid was axis-aligned: now turned and jittered);
+  stutter while moving (the blade test ran after the TEV: now first, `discard` before any texture is sampled, back to
+  8.33 ms p95 under 8.5); a darker circle round the camera (shells skipped by distance: removed, every shell drawn);
+  a line across the lawn just past Scooby (the shells wrote depth, and the AO read their 8 cm steps: now no depth
+  write). The lawn rules have no `green`: a plain lawn's olive texels straddle the cut and its mipmaps changed the
+  blade count at set distances, which also drew lines.
+- With the texture pack (`no100f-texture-pack`, linked into `Play/UserData/texture_packs/00-pilot`): any pack file whose
+  key a light file hides only shows with Reimagined off: today the round crowns, round shrubs and rose bushes (h001),
+  the cypresses, the treeline cards and bands, the flat tree cards (h002), the tuft cards, the pebble patches, and h002's
+  sky band. The `green` rules read the drawn colours, the
+  pack's when it is on: a regrade of the path tiles' verges changes where blades grow (blades need
+  `(g - max(r, b)) / g` of 0.04), and gravel must stay grey. The pack's level folders (`pack/h001/`) are a game change
+  on this branch (b789be3).
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
-  Linux build with the light files.
+  Linux build with the light files; h002's grass clumps against its lawn (its upward ground is mostly `ogsh0000` too,
+  so they likely stand out the way h001's did).
 - Later, as discussed: the moon placed relative to the gate.
 
 ### Related: level geometry and texture research (2026-11-11 to 11-18, not ported)
