@@ -8,6 +8,8 @@ Models (game axes: y up, the foot at the origin; "v x y z r g b", "vt u v", "tex
   tapering strip of four segments fanning out from the root, leaning more the farther out it starts. The blades are
   geometry (untextured), darkest at the root and lighter toward the tip, a few dry, straw-coloured ones among them,
   and some clumps carry thin seed stalks. The roots start 4 cm under the foot so slopes show no gap. They sway.
+  grass_clump_h001_a ... f are the same clumps recoloured for h001's teal lawn (H001_GRASS): its lawn draws
+  blue-green, so the shared yellow-green blades stood out there as olive-brown.
 - leaf_pile_a ... c: a low mound of leaves. A dark, untextured dome fills the middle; two or three layers of single
   leaves lie over it, each a small rectangle folded along its midrib and carrying one leaf from leaves.png, turned and
   tilted at random, in the browns, rusts and ochres of autumn, darker the deeper they lie.
@@ -104,9 +106,12 @@ class Mesh:
 GRASS = np.array([0.10, 0.14, 0.065])    # root
 TIP = np.array([0.36, 0.46, 0.20])       # tip of a green blade
 DRY = np.array([0.52, 0.47, 0.27])       # tip of a dry blade
+# h001's clumps: the colours above scaled per channel (green blades, dry ones) to its lawn's teal. Measured in game under
+# the same light: the shared tufts drew at r/g 0.82, b/g 0.54, the lawn round them at r/g 0.47, b/g 0.94.
+H001_GRASS = (np.array([0.57, 1.0, 1.74]), np.array([0.8, 1.0, 1.3]))
 
 
-def blade(mesh, rng, root, height, width, azimuth, lean, curl, tip_col, segments=4):
+def blade(mesh, rng, root, height, width, azimuth, lean, curl, tip_col, root_col=GRASS, segments=4):
     """One blade: a strip from `root` rising `height`, leaning `lean` (radians from upright) toward `azimuth` and
     bending further over (`curl`) toward its tip, `width` wide at the root, a point at the tip."""
     d = np.array([np.sin(azimuth), 0.0, np.cos(azimuth)])
@@ -120,7 +125,7 @@ def blade(mesh, rng, root, height, width, azimuth, lean, curl, tip_col, segments
         a = lean + curl * s * s
         w = width * (1 - s) ** 0.8
         sd = side * np.cos(twist * s) + np.array([0, 0, 0]) + d * np.sin(twist * s) * 0.3
-        col = GRASS + (tip_col - GRASS) * s ** 0.9
+        col = root_col + (tip_col - root_col) * s ** 0.9
         if i == segments:
             pts.append(p)
             cols.append(col)
@@ -137,26 +142,29 @@ def blade(mesh, rng, root, height, width, azimuth, lean, curl, tip_col, segments
     mesh.add(pts, cols, faces)
 
 
-def tuft(mesh, rng, centre, blades, height, spread, dry=0.12):
+def tuft(mesh, rng, centre, blades, height, spread, dry=0.12, tint=(1.0, 1.0)):
     for _ in range(blades):
         r = spread * np.sqrt(rng.uniform(0, 1))
         ang = rng.uniform(0, 2 * np.pi)
         root = centre + np.array([r * np.sin(ang), 0, r * np.cos(ang)])
         out = r / max(spread, 1e-6)
         h = height * rng.uniform(0.55, 1.0) * (1.05 - 0.35 * out)
-        tip = DRY if rng.uniform() < dry else TIP * rng.uniform(0.85, 1.12) * np.array([1, 1, rng.uniform(0.9, 1.1)])
+        if rng.uniform() < dry:
+            tip = DRY * tint[1]
+        else:
+            tip = TIP * tint[0] * rng.uniform(0.85, 1.12) * np.array([1, 1, rng.uniform(0.9, 1.1)])
         blade(mesh, rng, root, h, rng.uniform(0.018, 0.032), ang + rng.uniform(-0.5, 0.5),
-              0.08 + 0.45 * out + rng.uniform(0, 0.15), rng.uniform(0.2, 0.8), tip)
+              0.08 + 0.45 * out + rng.uniform(0, 0.15), rng.uniform(0.2, 0.8), tip, GRASS * tint[0])
 
 
-def seed_stalk(mesh, rng, centre, height):
+def seed_stalk(mesh, rng, centre, height, tint=(1.0, 1.0)):
     ang = rng.uniform(0, 2 * np.pi)
     d = np.array([np.sin(ang), 0, np.cos(ang)])
     lean = rng.uniform(0.05, 0.25)
     top = centre + np.array([0, height, 0]) + d * height * np.sin(lean)
     side = np.array([d[2], 0, -d[0]]) * 0.006
     base = centre - np.array([0, 0.04, 0])
-    col_b, col_t = GRASS * 1.4, DRY * 0.9
+    col_b, col_t = GRASS * tint[0] * 1.4, DRY * tint[1] * 0.9
     mesh.add([base - side, base + side, top - side * 0.5, top + side * 0.5], [col_b, col_b, col_t, col_t],
              [(0, 1, 3), (0, 3, 2)])
     # the head: a few thin spikelets round the top
@@ -169,7 +177,7 @@ def seed_stalk(mesh, rng, centre, height):
         mesh.add([p0 - s2, p0 + s2, p1], [col_t] * 3, [(0, 1, 2)])
 
 
-def grass_clump(name, seed, tufts, height, spread, stalks=0, dry=0.12):
+def grass_clump(name, seed, tufts, height, spread, stalks=0, dry=0.12, tint=(1.0, 1.0), level="h002"):
     rng = np.random.default_rng(seed)
     mesh = Mesh()
     centres = [np.zeros(3)]
@@ -180,10 +188,11 @@ def grass_clump(name, seed, tufts, height, spread, stalks=0, dry=0.12):
             centres.append(c)
     for i, c in enumerate(centres):
         s = 1.0 if i == 0 else rng.uniform(0.55, 0.9)
-        tuft(mesh, rng, c, int(rng.integers(22, 50) * s) + 10, height * s, rng.uniform(0.05, 0.11) * (0.6 + 0.4 * s), dry)
+        tuft(mesh, rng, c, int(rng.integers(22, 50) * s) + 10, height * s, rng.uniform(0.05, 0.11) * (0.6 + 0.4 * s), dry,
+             tint)
     for _ in range(stalks):
-        seed_stalk(mesh, rng, centres[int(rng.integers(len(centres)))], height * rng.uniform(1.25, 1.6))
-    mesh.write(name, f"# h002's grass: a clump of {tufts} tufts, made by tools/models/make_ground_cover.py\n")
+        seed_stalk(mesh, rng, centres[int(rng.integers(len(centres)))], height * rng.uniform(1.25, 1.6), tint)
+    mesh.write(name, f"# {level}'s grass: a clump of {tufts} tufts, made by tools/models/make_ground_cover.py\n")
 
 
 # ---------------------------------------------------------------- leaves
@@ -418,6 +427,7 @@ LEVELS = {
         skip={"icerink", "tar_sand"},       # flat, low cover that isn't an obstacle
         leaves=("g_leaves",), fence=("picket_fence",), walls=("rink_side",), paths=(),
         bounds=([-32, -46], [46, 40]), grass=95, piles=20, seed=2026, trees=("cypress", "shrub", "rosebush"),
+        clumps="grass_clump_",
         what="h002's lawn and paths"),
     "h001": dict(
         ground={"ogsh0000", "oflg0002", "ofle0101", "end_path02"},
@@ -428,7 +438,7 @@ LEVELS = {
         leaves=("g_leaves", "g_leaves2"), fence=("picket_fence",), walls=("owah0001",),
         paths=("ofle0101", "end_path02"),
         bounds=([-60, -30], [75, 50]), grass=280, piles=30, seed=2027,
-        trees=("cypress", "shrub", "rosebush", "forest_fir", "forest_snag"),
+        trees=("cypress", "shrub", "rosebush", "forest_fir", "forest_snag"), clumps="grass_clump_h001_",
         what="h001's lawn and paths round the manor"),
 }
 LV = LEVELS["h002"]        # the level being placed (main sets it)
@@ -627,7 +637,7 @@ def place(ground):
     names = "abcdef"
     for x, z, y in picked:
         k = names[int(rng.integers(6))]
-        lines.append(f"model grass_clump_{k}.obj {x:.2f} {y:.3f} {z:.2f} {int(rng.integers(360))} "
+        lines.append(f"model {LV['clumps']}{k}.obj {x:.2f} {y:.3f} {z:.2f} {int(rng.integers(360))} "
                      f"{rng.uniform(0.8, 1.25):.2f} 0.035 {rng.uniform(2.8, 4.2):.1f}")
     n_grass = len(lines) - n_stones
     # leaf piles: on the level's own leaf patches, then along the inside of the fence and under the trees
@@ -691,12 +701,13 @@ def write_block(lines):
 
 
 def main():
-    grass_clump("grass_clump_a.obj", 11, 5, 0.45, 0.42)
-    grass_clump("grass_clump_b.obj", 12, 6, 0.58, 0.50, stalks=3)
-    grass_clump("grass_clump_c.obj", 13, 4, 0.38, 0.34, dry=0.25)
-    grass_clump("grass_clump_d.obj", 14, 7, 0.50, 0.60, stalks=2)
-    grass_clump("grass_clump_e.obj", 15, 4, 0.66, 0.36, stalks=4, dry=0.2)
-    grass_clump("grass_clump_f.obj", 16, 5, 0.32, 0.46)
+    for prefix, tint, level in (("grass_clump_", (1.0, 1.0), "h002"), ("grass_clump_h001_", H001_GRASS, "h001")):
+        grass_clump(prefix + "a.obj", 11, 5, 0.45, 0.42, tint=tint, level=level)
+        grass_clump(prefix + "b.obj", 12, 6, 0.58, 0.50, stalks=3, tint=tint, level=level)
+        grass_clump(prefix + "c.obj", 13, 4, 0.38, 0.34, dry=0.25, tint=tint, level=level)
+        grass_clump(prefix + "d.obj", 14, 7, 0.50, 0.60, stalks=2, tint=tint, level=level)
+        grass_clump(prefix + "e.obj", 15, 4, 0.66, 0.36, stalks=4, dry=0.2, tint=tint, level=level)
+        grass_clump(prefix + "f.obj", 16, 5, 0.32, 0.46, tint=tint, level=level)
     leaf_picture()
     leaf_pile("leaf_pile_a.obj", 21, 0.62, 0.26)
     leaf_pile("leaf_pile_b.obj", 22, 0.42, 0.17)
