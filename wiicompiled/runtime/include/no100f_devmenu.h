@@ -27,6 +27,9 @@ std::string WhereText();
 bool BlocksInput() noexcept;
 // Free camera: called from the RwCameraBeginUpdate override with the camera about to render.
 void ApplyFreecam(uint32_t camera, CpuContext* ctx);
+// Reimagined's campfire: its rocks stop Scooby unless he jumps over them, its flames hurt him. Called from the same
+// override (the main camera only), so the frame draws him where he ends up. Every game, not only with the dev tools.
+void UpdateCampfire(uint32_t camera, CpuContext* ctx);
 // Pad 1 buttons (PAD_BUTTON_*) held by the "devmenu_press.txt" file command or the Skip button, ORed in by PADRead.
 uint16_t PressedButtons() noexcept;
 } // namespace no100f_devmenu

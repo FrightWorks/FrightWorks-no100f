@@ -73,6 +73,7 @@ extern "C" void func_80048B2C(CpuContext* ctx);
 extern "C" void func_800D5150(CpuContext* ctx);
 extern "C" void func_8004C968(CpuContext* ctx);
 extern "C" void func_8005A0A8(CpuContext* ctx);
+extern "C" void func_8005A310(CpuContext* ctx);  // the game's player hurt: r3 the attacker entity (or 0), r4 1
 extern "C" void No100f_CutsceneRequestStart(uint32_t manager);  // hle/no100f_cutscene.cpp
 
 // hle/storage/dvd.cpp: a whole disc file as the game would read it (a mod's copy wins).
@@ -342,6 +343,13 @@ std::vector<uint32_t> EntityMatrices(uint32_t base) {
 }
 std::vector<ReimaginedMove> g_reimaginedMoves;
 bool g_reimaginedMovesLoaded = false;
+// Reimagined's campfire ("fire X Y Z [SIZE ...]" in the light file, drawn by aurora): its ring of rocks stops Scooby
+// unless he jumps over it, and its flames hurt him (UpdateCampfire).
+struct ReimaginedFire {
+    bool on = false;
+    float x = 0, y = 0, z = 0, size = 0.6f;
+};
+ReimaginedFire g_reimaginedFire;
 
 // Reimagined "moontex KEY FILE": the level file's texture assets (RWTX) go to aurora, which finds the texture there
 // when no pack or Xbox texture has it.
@@ -386,6 +394,7 @@ std::string ReimaginedFileFor(const std::string& level) {
 void LoadReimaginedMoves() {
     g_reimaginedMoves.clear();
     g_reimaginedMovesLoaded = true;
+    g_reimaginedFire = {};
     aurora_clear_texture_sources();
     if (g_reimaginedPath.empty()) return;
     // common.txt beside the level's file first (what every level shares; aurora reads it the same way)
@@ -408,6 +417,16 @@ void LoadReimaginedMoves() {
         if (word == "moontex") {
             std::string file;
             if (ls >> file) AddReimaginedTextureSource(file);
+            continue;
+        }
+        if (word == "fire") {  // "fire X Y Z [SIZE [INTENSITY]]": X is already in `id`
+            ReimaginedFire fire;
+            fire.x = std::strtof(id.c_str(), nullptr);
+            if (ls >> fire.y >> fire.z) {
+                fire.on = true;
+                if (float size = 0; ls >> size) fire.size = std::max(size, 0.05f);
+                g_reimaginedFire = fire;
+            }
             continue;
         }
         if ((word != "move" && word != "shift") || !(ls >> m.pos[0] >> m.pos[1] >> m.pos[2])) continue;
@@ -2717,6 +2736,72 @@ std::string WhereText() {
 bool BlocksInput() noexcept { return (g_open && g_focused) || g_cam.on; }
 
 // RwCameraBeginUpdate replacement hook (see FreeCam): the main camera's frame gets the free camera pose.
+namespace {
+// Scooby's position the frame before (the campfire's rocks stop him from the side he came from).
+struct CampfireStep {
+    uint32_t scene = 0;
+    bool known = false;
+    float x = 0, z = 0;
+};
+CampfireStep g_campfireStep;
+}  // namespace
+
+// Reimagined's campfire (the light file's "fire", drawn by aurora: campfire_mesh in scene_stage.cpp). Its rocks ring the
+// fire 1.3 sizes out and reach about 0.35 sizes either side and 0.45 sizes up; with Scooby's own radius they are a band
+// he can't walk into: below their top he's put back on the side he came from (onto them from a jump: the nearer side).
+// Inside, the logs' 0.68 sizes plus a little: the flames hurt him through the game's own hurt (0x8005A310, as a monster's
+// touch; it ignores hits while he's still recovering from the last), up to just over the flame's height.
+void UpdateCampfire(uint32_t camera, CpuContext* ctx) {
+    constexpr float kScoobyRadius = 0.22f;
+    const ReimaginedFire& fire = g_reimaginedFire;
+    const uint32_t scene = CurrentScenePtr();
+    if (scene != g_campfireStep.scene) g_campfireStep = {.scene = scene};
+    if (camera != Read32Or0(kMainCameraPtr)) return;
+    const uint32_t frame = Read32Or0(kPlayerFramePtr);
+    if (!fire.on || aurora_get_reimagined() != 1 || !InPlay() || CutscenePlaying() || !Read32Or0(kPlayerControl) ||
+        !IsGuestPtr(frame)) {
+        g_campfireStep.known = false;
+        return;
+    }
+    float x = ReadF(frame + 0x30), z = ReadF(frame + 0x38);
+    const float y = ReadF(frame + 0x34);
+    const float s = fire.size;
+    const float reach = 0.35f * s + kScoobyRadius;
+    const float inner = 1.3f * s - reach, outer = 1.3f * s + reach;
+    float dx = x - fire.x, dz = z - fire.z;
+    float d = std::sqrt(dx * dx + dz * dz);
+    if (y < fire.y + 0.45f * s && d > inner && d < outer && d > 1e-4f) {
+        bool inside = d - inner < outer - d;
+        if (g_campfireStep.known) {
+            const float px = g_campfireStep.x - fire.x, pz = g_campfireStep.z - fire.z;
+            const float pd = std::sqrt(px * px + pz * pz);
+            if (pd <= inner + 1e-3f) inside = true;
+            else if (pd >= outer - 1e-3f) inside = false;
+        }
+        const float r = inside ? inner : outer;
+        x = fire.x + dx / d * r;
+        z = fire.z + dz / d * r;
+        d = r;
+        const uint32_t holder = Read32Or0(kPlayerModelPtr);
+        const uint32_t model = IsGuestPtr(holder) ? Read32Or0(holder + 0x20) : 0;
+        for (const uint32_t m : {frame, model}) {
+            if (!IsGuestPtr(m)) continue;
+            WriteF(m + 0x30, x);
+            WriteF(m + 0x38, z);
+        }
+        WriteF(frame + 0x80, x);  // the previous position too, so the game's own step starts from here
+        WriteF(frame + 0x88, z);
+    }
+    g_campfireStep = {.scene = scene, .known = true, .x = x, .z = z};
+    if (d < 0.68f * s + 0.15f && y < fire.y + 1.1f * s) {
+        CpuContext call = *ctx;
+        CpuContextScope scope(&call);
+        call.gpr[3] = 0;
+        call.gpr[4] = 1;
+        func_8005A310(&call);
+    }
+}
+
 void ApplyFreecam(uint32_t camera, CpuContext* ctx) {
     if (!g_cam.on || camera != Read32Or0(kMainCameraPtr)) return;
     // A scene change (travel, a door, a warp) turns the free camera off: its pose belongs to the old scene.
@@ -2869,6 +2954,7 @@ PPC_NATIVE_OVERRIDE_VOID(80045A3C, No100f_DevmenuConditionalEvent, (CpuContext* 
 // can replace the main camera's frame first.
 extern "C" void No100f_DevmenuCameraBeginUpdate(CpuContext* ctx) {
     const uint32_t camera = ctx->gpr[3];
+    no100f_devmenu::UpdateCampfire(camera, ctx);
     no100f_devmenu::ApplyFreecam(camera, ctx);
     InvokeIndirectCpu(Memory::Read32(camera + 0x18), ctx);
 }

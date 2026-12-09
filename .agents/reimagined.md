@@ -105,7 +105,7 @@ is -1. `NO100F_REIMAGINED` (or the older `NO100F_RELIGHT`) overrides that for ev
 | `moontex KEY [FILE]` | The moon's picture: a texture name looked up like the game's (a pack wins); FILE = a disc level file whose textures are searched too (runtime) |
 | `stars DENSITY` | 0 to about 0.1 |
 | `mountains LOW_DEG HIGH_DEG R G B` | Ridges round the horizon between those heights. `mountains 0`: none (a level whose own scenery closes the horizon) |
-| `fire X Y Z [SIZE [INTENSITY]]` | Campfire on the ground there (SIZE = scorch radius, default 0.6) |
+| `fire X Y Z [SIZE [INTENSITY]]` | Campfire on the ground there (SIZE = scorch radius, default 0.6). The runtime reads it too (`UpdateCampfire` in `no100f_devmenu.cpp`, every game while Reimagined is on): the rock ring stops Scooby unless he jumps over it, and the flames hurt him through the game's own hurt (0x8005A310), which honours god mode and its own recovery time, so standing in the fire keeps hurting him |
 | `beacon X Y Z [PERIOD [LENGTH [R G B]]]` | A lighthouse lamp there: a beam turning once per PERIOD s (default 6, negative the other way), seen in the air LENGTH units (default 60), lighting what it sweeps over (past the `far` fade too), a light in the lamp room. Drawn in the campfire's added-light pass |
 | `firemask 0/1` | The flame core into the depth buffer (default 1) |
 | `lamp X GROUND_Y Z` | A post-top lamp standing there (4.1 units tall unless `lampheight`; its light sits in the globe) |
