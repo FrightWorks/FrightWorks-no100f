@@ -590,6 +590,8 @@ struct ShaderConfig {
   // Reimagined: the emissive replay's colour (0-255 each; all 0: the draw's own colour), at the draw's brightness.
   u8 emissiveTint[3]{};
   u8 normalOut = 0; // Reimagined: the normal replay of a relit draw (its interpolated view-space normal, no colour)
+  u8 glass = 0;     // Reimagined "glass KEY": its pale texels' alpha lowered (clear glass) before the alpha test
+  u8 _glassPad[3]{}; // keeps zTexture aligned without implicit padding (the config is hashed as bytes)
   u32 zTexture = 0; // bias[0:23], format[24:25], op[26:27]; 0 disables shader depth output.
   std::array<AttrConfig, MaxVtxAttr> attrs;
   std::array<TevSwap, MaxTevSwap> tevSwapTable;

@@ -102,6 +102,7 @@ unsigned relight_generation() noexcept { return 0; }
 bool is_unlit_texture(const std::string&) noexcept { return false; }
 bool is_hidden_texture(const std::string&) noexcept { return false; }
 bool is_opaque_texture(const std::string&) noexcept { return false; }
+bool is_glass_texture(const std::string&) noexcept { return false; }
 bool is_spin_texture(const std::string&) noexcept { return false; }
 bool spin_angle(const float*, float, float, float&) noexcept { return false; }
 bool finding_texture() noexcept { return false; }

@@ -48,6 +48,8 @@ spin tex1_128x128_eb148b4e961bb6c5_14
 emissive tex1_64x64_6ada02c5c5bf3c0d_14 0.2 1.0
 # the clue magnifying glasses glow purple the same way (R G B: the glow's colour)
 emissive tex1_256x256_96e481791e6e3ba3_d4bd82352ce0569e_9 0.1 1.0 0.7 0.3 1.0
+# and their lens is clear glass
+glass tex1_256x256_96e481791e6e3ba3_d4bd82352ce0569e_9
 # the pickups' glow sprite (tinted per pickup: yellow round the sandwiches, purple round the clue glasses)
 hide tex1_32x32_f88f03b76eb01a39_6
 

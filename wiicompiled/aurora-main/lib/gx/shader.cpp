@@ -1755,6 +1755,17 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
         info.matrixLayout.postexCount);
   }
   fragmentFn += "\n    prev = tev_overflow_vec4f(prev);";
+  // Reimagined (ShaderConfig.glass): clear glass. Its pale texels (lowest channel over about 0.79: the magnifying glass's
+  // lens, 0.81, and its highlight, 0.87; the rim below 0.71 and the handle stay solid) mostly see-through, the highlight
+  // less so. All below the cut-out split (127), so the lens is drawn in the fringe pass: blended over the scene behind
+  // it, writing no depth.
+  if (config.glass != 0) {
+    fragmentFn += "\n    {"
+                  "\n        let glassMin = min(prev.r, min(prev.g, prev.b));"
+                  "\n        let glassAlpha = mix(0.12, 0.42, smoothstep(0.83, 0.86, glassMin));"
+                  "\n        prev = vec4f(prev.rgb, prev.a * mix(1.0, glassAlpha, smoothstep(0.73, 0.79, glassMin)));"
+                  "\n    }";
+  }
   if (config.alphaCompare) {
     const auto comp0 = alpha_compare(config.alphaCompare.comp0, config.alphaCompare.ref0);
     const auto comp1 = alpha_compare(config.alphaCompare.comp1, config.alphaCompare.ref1);

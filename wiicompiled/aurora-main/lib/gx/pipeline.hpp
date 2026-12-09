@@ -40,9 +40,9 @@ struct DrawData {
   gfx::PipelineRef normalPipeline{};
 };
 
-constexpr uint32_t GXPipelineConfigVersion = 26;  // 21: ShaderConfig.relight (relighting experiment); 22: deblue;
+constexpr uint32_t GXPipelineConfigVersion = 27;  // 21: ShaderConfig.relight (relighting experiment); 22: deblue;
                                                   // 23: ShaderConfig.emissive; 24: emissiveTint; 25: emissiveWarm;
-                                                  // 26: normalOut
+                                                  // 26: normalOut; 27: glass
 
 constexpr GXFogType effective_pipeline_fog_type(GXFogType fogType, GXZTexOp zTextureOp,
                                                 bool zCompLocBeforeTex, GXBlendMode blendMode,

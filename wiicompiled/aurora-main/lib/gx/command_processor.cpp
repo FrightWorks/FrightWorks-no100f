@@ -2293,9 +2293,12 @@ enum class PipelineVariant : u8 { Game, CutoutSolid, CutoutFringe };
 // `unlit`: relighting experiment, a draw of one of the light file's unlit textures (the sky band, painted backdrops):
 // it keeps its baked colours and writes no depth, so the stage leaves its pixels as drawn and it casts no shadow.
 // `opaque`: Reimagined, a draw of one of the file's opaque textures: drawn without blending (no fading).
+// `glass`: Reimagined, a draw of one of the file's glass textures (ShaderConfig.glass): its solid pass keeps alpha over
+// the cut-out split (a game draw with no alpha test gets one), its fringe the clear texels.
 static const CachedPipelineState& resolve_pipeline_state(GXPrimitive prim, GXVtxFmt fmt,
                                                          PipelineVariant variant = PipelineVariant::Game,
-                                                         bool unlit = false, bool opaque = false) {
+                                                         bool unlit = false, bool opaque = false,
+                                                         bool glass = false) {
   struct Memo {
     const CachedPipelineState* state = nullptr;
     u32 generation = 0;
@@ -2304,8 +2307,8 @@ static const CachedPipelineState& resolve_pipeline_state(GXPrimitive prim, GXVtx
     GXVtxFmt fmt = static_cast<GXVtxFmt>(0);
     unsigned relightGeneration = 0;
   };
-  static Memo memos[12]{};
-  Memo& memo = memos[static_cast<u8>(variant) + (unlit ? 3 : 0) + (opaque ? 6 : 0)];
+  static Memo memos[24]{};
+  Memo& memo = memos[static_cast<u8>(variant) + (unlit ? 3 : 0) + (opaque ? 6 : 0) + (glass ? 12 : 0)];
 
   const u32 sampleCount = gfx::get_sample_count();
   const u32 generation = g_gxState.pipelineStateGeneration;
@@ -2328,6 +2331,13 @@ static const CachedPipelineState& resolve_pipeline_state(GXPrimitive prim, GXVtx
   }
   if (opaque) {
     config.blendMode = GX_BM_NONE;
+  }
+  if (glass && config.shaderConfig.relight) {
+    config.shaderConfig.glass = 1;
+    if (variant == PipelineVariant::CutoutSolid && !config.shaderConfig.alphaCompare) {
+      config.shaderConfig.alphaCompare =
+          AlphaCompare{.comp0 = GX_GREATER, .ref0 = 127, .op = GX_AOP_AND, .comp1 = GX_ALWAYS, .ref1 = 0};
+    }
   }
   // cached_pipeline_state hands back a reference into a fixed direct-mapped table, so the address stays valid; the entry it points at can only be rewritten by another call to that function, and every such call goes through this miss path and replaces the memo in the same breath.
   const CachedPipelineState& state = cached_pipeline_state(config);
@@ -2757,6 +2767,13 @@ static void probe_note_vertices(GXVtxFmt fmt, const u8* verts, u32 count, u32 vt
 }
 
 static bool samples_listed_texture(const ShaderInfo& info, bool (*listed)(const std::string&) noexcept) noexcept;
+// Reimagined: the last relit draw's position matrix and whether it glows (an emissive texture), so a glowing texture
+// drawn as a part of a bigger model is told from a model of its own.
+static struct {
+  Mat3x4<float> position{};
+  bool glows = false;
+  bool valid = false;
+} s_lastRelitDraw;
 // Dev tool ("lampfind", scene_stage): a draw with the texture being looked for passes its positions on in view space.
 static void find_note_vertices(GXPrimitive prim, GXVtxFmt fmt, const u8* verts, u32 count, u32 vtxSize, bool be) {
   if (!gfx::scene_stage::finding_texture()) return;
@@ -3491,6 +3508,7 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
   log_lighting_probe(pipelineStatePtr->shaderInfo, prim, vtxCount);
   bool unlit = false;
   bool opaque = false;
+  bool glass = false;
   bool spin = false;
   u8 emissive = 0;
   u8 halo = 0;
@@ -3508,6 +3526,11 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
     if (unlit || opaque) {
       pipelineStatePtr = &resolve_pipeline_state(prim, fmt, PipelineVariant::Game, unlit, opaque);
     }
+    // "glass KEY": a relit blended draw (source alpha over the scene) of a glass texture is drawn as a cut-out in two
+    // passes, its clear texels (ShaderConfig.glass) as the fringe: blended over what is behind it, writing no depth.
+    glass = !unlit && !opaque && pipelineStatePtr->shaderInfo.relight && g_gxState.blendMode == GX_BM_BLEND &&
+            g_gxState.blendFacSrc == GX_BL_SRCALPHA && g_gxState.blendFacDst == GX_BL_INVSRCALPHA &&
+            samples_listed_texture(pipelineStatePtr->shaderInfo, gfx::scene_stage::is_glass_texture);
     if (!unlit && pipelineStatePtr->shaderInfo.relight) {
       for (u32 i = 0; i < MaxTextures; ++i) {
         const auto& bind = g_gxState.textures[i];
@@ -3519,20 +3542,31 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
           warmGlow = warmGlow || gfx::scene_stage::is_warm_glow_texture(bind.ref->debugKey);
         }
       }
+      // A glowing texture glows on a model of its own, not as a part of a bigger one: a draw right after one on the same
+      // position matrix with no glow (h002's hint pickups glow; the same magnifying glass in Scooby's paw, his idle
+      // animation, is drawn right after his body on his matrix and doesn't).
+      const auto& position = g_gxState.pnMtx[g_gxState.currentPnMtx].pos;
+      const bool partOfModel = s_lastRelitDraw.valid && !s_lastRelitDraw.glows &&
+                               std::memcmp(&s_lastRelitDraw.position, &position, sizeof(position)) == 0;
+      s_lastRelitDraw = {.position = position, .glows = emissive != 0 || halo != 0, .valid = true};
+      if (partOfModel) {
+        emissive = 0;
+        halo = 0;
+      }
     }
   }
   // Only the resolved textures tell whether an HD replacement is drawn. The cut-out variants change the alpha test and
   // depth write only, so the textures, bind groups and uniforms are the same for every pass.
   // The fringe pass's pipeline is copied out at once: a later resolve can rewrite the cache slot it lives in.
   std::optional<std::pair<decltype(pipelineStatePtr->ref), decltype(pipelineStatePtr->dstAlpha)>> fringe;
-  switch (cutout_passes(pipelineStatePtr->shaderInfo)) {
+  switch (glass ? CutoutPasses::TwoPass : cutout_passes(pipelineStatePtr->shaderInfo)) {
   case CutoutPasses::Cut:
     pipelineStatePtr = &resolve_pipeline_state(prim, fmt, PipelineVariant::CutoutSolid, unlit, opaque);
     break;
   case CutoutPasses::TwoPass: {
-    const auto& fringeState = resolve_pipeline_state(prim, fmt, PipelineVariant::CutoutFringe, unlit, opaque);
+    const auto& fringeState = resolve_pipeline_state(prim, fmt, PipelineVariant::CutoutFringe, unlit, opaque, glass);
     fringe.emplace(fringeState.ref, fringeState.dstAlpha);
-    pipelineStatePtr = &resolve_pipeline_state(prim, fmt, PipelineVariant::CutoutSolid, unlit, opaque);
+    pipelineStatePtr = &resolve_pipeline_state(prim, fmt, PipelineVariant::CutoutSolid, unlit, opaque, glass);
     break;
   }
   default:
@@ -3706,6 +3740,12 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
     // miss the merged geometry.
     draw.pipeline = fringe->first;
     draw.dstAlpha = fringe->second;
+    if (glass) {
+      // Clear glass: its lens neither glows nor gives the stage a normal (the solid pass does that for the rest).
+      draw.emissive = false;
+      draw.halo = false;
+      draw.normals = false;
+    }
     gfx::push_deferred_draw_command(draw);
     g_gxState.stateDirty = true;
   } else {

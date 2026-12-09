@@ -77,6 +77,8 @@ Camera g_camera;
 //   unlit KEY                    (a texture drawn as the game draws it: the sky band, painted backdrops)
 //   hide KEY                     (a texture not drawn at all: the game's painted shadow decals)
 //   opaque KEY                   (a texture drawn solid, never blended: trees the game fades near the camera)
+//   glass KEY                    (a texture with clear glass: its pale texels (lowest channel over 0.79) see-through,
+//                                 drawn blended after the solid scene; the hint pickups' magnifying-glass lens)
 //   emissive KEY STRENGTH [HALO [R G B]] (a texture that glows: lit as usual, then STRENGTH (0..1) of its own colour
 //                                 added; with HALO (0..1), that share also makes a thin halo round it (needs the bloom
 //                                 on); with R G B (0..1), both glow in that colour at the texture's brightness)
@@ -211,6 +213,7 @@ struct RelightScene {
   std::unordered_set<std::string> unlit;
   std::unordered_set<std::string> hidden;
   std::unordered_set<std::string> opaque;
+  std::unordered_set<std::string> glass;  // "glass KEY"
   std::unordered_map<std::string, std::array<float, 5>> emissive;  // "emissive KEY STRENGTH [HALO [R G B]]"
   std::unordered_set<std::string> warmGlow;                        // "warmglow KEY"
   std::unordered_set<std::string> spin;
@@ -421,6 +424,9 @@ bool read_relight_file(const char* path, RelightScene& s) {
         s.spin.emplace(key);
       } else if (w == "opaque" && std::sscanf(line, "%15s %127s", word, key) == 2) {
         s.opaque.emplace(key);
+        continue;
+      } else if (w == "glass" && std::sscanf(line, "%15s %127s", word, key) == 2) {
+        s.glass.emplace(key);
         continue;
       }
       if (w == "ambient" && n >= 4) {
@@ -2014,6 +2020,10 @@ std::string found_posts_report() noexcept {
 bool is_opaque_texture(const std::string& key) noexcept {
   const auto& opaque = relight_scene().opaque;
   return !key.empty() && opaque.contains(key);
+}
+bool is_glass_texture(const std::string& key) noexcept {
+  const auto& glass = relight_scene().glass;
+  return !key.empty() && glass.contains(key);
 }
 
 bool wanted() noexcept {
