@@ -1432,7 +1432,24 @@ static void end_batch_impl(const wgpu::CommandEncoder& cmd, bool advanceFrame) {
   if (advanceFrame) {
     if (scene_stage::wanted())
       flush_deferred_draws(); // as in resolve_pass
+    // The stage's view, interpolated at the seal as the in-between images draw it: each image is relit with its own
+    // camera (scene_stage::image_camera), or its positions would be off by the camera's move between frames.
+    const scene_stage::Camera* stageCamera = nullptr;
+    for (const auto& pass : g_renderPasses) {
+      if (pass.sceneStageBefore && pass.sceneCamera.hasView) stageCamera = &pass.sceneCamera;
+    }
+    gx::note_stage_view(stageCamera != nullptr ? &stageCamera->view : nullptr);
     gx::finalize_frame_interpolation();
+    if (stageCamera != nullptr) {
+      std::array<std::array<float, 12>, gx::MaxInterpolatedFrames> views{};
+      const uint32_t mask = gx::stage_image_views(views);
+      static_assert(gx::MaxInterpolatedFrames <= scene_stage::Camera::kMaxImageViews);
+      for (auto& pass : g_renderPasses) {
+        if (!pass.sceneCamera.hasView || pass.sceneCamera.view != stageCamera->view) continue;
+        std::copy(views.begin(), views.end(), pass.sceneCamera.imageView.begin());
+        pass.sceneCamera.imageViews = mask;
+      }
+    }
   } else {
     // Mid-frame batch split: the staging buffer is about to be unmapped and rotated, so pending
     // interpolation tasks pointing into it would dangle. Tie the clear to the rotation itself.
@@ -1953,6 +1970,23 @@ static void encode_lamp_shadows(const wgpu::CommandEncoder& cmd, const std::vect
 static void render_impl(std::vector<RenderPass>& renderPasses, wgpu::CommandEncoder& cmd, int32_t interpolatedFrame,
                         bool finalize, DebugFrameData& debugFrame, const depth_peek::FrameMapping& depthMapping) {
   ZoneScoped;
+  // An in-between image is relit with its own camera (scene_stage::image_camera): its draws use the interpolated one.
+  // The frame's own cameras go back afterwards, for the next image.
+  struct ImageCameras {
+    std::vector<RenderPass>& passes;
+    std::vector<std::pair<size_t, scene_stage::Camera>> frame;
+    ~ImageCameras() {
+      for (auto& [index, camera] : frame) passes[index].sceneCamera = camera;
+    }
+  } imageCameras{renderPasses, {}};
+  if (interpolatedFrame >= 0) {
+    for (size_t i = 0; i < renderPasses.size(); ++i) {
+      auto& camera = renderPasses[i].sceneCamera;
+      if (!camera.hasView || !(camera.imageViews & (1u << interpolatedFrame))) continue;
+      imageCameras.frame.emplace_back(i, camera);
+      camera = scene_stage::image_camera(camera, interpolatedFrame);
+    }
+  }
   // Palette conversions, MSAA resolves and EFB copies depend on sealed frame state, not on the
   // interpolation weight. Replay slots are rendered before the native frame, so the first slot encodes
   // them too: otherwise every slot sampled the previous frame's (HUD, icons and screen effects flickered).

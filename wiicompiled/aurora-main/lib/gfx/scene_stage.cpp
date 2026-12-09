@@ -3671,7 +3671,49 @@ const Camera& camera() noexcept {
     }
   }
   g_camera.moonTexture = relighting() && scene.hasSky ? s_moon : TextureHandle{};
+  g_camera.imageViews = 0;  // set on the passes' copies at the seal
   return g_camera;
+}
+
+Camera image_camera(const Camera& camera, int32_t image) noexcept {
+  if (image < 0 || image >= static_cast<int32_t>(Camera::kMaxImageViews) || !camera.hasView ||
+      !(camera.imageViews & (1u << image))) {
+    return camera;
+  }
+  const auto& v = camera.view;
+  const auto& w = camera.imageView[image];
+  // The image's view space to the frame's: view x inverse(image view), both affine (rows of a 3x4).
+  const float a = w[0], b = w[1], c = w[2], d = w[4], e = w[5], f = w[6], g = w[8], h = w[9], i = w[10];
+  const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  if (!std::isfinite(det) || std::fabs(det) < 1e-12f) return camera;
+  const float r = 1.f / det;
+  const std::array<float, 9> inv3{(e * i - f * h) * r, (c * h - b * i) * r, (b * f - c * e) * r,
+                                   (f * g - d * i) * r, (a * i - c * g) * r, (c * d - a * f) * r,
+                                   (d * h - e * g) * r, (b * g - a * h) * r, (a * e - b * d) * r};
+  std::array<float, 16> inverse{};  // inverse(image view), rows of a 4x4
+  for (int row = 0; row < 3; ++row) {
+    for (int col = 0; col < 3; ++col) inverse[row * 4 + col] = inv3[row * 3 + col];
+    inverse[row * 4 + 3] = -(inv3[row * 3] * w[3] + inv3[row * 3 + 1] * w[7] + inv3[row * 3 + 2] * w[11]);
+  }
+  inverse[15] = 1.f;
+  std::array<float, 16> toFrame{};  // view x inverse
+  for (int row = 0; row < 3; ++row)
+    for (int col = 0; col < 4; ++col)
+      toFrame[row * 4 + col] = v[row * 4] * inverse[col] + v[row * 4 + 1] * inverse[4 + col] +
+                               v[row * 4 + 2] * inverse[8 + col] + (col == 3 ? v[row * 4 + 3] : 0.f);
+  toFrame[15] = 1.f;
+  const auto times = [&](const std::array<float, 16>& m) {
+    std::array<float, 16> out{};
+    for (int row = 0; row < 4; ++row)
+      for (int col = 0; col < 4; ++col)
+        for (int k = 0; k < 4; ++k) out[row * 4 + col] += m[row * 4 + k] * toFrame[k * 4 + col];
+    return out;
+  };
+  Camera out = camera;
+  out.view = w;
+  if (out.hasShadow) out.shadow = times(camera.shadow);
+  for (uint32_t k = 0; k < camera.lampShadowCount; ++k) out.lampShadow[k] = times(camera.lampShadow[k]);
+  return out;
 }
 
 void encode(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& color, const wgpu::TextureView& depth,

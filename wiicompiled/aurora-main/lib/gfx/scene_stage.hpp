@@ -68,11 +68,20 @@ struct Camera {
   std::array<std::array<float, 16>, 4> lampShadow{};
   // Reimagined sky: the file's moon texture ("moontex KEY"), found at the capture (texture packs can replace it).
   TextureHandle moonTexture;
+  // Frame interpolation: in-between image i's view (view's draws, interpolated as that image draws them), when bit i
+  // of imageViews is set. Set at the seal; image_camera makes that image's camera from it.
+  static constexpr uint32_t kMaxImageViews = 3;
+  std::array<std::array<float, 12>, kMaxImageViews> imageView{};
+  uint32_t imageViews = 0;
 };
 void note_camera(const Mat4x4<float>& projection, const webgpu::Viewport& viewport) noexcept;
 // A solid perspective draw's position matrix (12 floats, rows of a 3x4): a vote for the view matrix.
 void note_world_matrix(const float* matrix, float projX, float projY) noexcept;
 const Camera& camera() noexcept;
+// In-between image `image`'s camera: the image's own view (its draws were drawn with the interpolated camera), and the
+// shadow maps' matrices taking that view's space to the maps' (the maps hold the frame's world: they are drawn from
+// the frame's own matrices). The camera itself for the frame's own image (image < 0) or an image with no view.
+Camera image_camera(const Camera& camera, int32_t image) noexcept;
 
 // Relighting experiment (NO100F_RELIGHT=<light file>): solid perspective draws lose their baked vertex colours
 // (shader.cpp) and the stage lights the solid scene from the file's ambient, moon and point lights (world space).

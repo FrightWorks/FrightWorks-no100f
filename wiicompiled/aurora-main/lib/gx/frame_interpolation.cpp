@@ -21,6 +21,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace aurora {
@@ -265,6 +266,12 @@ uint32_t s_perspectiveCandidates = 0;
 uint32_t s_perspectiveMatchable = 0;
 uint32_t s_perspectiveMatches = 0;
 std::vector<PendingUniformInterpolation> s_pendingUniformInterpolations;
+// The scene stage's view for the next seal (note_stage_view), and each in-between image's interpolation of it.
+std::array<float, 12> s_stageView{};
+bool s_hasStageView = false;
+std::array<std::array<float, 12>, MaxInterpolatedFrames> s_stageImageViews{};
+uint32_t s_stageImageViewMask = 0;
+static_assert(sizeof(Mat3x4<float>) == sizeof(std::array<float, 12>), "a view is a 3x4 of floats");
 
 // Motion vectors: a draw's previous-transform block, rewritten with last frame's matrices at seal.
 struct PendingMotionUniform {
@@ -1329,6 +1336,8 @@ void finalize_frame_interpolation() noexcept {
   // end-frame state, while a ratio gate flapped the whole output cadence instead.
   const bool eligible = frame_interpolation_fps() != 0;
   const float frameStepSeconds = eligible ? seal_frame_step_seconds() : kDefaultFrameStepSeconds;
+  s_stageImageViewMask = 0;
+  const bool hasStageView = std::exchange(s_hasStageView, false);
   // A frame reported late seals without inserted slots, so the encode phase renders
   // the native frame only. Its transforms still seed the next frame's matching.
   if (s_dropInterpolationAtSeal.exchange(false, std::memory_order_acq_rel)) {
@@ -2047,6 +2056,29 @@ void finalize_frame_interpolation() noexcept {
           s_pendingUniformInterpolations.size(),
           [&](size_t index) { interpolatePendingUniform(s_pendingUniformInterpolations[index]); });
     }
+    // The scene stage's view as each in-between image draws it: from the first draw on that matrix with a partner,
+    // interpolated the same way (scene_stage::image_camera; the stage relights each image with its own camera).
+    if (hasStageView) {
+      for (const auto& task : s_pendingUniformInterpolations) {
+        if (task.indexedMatrices || task.currentTransformIndex >= s_currentFrameTransforms.size() ||
+            task.numerator == 0 || task.numerator > MaxInterpolatedFrames) {
+          continue;
+        }
+        const uint32_t image = task.numerator - 1;
+        const size_t pairOffset = preparedTransforms[task.currentTransformIndex].nonIndexedPairOffset;
+        const auto& current = s_currentFrameTransforms[task.currentTransformIndex].transform;
+        if ((s_stageImageViewMask & (1u << image)) != 0 || pairOffset == kNoPreparedPair ||
+            std::memcmp(&current.position, s_stageView.data(), sizeof(s_stageView)) != 0) {
+          continue;
+        }
+        Mat3x4<float> interpolated{};
+        evaluate_affine_pair(preparedPairs[pairOffset], static_cast<float>(task.numerator) /
+                                                            static_cast<float>(task.denominator),
+                             interpolated);
+        std::memcpy(s_stageImageViews[image].data(), &interpolated, sizeof(s_stageImageViews[image]));
+        s_stageImageViewMask |= 1u << image;
+      }
+    }
   }
   s_pendingMotionUniforms.clear();
   flag_motion_hud();
@@ -2073,6 +2105,16 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
   diagnostics.framesReplayUnsafe = s_diagFramesReplayUnsafe.load(std::memory_order_relaxed);
   diagnostics.slotReductions = s_diagSlotReductions.load(std::memory_order_relaxed);
   diagnostics.lateSealDrops = s_diagLateSealDrops.load(std::memory_order_relaxed);
+}
+
+void note_stage_view(const std::array<float, 12>* view) noexcept {
+  s_hasStageView = view != nullptr;
+  if (view != nullptr) s_stageView = *view;
+}
+
+uint32_t stage_image_views(std::array<std::array<float, 12>, MaxInterpolatedFrames>& views) noexcept {
+  views = s_stageImageViews;
+  return s_stageImageViewMask;
 }
 
 bool has_interpolated_frame() noexcept {

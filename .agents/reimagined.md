@@ -208,6 +208,11 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
 - The scene stage replays the solid passes for every shadow map; a new draw type that should cast shadows needs its
   own shadow pass (see `encode_props_shadow`).
 - Light file changes don't need a rebuild; shader and C++ changes do.
+- Frame interpolation: an in-between image's draws use the interpolated camera, so the stage relights it with that
+  image's own camera (`scene_stage::image_camera`, from the view interpolated at the seal), the shadow maps' matrices
+  taken from its view space. With the frame's camera, positions were off by the camera's move (0.11 units in a jump),
+  over the lamp maps' 0.05 bias: lamp pools went dark in every in-between image while the camera rose or fell (h002,
+  Scooby jumping). F3 videos hold only the frame's own images, so check such things in the window.
 - Never commit game data: texture keys and coordinates are fine; pictures, models or disc files are not
   (`tools/check-assets.py`).
 

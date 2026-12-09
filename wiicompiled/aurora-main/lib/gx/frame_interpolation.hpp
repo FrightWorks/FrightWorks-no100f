@@ -80,6 +80,11 @@ void begin_frame_interpolation() noexcept;
 void finalize_frame_interpolation() noexcept;
 // Fills the observability snapshot behind aurora_get_frame_interpolation_diagnostics.
 void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& diagnostics) noexcept;
+// The scene stage's view matrix (rows of a 3x4) for the next seal, or nullptr for none: the seal interpolates it as
+// the in-between images draw it (from the first draw on that matrix that has a partner). Reset by each seal.
+void note_stage_view(const std::array<float, 12>* view) noexcept;
+// After the seal: in-between image i's interpolation of that view in views[i], for each bit i set in the result.
+uint32_t stage_image_views(std::array<std::array<float, 12>, MaxInterpolatedFrames>& views) noexcept;
 bool has_interpolated_frame() noexcept;
 uint32_t interpolated_frame_count() noexcept;
 void mark_frame_interpolation_replay_unsafe() noexcept;
