@@ -1,6 +1,7 @@
-"""Builds h002's ground cover, grass tufts and piles of fallen leaves, and stands them round the playground. It uses
-numbers only: no original model, texture or picture of the game's is read. The ground heights come from the level's
-own geometry (vertex positions and material names in h002.HIP), as the lamps' places did.
+"""Builds the hubs' ground cover, grass tufts, piles of fallen leaves and small stone piles, and stands them round
+h002's playground and h001's manor grounds. It uses numbers only: no original model, texture or picture of the game's
+is read. The ground heights come from each level's own geometry (vertex positions and material names in its HIP), as
+the lamps' places did. The models are shared; each level gets its own block of `model` lines.
 
 Models (game axes: y up, the foot at the origin; "v x y z r g b", "vt u v", "texture PNG", "f a b c" / "f a/a b/b c/c"):
 - grass_clump_a ... f: four to seven tufts spread over about a metre. A tuft is 14 to 40 blades, each a curved,
@@ -18,7 +19,8 @@ Models (game axes: y up, the foot at the origin; "v x y z r g b", "vt u v", "tex
   each), light warm grey with a darker midrib, side veins and edge, transparent around the leaf; the vertex colours
   give each leaf its colour.
 
-Placement (between the "# --- ground cover" markers at the end of reimagined/h002.txt, rewritten on every run):
+Placement (between the "# --- ground cover" markers at the end of reimagined/<level>.txt, rewritten on every run;
+the settings that differ per level are in LEVELS). h002:
 - Ground: the top-facing triangles of h002's lawn, grass and paths (the rink, sandbox, pipe and benches count as cover
   over them). A spot must have lawn, grass or path on top under it and
   round it, so nothing lands on the ice rink, the sandbox, the slide pipe or off the edge.
@@ -29,9 +31,17 @@ Placement (between the "# --- ground cover" markers at the end of reimagined/h00
   which the relight turns into blue blobs, are hidden too, and a stone pile stands on each one. More clumps gather where grass grows long: along the fence and the path edges, round lamp posts, the rink's walls
   and the trees, with a few out on the open lawn. Leaf piles go on the fallen-leaf patches the level already paints
   (h002's g_leaves), along the inside of the fence and under the trees; loose leaves round them.
+h001, the same rules on its own ground:
+- Ground: the lawn (ogsh0000, oflg0002) and the stone paths (ofle0101, end_path02); the ocean, the low wall round the
+  front lawn, the rink, planters, hedges and benches count as cover. The lawn runs on past the cliffs, so only ground
+  within 12 of a path or 6 of a lamp counts as the grounds.
+- Its old tuft cards and pebble patches are the same as h002's, hidden the same way, with clumps and stone piles in
+  their places. More clumps along the paths' edges, the low wall, the picket fence by the gate, the lamps and the
+  trees. Leaf piles on its painted leaf patches (g_leaves, g_leaves2: one pile for each group of them), then along the
+  wall, the paths and under the trees.
 
 Run with any Python 3 that has numpy and Pillow, from the repo with its disc files in Disc/:
-    python tools/models/make_ground_cover.py
+    python tools/models/make_ground_cover.py [h001] [h002]      (no level named: both)
 The build is deterministic (seeded).
 """
 import os
@@ -44,7 +54,6 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "reimagined")
-LEVEL = os.path.join(OUT, "h002.txt")
 sys.path.insert(0, os.path.join(ROOT, "tools", "debug", "texhunt"))
 import gxtex  # noqa: E402  (RenderWare chunk and HIP asset readers)
 
@@ -401,16 +410,33 @@ def stone_pile(name, seed, radius, height, count, loose):
 
 # ---------------------------------------------------------------- placement
 
-GROUND = {"oflg0002", "ogsh0000", "mix_path01", "mix_path02", "end_path01", "end_path02"}
-LAWN = {"oflg0002", "ogsh0000"}
-PATH = {"mix_path01", "mix_path02", "end_path01", "end_path02"}
-COVER = {"icerink", "tar_sand", "pipe", "wood_4", "rink_side", "metal_dark", "ofle0101", "ople0602"}  # on top of the lawn
-BLOCKERS_SKIP = GROUND | {"icerink", "tar_sand", ""}
+LEVELS = {
+    "h002": dict(
+        ground={"oflg0002", "ogsh0000", "mix_path01", "mix_path02", "end_path01", "end_path02"},
+        lawn={"oflg0002", "ogsh0000"},
+        cover={"icerink", "tar_sand", "pipe", "wood_4", "rink_side", "metal_dark", "ofle0101", "ople0602"},
+        skip={"icerink", "tar_sand"},       # flat, low cover that isn't an obstacle
+        leaves=("g_leaves",), fence=("picket_fence",), walls=("rink_side",), paths=(),
+        bounds=([-32, -46], [46, 40]), grass=95, piles=20, seed=2026, trees=("cypress", "shrub", "rosebush"),
+        what="h002's lawn and paths"),
+    "h001": dict(
+        ground={"ogsh0000", "oflg0002", "ofle0101", "end_path02"},
+        lawn={"ogsh0000", "oflg0002"},
+        cover={"hub-ocean", "owah0001", "h001_rink", "ople0602", "otrh0009", "otrg0003", "otrg0001", "obbe0001",
+               "rosebush", "ofl00001", "otrh0002", "owmh0001", "owae0002"},
+        skip={"hub-ocean", "h001_rink"},
+        leaves=("g_leaves", "g_leaves2"), fence=("picket_fence",), walls=("owah0001",),
+        paths=("ofle0101", "end_path02"),
+        bounds=([-60, -30], [75, 50]), grass=280, piles=30, seed=2027,
+        trees=("cypress", "shrub", "rosebush", "forest_fir", "forest_snag"),
+        what="h001's lawn and paths round the manor"),
+}
+LV = LEVELS["h002"]        # the level being placed (main sets it)
 
 
-def level_triangles():
+def level_triangles(level):
     hips = [os.path.join(dp, f) for dp, dn, fn in os.walk(os.path.join(ROOT, "Disc", "DATA", "files"))
-            for f in fn if f.lower() == "h002.hip"]
+            for f in fn if f.lower() == level + ".hip"]
     data = open(hips[0], "rb").read()
     tris, mats = [], []
     for aid, typ, aoff, asz, aname in gxtex.hip_assets(data):
@@ -443,16 +469,33 @@ def level_triangles():
     return np.array(tris), np.array(mats)
 
 
+def merge(points, r):
+    """The points merged into one place per group (each within r of its group's first point), averaged."""
+    groups = []
+    for c in points:
+        for g in groups:
+            if np.hypot(c[0] - g[0][0], c[2] - g[0][2]) < r:
+                g.append(c)
+                break
+        else:
+            groups.append([c])
+    return [np.mean(g, 0) for g in groups]
+
+
 class Ground:
-    def __init__(self):
-        T, M = level_triangles()
+    def __init__(self, level):
+        T, M = level_triangles(level)
         n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
         up = n[:, 1] / np.maximum(np.linalg.norm(n, axis=1), 1e-9)
-        g = np.isin(M, list(GROUND | COVER)) & (np.abs(up) > 0.6)   # the rink, sandbox ... hide the lawn under them
+        g = np.isin(M, list(LV["ground"] | LV["cover"])) & (np.abs(up) > 0.6)   # the rink, sandbox ... hide the lawn
         self.T, self.M = T[g], M[g]
-        lv = T[M == "g_leaves"].mean(1)        # the painted patches: two triangles each, side by side
-        self.leaves = (lv[0::2] + lv[1::2]) / 2 if len(lv) >= 2 else np.zeros((0, 3))
-        blk = ~np.isin(M, list(BLOCKERS_SKIP)) & (M != "g_leaves") & (M != "owae0303") & (np.abs(up) < 0.6)
+        if level == "h002":
+            lv = T[M == "g_leaves"].mean(1)        # the painted patches: two triangles each, side by side
+            self.leaves = (lv[0::2] + lv[1::2]) / 2 if len(lv) >= 2 else np.zeros((0, 3))
+        else:                                       # one place for each group of painted patches
+            self.leaves = merge(T[np.isin(M, list(LV["leaves"]))].mean(1), 3.0)
+        skip = LV["ground"] | LV["skip"] | set(LV["leaves"]) | {"", "owae0303"}
+        blk = ~np.isin(M, list(skip)) & (np.abs(up) < 0.6)
         # blockers: points along the upright faces of the fence, benches, posts ... (their xz), near the ground
         bt = T[blk]
         low = bt[:, :, 1].min(1) < 1.0
@@ -461,19 +504,11 @@ class Ground:
         w /= w.sum(2, keepdims=True)
         self.block = np.einsum("tkv,tvc->tkc", w, bt).reshape(-1, 3)[:, [0, 2]]
         self.block = np.concatenate([self.block, bt.reshape(-1, 3)[:, [0, 2]]])
-        self.fence = np.concatenate([T[M == "picket_fence"].reshape(-1, 3)[:, [0, 2]]])
-        self.rink = T[M == "rink_side"].reshape(-1, 3)[:, [0, 2]]
+        self.fence = T[np.isin(M, list(LV["fence"]))].reshape(-1, 3)[:, [0, 2]]
+        self.rink = T[np.isin(M, list(LV["walls"]))].reshape(-1, 3)[:, [0, 2]]   # walls grass gathers along
+        self.paths = T[np.isin(M, list(LV["paths"]))].reshape(-1, 3)[:, [0, 2]]
         # the hidden pebble patches: one place per patch (its triangles' centres within 2.5 averaged)
-        pc = T[M == "odto2401"].mean(1)
-        groups = []
-        for c in pc:
-            for g in groups:
-                if np.hypot(c[0] - g[0][0], c[2] - g[0][2]) < 2.5:
-                    g.append(c)
-                    break
-            else:
-                groups.append([c])
-        self.pebbles = [np.mean(g, 0) for g in groups]
+        self.pebbles = merge(T[M == "odto2401"].mean(1), 2.5)
         # the old tuft cards: their triangles' centres, merged within 0.9 into one place each
         cc = T[M == "ogsh0002"].mean(1)
         self.cards = []
@@ -507,23 +542,24 @@ def dist(points, x, z):
 
 
 def level_props():
-    txt = open(LEVEL).read()
+    txt = open(LV["file"]).read()
     head = txt.split(BEGIN)[0]
     lamps = [(float(m[1]), float(m[3])) for m in re.finditer(r"^lamp (\S+) (\S+) (\S+)", head, re.M)]
     fire = [(float(m[1]), float(m[3])) for m in re.finditer(r"^fire (\S+) (\S+) (\S+)", head, re.M)]
     trees = []
     for m in re.finditer(r"^model (\S+) (\S+) (\S+) (\S+) (\S+)(?: (\S+))?", head, re.M):
-        if m[1].startswith(("cypress", "shrub", "rosebush")):
+        if m[1].startswith(LV["trees"]):
             trees.append((float(m[2]), float(m[4]), float(m[6] or 1)))
     return np.array(lamps), np.array(fire), np.array(trees)
 
 
 def place(ground):
-    rng = np.random.default_rng(2026)
+    rng = np.random.default_rng(LV["seed"])
     lamps, fire, trees = level_props()
     tree_xz = trees[:, :2] if len(trees) else np.zeros((0, 2))
 
-    def ok(x, z, clear=0.3, need=GROUND):
+    def ok(x, z, clear=0.3, need=None):
+        need = need or LV["ground"]
         y, m = ground.at(x, z)
         if y is None or m not in need:
             return None
@@ -538,10 +574,13 @@ def place(ground):
                 return None
         return y
 
-    # where the playground is: within 7 units of the fence, or inside it (lawn ringed by the fence)
-    fence_c = ground.fence.mean(0)
+    # where the playground is: within 7 units of the fence, or inside it (lawn ringed by the fence); in h001, the
+    # ground near the paths and lamps
+    fence_c = ground.fence.mean(0) if len(ground.fence) else np.zeros(2)
 
     def near_play(x, z):
+        if len(ground.paths):
+            return dist(ground.paths, x, z) < 12 or dist(lamps, x, z) < 6
         return dist(ground.fence, x, z) < 7 or np.hypot(x - fence_c[0], z - fence_c[1]) < 26
 
     lines = []
@@ -564,7 +603,7 @@ def place(ground):
         y, m = ground.at(x, z)
         picked.append((x, z, y if y is not None else y0))
     n_cards = len(picked)
-    cand = rng.uniform([-32, -46], [46, 40], (9000, 2))
+    cand = rng.uniform(*LV["bounds"], (9000 if not len(ground.paths) else 20000, 2))
     for x, z in cand:
         if not near_play(x, z):
             continue
@@ -572,16 +611,18 @@ def place(ground):
         dr, dt = dist(ground.rink, x, z), dist(tree_xz, x, z)
         w = 0.08
         w += 1.0 * (0.3 < df < 1.3) + 0.9 * (0.45 < dl < 1.3) + 0.8 * (dr < 1.2) + 0.6 * (dt < 2.5)
+        if len(ground.paths):
+            w += 0.8 * (0.5 < dist(ground.paths, x, z) < 1.4)    # along the paths' edges
         if rng.uniform() > w / 2.5:
             continue
         if any(np.hypot(x - px, z - pz) < 1.3 for px, pz, _ in picked) or by_stones(x, z, 1.1):
             continue
-        y = ok(x, z, need=LAWN)
+        y = ok(x, z, need=LV["lawn"])
         if y is None:
             continue
         # at a path's edge counts as an edge too
         picked.append((x, z, y))
-        if len(picked) >= n_cards + 95:
+        if len(picked) >= n_cards + LV["grass"]:
             break
     names = "abcdef"
     for x, z, y in picked:
@@ -595,14 +636,19 @@ def place(ground):
         y, m = ground.at(x, z)
         if y is not None:
             piles.append((x, z, y, "c"))      # the biggest pile, over the painted patch
-    cand = rng.uniform([-32, -46], [46, 40], (12000, 2))
+    cand = rng.uniform(*LV["bounds"], (12000, 2))
     for x, z in cand:
-        if len(piles) >= 20:
+        if len(piles) >= LV["piles"]:
             break
         df, dt = dist(ground.fence, x, z), dist(tree_xz, x, z)
-        inside = np.hypot(x - fence_c[0], z - fence_c[1]) < np.hypot(*(ground.fence - fence_c).T).mean()
-        if not ((0.45 < df < 1.2 and inside) or (dt < 1.8 and near_play(x, z))):
-            continue
+        if len(ground.paths):                 # h001: along the low wall and the paths, under the trees
+            dw, dp = dist(ground.rink, x, z), dist(ground.paths, x, z)
+            if not (near_play(x, z) and (0.45 < dw < 1.2 or 0.6 < dp < 1.5 or dt < 1.8)):
+                continue
+        else:
+            inside = np.hypot(x - fence_c[0], z - fence_c[1]) < np.hypot(*(ground.fence - fence_c).T).mean()
+            if not ((0.45 < df < 1.2 and inside) or (dt < 1.8 and near_play(x, z))):
+                continue
         if rng.uniform() > 0.08:
             continue
         if any(np.hypot(x - px, z - pz) < 4.0 for px, pz, _, _ in piles) or by_stones(x, z, 2.0):
@@ -628,9 +674,9 @@ def place(ground):
 
 
 def write_block(lines):
-    txt = open(LEVEL, newline="").read()
+    txt = open(LV["file"], newline="").read()
     nl = "\r\n" if "\r\n" in txt else "\n"
-    block = (BEGIN + nl + "# stone piles, grass clumps (sway 0.035), leaf piles and loose leaves on h002's lawn and paths: see the script"
+    block = (BEGIN + nl + "# stone piles, grass clumps (sway 0.035), leaf piles and loose leaves on " + LV["what"] + ": see the script"
              + nl + f"hide {OLD_TUFTS}   # the game's flat grass-tuft cards: a clump stands in each one's place" + nl
              + f"hide {PEBBLES}   # the pebble patches on the lawn: blue blobs under the relight" + nl
              + nl.join(lines) + nl + END + nl)
@@ -640,8 +686,8 @@ def write_block(lines):
         txt = pre + block + post
     else:
         txt = txt.rstrip("\r\n") + nl + nl + block
-    open(LEVEL, "w", newline="").write(txt)
-    print(f"{os.path.relpath(LEVEL, ROOT)}: {len(lines)} model lines in the ground cover block")
+    open(LV["file"], "w", newline="").write(txt)
+    print(f"{os.path.relpath(LV['file'], ROOT)}: {len(lines)} model lines in the ground cover block")
 
 
 def main():
@@ -660,8 +706,12 @@ def main():
     stone_pile("stone_pile_a.obj", 41, 0.42, 0.16, 45, 9)
     stone_pile("stone_pile_b.obj", 42, 0.32, 0.12, 30, 6)
     stone_pile("stone_pile_c.obj", 43, 0.52, 0.20, 60, 12)
-    if "--models-only" not in sys.argv:
-        write_block(place(Ground()))
+    if "--models-only" in sys.argv:
+        return
+    global LV
+    for level in [a for a in sys.argv[1:] if a in LEVELS] or sorted(LEVELS):
+        LV = dict(LEVELS[level], file=os.path.join(OUT, level + ".txt"))
+        write_block(place(Ground(level)))
 
 
 if __name__ == "__main__":
