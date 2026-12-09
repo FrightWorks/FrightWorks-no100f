@@ -38,11 +38,15 @@ struct DrawData {
   // (ShaderConfig.normalOut: its interpolated normal into the stage's normal target, depth equal, no depth write).
   bool normals = false;
   gfx::PipelineRef normalPipeline{};
+  // Reimagined "fuzz KEY HEIGHT LAYERS": drawn again right after itself as fuzzLayers instances of this pipeline
+  // (ShaderConfig.fuzz: each instance a shell lifted a step higher, only grass blade tips kept), in the same pass.
+  uint32_t fuzzLayers = 0;
+  gfx::PipelineRef fuzzPipeline{};
 };
 
-constexpr uint32_t GXPipelineConfigVersion = 27;  // 21: ShaderConfig.relight (relighting experiment); 22: deblue;
+constexpr uint32_t GXPipelineConfigVersion = 29;  // 21: ShaderConfig.relight (relighting experiment); 22: deblue;
                                                   // 23: ShaderConfig.emissive; 24: emissiveTint; 25: emissiveWarm;
-                                                  // 26: normalOut; 27: glass
+                                                  // 26: normalOut; 27: glass; 28: fuzz; 29: fuzzGreen
 
 constexpr GXFogType effective_pipeline_fog_type(GXFogType fogType, GXZTexOp zTextureOp,
                                                 bool zCompLocBeforeTex, GXBlendMode blendMode,

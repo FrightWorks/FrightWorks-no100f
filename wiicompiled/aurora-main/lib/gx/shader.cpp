@@ -1028,6 +1028,15 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
   } else if (config.attrs[GX_VA_PNMTXIDX].attrType == GX_NONE) {
     vtxXfrAttrsPre += "\n    let in_pnmtxidx = ubuf.current_pnmtx;";
   }
+  // Reimagined grass (ShaderConfig.fuzz): instance i is shell i+1 of fuzz, lifted that share of fuzzHeight along the
+  // model's up (the level's ground is drawn in world space, so up is the world's).
+  const bool fuzzShells = config.fuzz != 0 && config.lineMode == 0;
+  if (fuzzShells) {
+    vtxInAttrs += ",\n    @builtin(instance_index) fz_iid: u32";
+    vtxXfrAttrsPre += fmt::format("\n    let fz_t = f32(fz_iid + 1u) / {:.1f};"
+                                  "\n    let fz_lift = vec3f(0.0, {:.4f} * fz_t, 0.0);",
+                                  static_cast<float>(config.fuzz), config.fuzzHeight / 100.0f);
+  }
 
   // Load vertex attributes
   for (GXAttr attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr = static_cast<GXAttr>(attr + 1)) {
@@ -1037,7 +1046,13 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
     }
     // in_pnmtxidx and in_pos written above for line mode
     if ((attr != GX_VA_PNMTXIDX && attr != GX_VA_POS) || config.lineMode == 0) {
-      vtxXfrAttrsPre += fmt::format("\n    let {} = {};", vtx_attr(config, attr), attr_load(config, attr, vidxAttr));
+      if (attr == GX_VA_POS && fuzzShells) {
+        vtxXfrAttrsPre += fmt::format("\n    let fz_ground = {};"
+                                      "\n    let {} = fz_ground + fz_lift;",
+                                      attr_load(config, attr, vidxAttr), vtx_attr(config, attr));
+      } else {
+        vtxXfrAttrsPre += fmt::format("\n    let {} = {};", vtx_attr(config, attr), attr_load(config, attr, vidxAttr));
+      }
     }
   }
 
@@ -1114,6 +1129,7 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
         for (size_t at = load.find(currentArray); at != std::string::npos; at = load.find(currentArray, at)) {
           load.replace(at, currentArray.size(), "ubuf.mv_prev_pos.x");
         }
+        if (fuzzShells) load = "(" + load + " + fz_lift)";
         vtxXfrAttrsPre += fmt::format(
             "\n    var mv_prev_in_pos = {};"
             "\n    if ((ubuf.mv_prev_pos.y & 1u) != 0u) {{"
@@ -1138,6 +1154,10 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
       "\n    let nrm_tmp = vec4f({}, 0.0) * ubuf.nrm_mtx[in_pnmtxidx];"
       "\n    let mv_nrm = select(nrm_tmp, normalize(nrm_tmp), dot(nrm_tmp, nrm_tmp) > 1e-10);",
       vtx_attr(config, GX_VA_NRM));
+  if (fuzzShells) {
+    vtxOutAttrs += fmt::format("\n    @location({}) fz_out: vec4f,", vtxOutIdx++);
+    vtxXfrAttrs += "\n    out.fz_out = vec4f(fz_ground.x, fz_ground.z, fz_t, length(mv_pos));";
+  }
   // Reimagined (ShaderConfig.normalOut): the normal replay hands the view-space normal to the fragment.
   if (config.normalOut != 0) {
     vtxOutAttrs += fmt::format("\n    @location({}) nrm_out: vec3f,", vtxOutIdx++);
@@ -1755,6 +1775,51 @@ wgpu::ShaderModule build_shader(const ShaderConfig& config) noexcept {
         info.matrixLayout.postexCount);
   }
   fragmentFn += "\n    prev = tev_overflow_vec4f(prev);";
+  // Reimagined grass (ShaderConfig.fuzz): blades fixed to the ground, one per cell of a 2.5 cm grid turned 35 degrees
+  // off the world's axes, each anywhere in its cell with its own height, lean and shade (so no rows show). A shell keeps
+  // a texel only inside a blade that reaches it, narrowing toward its tip; a blade reaches under 0.8 of a cell from its
+  // cell's middle, so the four cells around the texel are all it can belong to. That test runs first, before the TEV
+  // samples anything, so the bare texels between blades (most of every shell) cost little. Fewer blades farther off,
+  // none past 30 units (every shell drawn at every distance: skipping shells farther off showed a darker ring round the
+  // camera). After the TEV, for "fuzz ... green" rules only: only where the ground under the blade is green (a path
+  // tile's gravel stays bare; one fixed cut, so the texture's mipmaps barely change the blade count). Darker low down,
+  // lighter at the tips.
+  if (config.fuzz != 0 && config.lineMode == 0) {
+    std::string fuzzPre =
+        "\n    let fzP = mat2x2f(0.819152, 0.573576, -0.573576, 0.819152) * in.fz_out.xy * 40.0;"
+        "\n    let fzBase = vec2i(floor(fzP - vec2f(0.5)));"
+        "\n    let fzKeep = 1.0 - smoothstep(10.0, 30.0, in.fz_out.w);"
+        "\n    var fzHit = false;"
+        "\n    var fzUp = 0.0;"
+        "\n    var fzShade = 0.0;";
+    for (int n = 0; n < 4; ++n) {
+      fuzzPre += fmt::format(
+          "\n    {{"
+          "\n        let fzC = fzBase + vec2i({}, {});"
+          "\n        var fzS = u32(fzC.x + 65536) * 1664525u + u32(fzC.y + 65536) * 1013904223u;"
+          "\n        fzS = (fzS ^ (fzS >> 16u)) * 2246822519u;"
+          "\n        fzS = (fzS ^ (fzS >> 13u)) * 3266489917u;"
+          "\n        fzS = fzS ^ (fzS >> 16u);"
+          "\n        let fzR = vec4f(f32(fzS & 255u), f32((fzS >> 8u) & 255u), f32((fzS >> 16u) & 255u),"
+          " f32(fzS >> 24u)) / 255.0;"
+          "\n        let fzT = in.fz_out.z / mix(0.35, 1.0, fzR.z);"
+          "\n        let fzAng = fzR.w * 6.2831853;"
+          "\n        let fzMid = vec2f(fzC) + vec2f(0.5) + (fzR.xy - vec2f(0.5)) * 0.9 +"
+          " vec2f(cos(fzAng), sin(fzAng)) * 0.28 * fzT * fzT;"
+          "\n        if (!fzHit && fzT <= 1.0 && fract(fzR.x * 7.31 + fzR.y * 3.17) <= fzKeep &&"
+          " distance(fzP, fzMid) <= 0.24 * sqrt(max(1.0 - fzT, 0.0)) + 0.04) {{"
+          "\n            fzHit = true; fzUp = fzT; fzShade = fzR.y;"
+          "\n        }}"
+          "\n    }}",
+          n & 1, n >> 1);
+    }
+    fuzzPre += "\n    if (!fzHit) { discard; }";
+    fragmentFnPre = fuzzPre + fragmentFnPre;
+    if (config.fuzzGreen != 0) {
+      fragmentFn += "\n    if ((prev.g - max(prev.r, prev.b)) / max(prev.g, 0.02) < 0.04) { discard; }";
+    }
+    fragmentFn += "\n    prev = vec4f(prev.rgb * mix(0.72, 1.1, fzUp) * mix(0.88, 1.08, fzShade), prev.a);";
+  }
   // Reimagined (ShaderConfig.glass): clear glass. Its pale texels (lowest channel over about 0.79: the magnifying glass's
   // lens, 0.81, and its highlight, 0.87; the rim below 0.71 and the handle stay solid) mostly see-through, the highlight
   // less so. All below the cut-out split (127), so the lens is drawn in the fringe pass: blended over the scene behind

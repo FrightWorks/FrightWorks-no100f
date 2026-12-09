@@ -79,6 +79,12 @@ Camera g_camera;
 //   opaque KEY                   (a texture drawn solid, never blended: trees the game fades near the camera)
 //   glass KEY                    (a texture with clear glass: its pale texels (lowest channel over 0.79) see-through,
 //                                 drawn blended after the solid scene; the hint pickups' magnifying-glass lens)
+//   fuzz KEY HEIGHT [LAYERS] [green]  (a texture whose surfaces grow short grass: its draws again LAYERS times (default
+//                                 12, at most 32), each lifted a step higher up to HEIGHT units along the model's up,
+//                                 keeping only thin blade tips on a grid fixed to the ground; thins out with distance.
+//                                 "green": blades only where the texture is green (a path tile's gravel stays bare); not
+//                                 for a plain lawn, whose olive texels sit near the cut so its mipmaps would change how
+//                                 many blades grow at set distances: lines across the lawn that move with the camera)
 //   emissive KEY STRENGTH [HALO [R G B]] (a texture that glows: lit as usual, then STRENGTH (0..1) of its own colour
 //                                 added; with HALO (0..1), that share also makes a thin halo round it (needs the bloom
 //                                 on); with R G B (0..1), both glow in that colour at the texture's brightness)
@@ -214,6 +220,12 @@ struct RelightScene {
   std::unordered_set<std::string> hidden;
   std::unordered_set<std::string> opaque;
   std::unordered_set<std::string> glass;  // "glass KEY"
+  struct Fuzz {
+    float height;
+    int layers;
+    bool green;
+  };
+  std::unordered_map<std::string, Fuzz> fuzz;  // "fuzz KEY HEIGHT [LAYERS] [green]"
   std::unordered_map<std::string, std::array<float, 5>> emissive;  // "emissive KEY STRENGTH [HALO [R G B]]"
   std::unordered_set<std::string> warmGlow;                        // "warmglow KEY"
   std::unordered_set<std::string> spin;
@@ -427,6 +439,13 @@ bool read_relight_file(const char* path, RelightScene& s) {
         continue;
       } else if (w == "glass" && std::sscanf(line, "%15s %127s", word, key) == 2) {
         s.glass.emplace(key);
+        continue;
+      } else if (w == "fuzz") {
+        float height = 0.f;
+        int layers = 12;
+        char flag[16] = {};
+        if (std::sscanf(line, "%15s %127s %f %d %15s", word, key, &height, &layers, flag) >= 3 && height > 0.f)
+          s.fuzz[key] = {std::clamp(height, 0.01f, 2.5f), std::clamp(layers, 2, 32), std::string_view(flag) == "green"};
         continue;
       }
       if (w == "ambient" && n >= 4) {
@@ -2024,6 +2043,16 @@ bool is_opaque_texture(const std::string& key) noexcept {
 bool is_glass_texture(const std::string& key) noexcept {
   const auto& glass = relight_scene().glass;
   return !key.empty() && glass.contains(key);
+}
+bool fuzz_texture(const std::string& key, float& height, int& layers, bool& green) noexcept {
+  if (key.empty()) return false;
+  const auto& fuzz = relight_scene().fuzz;
+  const auto it = fuzz.find(key);
+  if (it == fuzz.end()) return false;
+  height = it->second.height;
+  layers = it->second.layers;
+  green = it->second.green;
+  return true;
 }
 
 bool wanted() noexcept {

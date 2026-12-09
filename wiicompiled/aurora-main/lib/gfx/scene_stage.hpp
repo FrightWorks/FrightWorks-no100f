@@ -113,6 +113,10 @@ bool is_opaque_texture(const std::string& key) noexcept;
 // The file's glass textures ("glass KEY"): their pale texels are clear glass (ShaderConfig.glass), drawn as a cut-out's
 // fringe (blended, no depth write, after the solid scene); the rest solid.
 bool is_glass_texture(const std::string& key) noexcept;
+// The file's grass textures ("fuzz KEY HEIGHT [LAYERS] [green]"): true with its HEIGHT (units), LAYERS and whether
+// blades grow only on its green texels; a solid relit draw sampling one is drawn again as LAYERS shells
+// (ShaderConfig.fuzz, instanced), so its surfaces grow short grass.
+bool fuzz_texture(const std::string& key, float& height, int& layers, bool& green) noexcept;
 // Reimagined "spin KEY": a model with this texture is turned by spin_angle (from where it stands in the world, given its
 // position matrix: rows of a 3x4) about its own up axis; false (no turn) when it isn't upright in the level.
 bool is_spin_texture(const std::string& key) noexcept;

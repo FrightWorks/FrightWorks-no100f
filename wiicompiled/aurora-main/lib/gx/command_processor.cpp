@@ -3669,6 +3669,35 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
       }
     }
   }
+  // Reimagined grass ("fuzz KEY HEIGHT LAYERS"): a solid relit perspective draw (it writes depth, isn't a line or point)
+  // of a listed texture gets the shells: the game's own pipeline with ShaderConfig.fuzz, drawn instanced after it.
+  if (!unlit && !glass && pipelineStatePtr->shaderInfo.relight && gfx::scene_stage::relighting() &&
+      g_gxState.depthUpdate && g_gxState.projType == GX_PERSPECTIVE && instanceCount == 1 && particleDepths.empty()) {
+    float fuzzHeight = 0.f;
+    int fuzzLayers = 0;
+    bool fuzzGreen = false;
+    for (u32 i = 0; i < MaxTextures && fuzzLayers == 0; ++i) {
+      const auto& bind = g_gxState.textures[i];
+      if (pipelineStatePtr->shaderInfo.sampledTextures.test(i) && bind)
+        gfx::scene_stage::fuzz_texture(bind.ref->debugKey, fuzzHeight, fuzzLayers, fuzzGreen);
+    }
+    if (fuzzLayers > 0) {
+      PipelineConfig fuzzConfig{};
+      populate_pipeline_config(fuzzConfig, prim, fmt);
+      if (fuzzConfig.shaderConfig.relight && fuzzConfig.shaderConfig.lineMode == 0) {
+        fuzzConfig.shaderConfig.fuzz = static_cast<u8>(fuzzLayers);
+        fuzzConfig.shaderConfig.fuzzHeight = static_cast<u8>(std::clamp(std::lround(fuzzHeight * 100.f), 1l, 255l));
+        fuzzConfig.shaderConfig.fuzzGreen = fuzzGreen ? 1 : 0;
+        // Tested against depth but never written: the ambient occlusion and the relighting read the depth, and the
+        // blades' thousands of 8 cm steps made the occlusion darken the lawn up to Scooby's distance and fade past it
+        // (a line across the lawn just beyond him). They see the smooth ground under the grass instead; things drawn
+        // after the grass (Scooby's paws) are not hidden by blades.
+        fuzzConfig.depthUpdate = false;
+        draw.fuzzLayers = static_cast<uint32_t>(fuzzLayers);
+        draw.fuzzPipeline = gfx::pipeline_ref(fuzzConfig);
+      }
+    }
+  }
   // Reimagined smooth normals: a relit draw whose vertices carry normals (characters, the game's models) is drawn once
   // more before the relighting, its normal into the stage's normal target, so the new light shades it smoothly instead
   // of by the depth buffer's flat facets.
@@ -3740,6 +3769,7 @@ static void handle_draw_unmerged(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount,
     // miss the merged geometry.
     draw.pipeline = fringe->first;
     draw.dstAlpha = fringe->second;
+    draw.fuzzLayers = 0;  // the solid pass grows the grass
     if (glass) {
       // Clear glass: its lens neither glows nor gives the stage a normal (the solid pass does that for the rest).
       draw.emissive = false;

@@ -11,6 +11,14 @@ mountains 0
 # light 25.49 4.00 3.33 7.0 0.102 0.741 0.902   # HEDGE LIGHTS0 (off: not a lamp post, human 2026-11-25; may return)
 hide tex1_256x256_33613af462796201_14   # the game's sky band: replaced by the sky
 hide tex1_256x256_28d8ee449edb5338_6   # the bare tree's shadow painted on the ice rink
+# the lawn grows short grass (shells, 8 cm, 16 layers): ogsh0000, oflg0002 and the path tiles' grass ("green":
+# blades only on their green texels, so the gravel stays bare)
+fuzz tex1_128x128_b39208d826410c1c_44009f5a60a33c02_9 0.08 16
+fuzz tex1_128x128_93a4b115142d80bb_14 0.08 16
+fuzz tex1_128x128_b76911954f54bebf_14 0.08 16 green   # end_path02: grass edging a gravel path (blades only on its green texels)
+fuzz tex1_128x128_22bcb3a419dfc049_14 0.08 16 green   # end_path01: grass edging a gravel path (blades only on its green texels)
+fuzz tex1_128x128_0270fe4402401a35_14 0.08 16 green   # mix_path01: grass edging a gravel path (blades only on its green texels)
+fuzz tex1_128x128_2810b1bf80ef4a17_14 0.08 16 green   # mix_path02: grass edging a gravel path (blades only on its green texels)
 opaque tex1_128x128_035f1e3a271238e3_5   # rink_side: the ice rink's posts (V-shaped faces fading to vertex alpha 72 at
 # the edges, so relit the inner part drew solid and the outer part stayed see-through: a pale strip down every post)
 # the groundskeeper (NPC 40379556) moved into the open, in front of the start, facing it (was 27.5 0.09 3.94)

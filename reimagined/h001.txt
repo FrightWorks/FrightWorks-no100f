@@ -4,6 +4,12 @@ moon -0.582 0.321 0.747 0.86 0.98 1.06
 hide tex1_256x256_ae9e77a6b1baa405_14   # the sky band (part)
 hide tex1_256x256_7a535587c3617f37_14   # the sky band (part, with the painted moon on it)
 hide tex1_64x64_1b4b0b5ce7d49c44_5   # the painted moon: the sky draws its own there (the same picture, common.txt)
+# the lawn grows short grass (shells, 8 cm, 16 layers): ogsh0000 (nearly all of it), oflg0002, and the grass borders
+# painted on the paths' own tiles ("green": blades only on their green texels, so the gravel stays bare)
+fuzz tex1_128x128_b39208d826410c1c_44009f5a60a33c02_9 0.08 16
+fuzz tex1_128x128_93a4b115142d80bb_14 0.08 16
+fuzz tex1_128x128_b76911954f54bebf_14 0.08 16 green   # end_path02: grass edging a gravel path
+fuzz tex1_128x128_13e7c8d616b89a21_14 0.08 16 green   # ofle0101: the stone paths' grass border
 # the lanterns on the front gate's pillars (the old ones share the lamps' texture, so they are hidden too): on the pillar
 # face, 0.2 behind the old lantern's middle (along the wall: level views from the front; out from it: from above, then
 # 0.08 further in, where side views show the bracket's plate touching the pillar)

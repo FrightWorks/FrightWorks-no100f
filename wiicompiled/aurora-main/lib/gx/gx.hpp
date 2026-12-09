@@ -591,7 +591,9 @@ struct ShaderConfig {
   u8 emissiveTint[3]{};
   u8 normalOut = 0; // Reimagined: the normal replay of a relit draw (its interpolated view-space normal, no colour)
   u8 glass = 0;     // Reimagined "glass KEY": its pale texels' alpha lowered (clear glass) before the alpha test
-  u8 _glassPad[3]{}; // keeps zTexture aligned without implicit padding (the config is hashed as bytes)
+  u8 fuzz = 0;       // Reimagined "fuzz KEY": the grass shells' count (0: not a shell pipeline); instance i is shell i+1
+  u8 fuzzHeight = 0; // their top, in centimetres (model units / 100)
+  u8 fuzzGreen = 0;  // 1: blades only where the texture is green ("fuzz KEY ... green"); also keeps zTexture aligned
   u32 zTexture = 0; // bias[0:23], format[24:25], op[26:27]; 0 disables shader depth output.
   std::array<AttrConfig, MaxVtxAttr> attrs;
   std::array<TevSwap, MaxTevSwap> tevSwapTable;

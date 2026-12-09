@@ -2453,6 +2453,14 @@ static void render_pass_impl(const wgpu::RenderPassEncoder& pass, const std::vec
           gx::render(replay, pass, encodeState, renderPasses[idx].requireReadyPipelines, uniformOverride);
         } else {
           gx::render(draw.gx, pass, encodeState, renderPasses[idx].requireReadyPipelines, uniformOverride);
+          // Reimagined grass ("fuzz"): its shells, one instance each, over the surface just drawn (not into shadow
+          // maps or the bloom's light target).
+          if (draw.gx.fuzzLayers != 0 && !shadow && !onlyLight) {
+            gx::DrawData shells = draw.gx;
+            shells.pipeline = draw.gx.fuzzPipeline;
+            shells.instanceCount = draw.gx.fuzzLayers;
+            gx::render(shells, pass, encodeState, renderPasses[idx].requireReadyPipelines, uniformOverride);
+          }
         }
       } break;
       case ShaderType::Clear:
