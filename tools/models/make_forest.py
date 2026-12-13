@@ -244,40 +244,61 @@ CANOPY_BARK = np.array([0.080, 0.074, 0.068])
 
 def canopy_leaves():
     """Draws the canopy's leaf picture (reimagined/canopy_leaves.png, 512 square) and returns its leaves' mean colour
-    (0..1). Its 2 x 2 cells each hold one clump of small pointed leaves: a few overlapping blobs make its outline, dense
-    in the middle and ragged at the edge; the leaves lie at every angle, darker ones under lighter ones, lighter
-    towards the clump's top. The clear ground round them (alpha 0) carries the leaves' own colour, blurred outwards, so
-    the mipmaps don't darken the edges. Drawn at twice the size and scaled down (premultiplied)."""
+    (0..1). Its 2 x 2 cells each hold one clump of leaves as it shows from afar: a dense, wider-than-tall core with 8 to
+    12 sprays reaching out from it (twigs with leaves in pairs along them and one at the tip, the ones hanging down
+    shorter), so the outline is ragged, with sky between the sprays. The leaves are big for the clump (a tenth of it),
+    so the raggedness lasts into the small mipmaps the canopy is drawn with. Lit from above: light on top, down to 40%
+    underneath, the core darker, darker leaves drawn under lighter ones. The clear ground round them (alpha 0) carries
+    the leaves' own colour, blurred outwards, so the mipmaps don't darken the edges. Drawn at twice the size and scaled
+    down (premultiplied)."""
     rng = np.random.default_rng(901)
     size = 1024
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     cell = size // CANOPY_CELLS
     prof = np.sin(np.linspace(0, np.pi, 9)) ** 0.8  # a leaf's width along its length
+
+    def unit(a):
+        return np.array([np.cos(a), np.sin(a)])
+
     for cy in range(CANOPY_CELLS):
         for cx in range(CANOPY_CELLS):
             o = np.array([cx, cy]) * cell
-            blobs = [(np.array([0.5, 0.5]) + np.clip(rng.normal(0, 0.13, 2), -0.24, 0.24), rng.uniform(0.15, 0.23))
-                     for _ in range(int(rng.integers(5, 9)))]
-            leaves = []
-            for _ in range(3200):
-                p = rng.uniform(0.05, 0.95, 2)
-                k = max(1 - np.linalg.norm(p - c) / r for c, r in blobs)  # > 0: inside the outline
-                if k < rng.uniform(-0.3, 0.02):
-                    continue
-                shade = (0.76 + 0.24 * (1 - p[1])) * (0.84 + 0.16 * min(max(k, 0), 0.5) / 0.5) * rng.uniform(0.8, 1.15)
-                leaves.append((shade, p))
-            for shade, p in sorted(leaves, key=lambda t: t[0]):
-                length = rng.uniform(0.035, 0.06) * cell
-                width = length * rng.uniform(0.38, 0.55)
-                a = rng.uniform(0, 2 * np.pi)
-                ax, sd = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
-                t = np.linspace(-0.5, 0.5, len(prof))[:, None]
+            c0 = np.array([0.5, 0.55]) + rng.normal(0, 0.03, 2)
+            leaves = []  # (shade, base point, angle, length), in the cell's units (y down)
+
+            def shade(p, k=1.0):
+                return k * (1.0 - 0.6 * np.clip((p[1] - 0.22) / 0.62, 0, 1)) * rng.uniform(0.85, 1.12)
+
+            for _ in range(150):  # the core
+                p = c0 + rng.normal(0, 1, 2) * np.array([0.12, 0.08])
+                leaves.append((shade(p, 0.8), p, rng.uniform(0, 2 * np.pi), rng.uniform(0.07, 0.1)))
+            n = int(rng.integers(8, 13))
+            for k in range(n):  # the sprays
+                t = 2 * np.pi * (k + rng.uniform(-0.3, 0.3)) / n
+                d = unit(t)
+                length = rng.uniform(0.22, 0.38) * (0.6 if d[1] > 0.3 else 1.0)
+                bend = rng.normal(0, 0.25)
+                steps = int(rng.integers(3, 6))
+                for i in range(1, steps + 1):
+                    u = i / steps
+                    q = c0 + d * 0.05 + unit(t + bend * u) * length * u
+                    q = np.clip(q, 0.1, 0.9)
+                    for side in (-1, 1):
+                        if rng.uniform() < 0.85:
+                            leaves.append((shade(q), q, t + bend * u + side * rng.uniform(0.5, 1.1),
+                                           rng.uniform(0.08, 0.12)))
+                leaves.append((shade(q), q, t + bend, rng.uniform(0.09, 0.13)))  # the tip
+            for sh, base, a, ln in sorted(leaves, key=lambda v: v[0]):
+                ln = min(ln, 0.98 - max(base.max(), 1 - base.min()))  # inside the cell
+                length, width = ln * cell, ln * cell * rng.uniform(0.4, 0.55)
+                ax, sd = unit(a), unit(a + np.pi / 2)
+                t = np.linspace(0.0, 1.0, len(prof))[:, None]
                 half = (prof * width / 2)[:, None]
-                c = o + p * cell
+                c = o + base * cell
                 pts = np.concatenate([c + t * length * ax + half * sd, (c + t * length * ax - half * sd)[::-1]])
-                col = np.array([0.62, 0.86, 0.60]) * shade * np.array([rng.uniform(0.88, 1.12), 1.0,
-                                                                        rng.uniform(0.88, 1.12)])
+                col = np.array([0.62, 0.86, 0.60]) * sh * np.array([rng.uniform(0.88, 1.12), 1.0,
+                                                                     rng.uniform(0.88, 1.12)])
                 draw.polygon([tuple(q) for q in pts], fill=tuple(int(v) for v in np.clip(col, 0, 1) * 255) + (255,))
     img = img.convert("RGBa").resize((512, 512), Image.LANCZOS).convert("RGBA")
     px = np.asarray(img, float) / 255
@@ -362,7 +383,7 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
                 p = c + u * r * scale * (rng.uniform(0.35, 0.65) if inner else rng.uniform(0.75, 1.12))
                 if any(np.linalg.norm((p - oc) / (orr * scale)) < 0.74 for k, (oc, orr) in enumerate(lobes) if k != i):
                     continue  # deep inside another lobe: never seen
-                s = r * rng.uniform(0.95, 1.35)
+                s = r * rng.uniform(1.15, 1.6)
                 n = inward + 0.35 * u + 0.3 * up + rng.normal(0, 0.35, 3)
                 n /= np.linalg.norm(n)
                 tu = up - n * np.dot(up, n)
@@ -376,7 +397,7 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
                 col = col * tint * rng.uniform(0.85, 1.15)
                 hw, hh = ts * s / 2, tu * s / 2
                 verts = [p - hw + hh, p + hw + hh, p + hw - hh, p - hw - hh]
-                cols = [hazed(col * k, haze) / mean for k in (1.08, 1.08, 0.8, 0.8)]
+                cols = [hazed(col * k, haze) / mean for k in (1.12, 1.12, 0.62, 0.62)]
                 uvs = cells[int(rng.integers(len(cells)))]
                 mesh.add(verts, cols, [(0, 1, 2), (0, 2, 3)], [(uvs[0], uvs[1], uvs[2]), (uvs[0], uvs[2], uvs[3])])
         return centre, ry

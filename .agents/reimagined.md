@@ -336,7 +336,8 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
     under 18) for the canopy to show over them in the same way. Each tree is a trunk forking into a limb per crown
     lobe, and a crown of 7 to 12 flattened lobes spread over its outline (round oaks, taller ones, a few wide ones;
     fewer, rounder lobes looked bulbous) covered in leaf clumps: textured cards with `canopy_leaves.png` (2 x 2
-    clumps of small leaves the script draws, alpha cut out), turned mostly towards the level's middle, a little up
+    clumps the script draws, alpha cut out: a dense core with sprays of big leaves reaching out, lit on top; with
+    small leaves in round clumps the detail mipped away at that distance and each card read as a smooth blob), turned mostly towards the level's middle, a little up
     and out from their lobe and at random, shaded darker low down and deep in the crown, with an inner layer of
     darker clumps so the crown doesn't show through. The first canopy (2026-12-08) was clusters of untextured
     low-poly balls: models carry no normals, so the stage lights each triangle flat (from the depth), and they read as
