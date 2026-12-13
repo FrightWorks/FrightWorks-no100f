@@ -12,17 +12,19 @@ would catch them (tops and tips), darkest underneath, so the forest reads as a s
 Every trunk goes on 8 units below the foot (y 0), so a tree stood a little high on sloping ground, or behind the
 ground's edge, shows no floating base.
 
-Run with any Python 3 that has numpy:
+Run with any Python 3 that has numpy and Pillow:
     python tools/models/make_forest.py
 Writes reimagined/forest_fir_a.obj ... forest_fir_d.obj and forest_snag_a.obj ... forest_snag_c.obj (game axes: y up,
 the foot at the origin; "v x y z r g b" and "f a b c"), which h001.txt's and h002.txt's "model" lines stand round the
 grounds, and the band of woods behind them for each level (forest_understory.obj, forest_understory_h002.obj). For
-h002 also a canopy forest farther out (forest_canopy_h002.obj): rows of round, lumpy broadleaf crowns in misty
-blue-greens, lighter than the firs, with now and then a bare branch above them, in place of its lighter painted
-treeline. The build is deterministic (seeded).
+h002 also a canopy forest farther out (forest_canopy_h002.obj), in place of its lighter painted treeline: rows of
+broadleaf trees in misty greens, lighter than the firs, each a trunk forking into limbs under a crown of leaf clumps
+(textured cards, "vt" and "f a/ta ...", with reimagined/canopy_leaves.png, a picture of leaf clumps the script draws
+itself), with now and then a bare branch above them. The build is deterministic (seeded).
 """
 import os
 import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "reimagined")
@@ -30,23 +32,37 @@ BURY = 8.0  # how far every trunk goes on below the foot
 
 
 class Mesh:
-    def __init__(self):
-        self.v, self.c, self.f = [], [], []
+    def __init__(self, texture=None):
+        self.v, self.c, self.f, self.ft, self.vt = [], [], [], [], []
+        self.texture = texture  # a picture beside the file, for faces with picture coordinates
 
-    def add(self, verts, cols, faces):
+    def add(self, verts, cols, faces, face_uvs=None):
+        """face_uvs: for each face, its corners' picture coordinates (indices from uv()), or None for untextured."""
         n = len(self.v)
         self.v += [tuple(p) for p in verts]
         self.c += [tuple(c) for c in cols]
         self.f += [tuple(np.asarray(t) + n) for t in faces]
+        self.ft += list(face_uvs) if face_uvs is not None else [None] * len(faces)
+
+    def uv(self, u, v):
+        self.vt.append((u, v))
+        return len(self.vt) - 1
 
     def write(self, name, header):
         path = os.path.join(OUT, name)
         with open(path, "w", newline="\n") as out:
             out.write(header)
+            if self.texture:
+                out.write(f"texture {self.texture}\n")
             for p, c in zip(self.v, np.clip(self.c, 0, 1)):
                 out.write(f"v {p[0]:.3f} {p[1]:.3f} {p[2]:.3f} {c[0]:.3f} {c[1]:.3f} {c[2]:.3f}\n")
-            for a, b, c in self.f:
-                out.write(f"f {a + 1} {b + 1} {c + 1}\n")
+            for u, v in self.vt:
+                out.write(f"vt {u:.4f} {v:.4f}\n")
+            for (a, b, c), t in zip(self.f, self.ft):
+                if t is None:
+                    out.write(f"f {a + 1} {b + 1} {c + 1}\n")
+                else:
+                    out.write(f"f {a + 1}/{t[0] + 1} {b + 1}/{t[1] + 1} {c + 1}/{t[2] + 1}\n")
         top = max(p[1] for p in self.v)
         print(f"{os.path.relpath(path, ROOT)}: {len(self.f)} triangles, {top:.1f} tall")
 
@@ -83,10 +99,10 @@ def tube(mesh, pts, radii, cols, sides=5):
     mesh.add(verts, colv, faces)
 
 
-CANOPY_GREEN = np.array([0.170, 0.290, 0.275])  # the canopy forest: misty blue-greens, lighter than the firs
-CANOPY_TOP = np.array([0.210, 0.340, 0.315])
-CANOPY_UNDER = np.array([0.080, 0.140, 0.140])
-CANOPY_HAZE = np.array([0.260, 0.380, 0.400])  # what the back rows fade towards
+CANOPY_GREEN = np.array([0.110, 0.200, 0.160])  # the canopy forest: misty greens, lighter than the firs
+CANOPY_TOP = np.array([0.135, 0.232, 0.176])
+CANOPY_UNDER = np.array([0.040, 0.072, 0.066])
+CANOPY_HAZE = np.array([0.200, 0.290, 0.300])  # what the back rows fade towards
 FIR_GREEN = np.array([0.030, 0.050, 0.048])
 FIR_TOP = np.array([0.050, 0.078, 0.074])
 FIR_UNDER = np.array([0.012, 0.018, 0.019])
@@ -220,68 +236,192 @@ def icosphere(subdiv):
     return np.array(v), np.array(f)
 
 
+CANOPY_TEX = "canopy_leaves.png"  # the canopy's leaf picture, drawn by canopy_leaves()
+CANOPY_CELLS = 2  # the picture holds CANOPY_CELLS x CANOPY_CELLS leaf clumps
+CANOPY_BARK = np.array([0.080, 0.074, 0.068])
+
+
+def canopy_leaves():
+    """Draws the canopy's leaf picture (reimagined/canopy_leaves.png, 512 square) and returns its leaves' mean colour
+    (0..1). Its 2 x 2 cells each hold one clump of small pointed leaves: a few overlapping blobs make its outline, dense
+    in the middle and ragged at the edge; the leaves lie at every angle, darker ones under lighter ones, lighter
+    towards the clump's top. The clear ground round them (alpha 0) carries the leaves' own colour, blurred outwards, so
+    the mipmaps don't darken the edges. Drawn at twice the size and scaled down (premultiplied)."""
+    rng = np.random.default_rng(901)
+    size = 1024
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    cell = size // CANOPY_CELLS
+    prof = np.sin(np.linspace(0, np.pi, 9)) ** 0.8  # a leaf's width along its length
+    for cy in range(CANOPY_CELLS):
+        for cx in range(CANOPY_CELLS):
+            o = np.array([cx, cy]) * cell
+            blobs = [(np.array([0.5, 0.5]) + np.clip(rng.normal(0, 0.13, 2), -0.24, 0.24), rng.uniform(0.15, 0.23))
+                     for _ in range(int(rng.integers(5, 9)))]
+            leaves = []
+            for _ in range(3200):
+                p = rng.uniform(0.05, 0.95, 2)
+                k = max(1 - np.linalg.norm(p - c) / r for c, r in blobs)  # > 0: inside the outline
+                if k < rng.uniform(-0.3, 0.02):
+                    continue
+                shade = (0.76 + 0.24 * (1 - p[1])) * (0.84 + 0.16 * min(max(k, 0), 0.5) / 0.5) * rng.uniform(0.8, 1.15)
+                leaves.append((shade, p))
+            for shade, p in sorted(leaves, key=lambda t: t[0]):
+                length = rng.uniform(0.035, 0.06) * cell
+                width = length * rng.uniform(0.38, 0.55)
+                a = rng.uniform(0, 2 * np.pi)
+                ax, sd = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+                t = np.linspace(-0.5, 0.5, len(prof))[:, None]
+                half = (prof * width / 2)[:, None]
+                c = o + p * cell
+                pts = np.concatenate([c + t * length * ax + half * sd, (c + t * length * ax - half * sd)[::-1]])
+                col = np.array([0.62, 0.86, 0.60]) * shade * np.array([rng.uniform(0.88, 1.12), 1.0,
+                                                                        rng.uniform(0.88, 1.12)])
+                draw.polygon([tuple(q) for q in pts], fill=tuple(int(v) for v in np.clip(col, 0, 1) * 255) + (255,))
+    img = img.convert("RGBa").resize((512, 512), Image.LANCZOS).convert("RGBA")
+    px = np.asarray(img, float) / 255
+    alpha = px[..., 3:]
+    # the clear ground: the leaves' colour blurred outwards
+    def blur(a):
+        im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+        return np.asarray(im.filter(ImageFilter.GaussianBlur(10)), float) / 255
+    pre = np.stack([blur(px[..., i] * alpha[..., 0]) for i in range(3)], -1)
+    wa = blur(alpha[..., 0])[..., None]
+    mean = (px[..., :3] * (alpha > 0.5)).reshape(-1, 3).sum(0) / max((alpha > 0.5).sum(), 1)
+    ground = np.where(wa > 1e-3, pre / np.maximum(wa, 1e-3), mean)
+    px[..., :3] = np.where(alpha > 0.02, px[..., :3], ground)
+    Image.fromarray((np.clip(px, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, CANOPY_TEX),
+                                                                                    optimize=True)
+    print(f"reimagined/{CANOPY_TEX}: mean leaf colour {mean.round(3)}")
+    return mean
+
+
 def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
-    """A canopy forest seen from afar: `rows` rows of round broadleaf crowns round the level's middle, the front row at
-    `radius` (a function of the angle in degrees), each further row `row_gap` out, from a0 to a1 degrees (from +z
-    towards +x). Crown tops between `low` and `high` (world heights: the model stands at the origin), each row a
-    little higher and hazier than the one in front, sinking at both ends. Each crown is a cluster of leafy puffs (small
-    round balls, each its own shade, lighter on top) over a dark core, with a second, lower cluster filling down
-    towards the ground, and a dark wall behind the last row closes the gaps; now and then a bare forked branch sticks
-    up out of the crowns."""
+    """A broadleaf forest seen from afar: `rows` rows of trees round the level's middle, the front row at `radius` (a
+    function of the angle in degrees), each further row `row_gap` out, from a0 to a1 degrees (from +z towards +x).
+    Crown tops between `low` and `high` (world heights: the model stands at the origin), each row a little higher and
+    hazier than the one in front, sinking at both ends.
+
+    Each tree has a trunk that forks into limbs, one to each lobe of its crown. A crown is a few overlapping lobes
+    (round oaks, taller ovals, a few wide spreading ones), each a dark core under many leaf clumps: cards carrying a
+    clump from the leaf picture, turned mostly towards the level's middle (where they are seen from) and out from their
+    lobe, so the light picks out the crown's roundness, their corners shaded darker low down and deep in the crown.
+    Gaps between the clumps show the limbs and the trees behind; a dark wall behind the last row closes the rest.
+    Now and then a bare forked branch sticks up out of a crown."""
     rng = np.random.default_rng(seed)
-    mesh = Mesh()
-    sv, sf = icosphere(1)
+    mesh = Mesh(CANOPY_TEX)
+    mean = canopy_leaves()
+    step = 1 / CANOPY_CELLS
+    cells = [[mesh.uv((i + a) * step, (j + b) * step) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+             for i in range(CANOPY_CELLS) for j in range(CANOPY_CELLS)]
+    up = np.array([0.0, 1.0, 0.0])
 
-    def ball(c, r, top_col, low_col, haze):
-        verts = sv * rng.uniform(0.86, 1.1, (len(sv), 1)) * r * np.array([1.0, 0.82, 1.0]) + c
-        up = np.clip(0.5 + 0.5 * sv[:, 1], 0, 1)[:, None]
-        cols = (low_col + (top_col - low_col) * up ** 1.3) * rng.uniform(0.86, 1.12)
-        mesh.add(verts, cols * (1 - haze) + CANOPY_HAZE * haze, sf)
+    def hazed(col, haze):
+        return col * (1 - haze) + CANOPY_HAZE * haze
 
-    def blob(c, rx, ry, top_col, low_col, haze, puffs):
-        ball(c, 0.82 * min(rx, ry), low_col * 1.1, low_col, haze)  # the core, dark
-        for _ in range(puffs):  # puffs over the upper part of the crown's outline
+    def tree(foot, d, top, rx, sv, tint, haze):
+        """One tree: foot (x, 0, z) on the row, d the way out from the middle, crown top at `top`, crown half-width
+        rx, its height over width sv."""
+        ry = rx * sv
+        inward = -d
+        centre = foot + up * (top - ry)
+        bottom = top - 2 * ry
+        lobes = [(centre + rng.normal(0, 0.1, 3), 0.68 * rx)]
+        for _ in range(int(rng.integers(4, 8))):
             u = rng.normal(0, 1, 3)
-            u[1] = abs(u[1]) * 0.9 + 0.1
+            u[1] = u[1] * 0.6 + 0.3
             u /= np.linalg.norm(u)
-            pr = rng.uniform(0.26, 0.46) * rx
-            p = c + u * np.array([rx, ry, rx]) * (1 - 0.55 * pr / rx)
-            k = np.clip(0.5 + 0.5 * u[1], 0, 1)
-            ball(p, pr, top_col, low_col + (top_col - low_col) * 0.4 * k, haze)
+            r = rng.uniform(0.42, 0.6) * rx
+            c = centre + u * np.array([rx, ry, rx]) * rng.uniform(0.38, 0.55)
+            c[1] = min(c[1], top - r * sv)
+            lobes.append((c, r))
+        scale = np.array([1.0, sv, 1.0])
+        # trunk and limbs
+        fork = centre + np.array([0, -0.55 * ry, 0]) + rng.normal(0, 0.15, 3) * np.array([1, 0, 1])
+        rt = 0.2 + 0.03 * rx
+        trunk = [foot + up * -BURY, foot + up * (bottom - 2), (foot + up * (bottom - 2) + fork) / 2 +
+                 rng.normal(0, 0.12, 3) * np.array([1, 0, 1]), fork]
+        bark = hazed(CANOPY_BARK * tint, haze)
+        tube(mesh, trunk, [rt * 1.15, rt, rt * 0.85, rt * 0.7], [bark * 0.7, bark * 0.8, bark, bark], sides=5)
+        for c, r in lobes:
+            end = fork + (c - fork) * 0.85
+            mid = (fork + end) / 2 + rng.normal(0, 0.25, 3) + up * 0.3
+            start = fork + up * rng.uniform(-0.3, 0.5)
+            tube(mesh, [start, mid, end], [rt * 0.55, rt * 0.35, rt * 0.15], [bark] * 3, sides=4)
+        # the crown
+        for i, (c, r) in enumerate(lobes):
+            count = int(np.clip(3.0 * r * r * (0.6 + 0.4 * sv), 10, 90))
+            for j in range(int(count * 1.4)):
+                inner = j >= count  # the last ones fill the crown's inside, so it doesn't show through
+                u = rng.normal(0, 1, 3)
+                if u[1] < 0 and rng.uniform() < 0.45:
+                    u[1] = -u[1]
+                u /= np.linalg.norm(u)
+                p = c + u * r * scale * (rng.uniform(0.35, 0.65) if inner else rng.uniform(0.8, 1.02))
+                if any(np.linalg.norm((p - oc) / (orr * scale)) < 0.74 for k, (oc, orr) in enumerate(lobes) if k != i):
+                    continue  # deep inside another lobe: never seen
+                s = r * rng.uniform(0.8, 1.15)
+                n = inward + 0.75 * u + 0.15 * up + rng.normal(0, 0.2, 3)
+                n /= np.linalg.norm(n)
+                tu = up - n * np.dot(up, n)
+                tu /= np.linalg.norm(tu)
+                ts = np.cross(n, tu)
+                a = rng.normal(0, 0.35)
+                tu, ts = np.cos(a) * tu + np.sin(a) * ts, np.cos(a) * ts - np.sin(a) * tu
+                h = np.clip((p[1] - bottom) / (2 * ry), 0, 1)
+                depth = np.clip(np.linalg.norm((p - centre) / (np.array([rx, ry, rx]))), 0, 1.1)
+                col = (CANOPY_GREEN + (CANOPY_TOP - CANOPY_GREEN) * h ** 1.1) * (0.5 + 0.5 * depth)
+                col = col * tint * rng.uniform(0.85, 1.15)
+                hw, hh = ts * s / 2, tu * s / 2
+                verts = [p - hw + hh, p + hw + hh, p + hw - hh, p - hw - hh]
+                cols = [hazed(col * k, haze) / mean for k in (1.08, 1.08, 0.8, 0.8)]
+                uvs = cells[int(rng.integers(len(cells)))]
+                mesh.add(verts, cols, [(0, 1, 2), (0, 2, 3)], [(uvs[0], uvs[1], uvs[2]), (uvs[0], uvs[2], uvs[3])])
+        return centre, ry
 
     def ends(a):
         e = min(a - a0, a1 - a)
         return float(np.clip(e / 12, 0, 1)) ** 0.5
 
+    trees = 0
     for row in range(rows):
-        haze = 0.22 * row
+        haze = 0.2 * row
         a = a0
         while a < a1:
             r0 = radius(a) + row * row_gap + rng.uniform(-1.0, 1.0)
-            big = rng.uniform(3.6, 5.6) * (1 + 0.12 * row)
+            kind = rng.uniform()
+            if kind < 0.55:  # a round oak
+                rx, sv = rng.uniform(3.4, 5.2), rng.uniform(0.72, 0.92)
+            elif kind < 0.85:  # a taller oval
+                rx, sv = rng.uniform(2.4, 3.3), rng.uniform(1.3, 1.65)
+            else:  # wide and spreading
+                rx, sv = rng.uniform(4.6, 6.0), rng.uniform(0.55, 0.68)
+            rx *= 1 + 0.1 * row
             top = rng.uniform(low, high) + 2.5 * row
-            top = -6 + (top + 6) * ends(a)
+            e = ends(a)
+            top = -6 + (top + 6) * e
             d = np.array([np.sin(np.radians(a)), 0.0, np.cos(np.radians(a))])
-            c = d * r0 + np.array([0, top - 0.8 * big, 0])
-            tint = rng.uniform(0.85, 1.12)
-            blob(c, big, 0.8 * big, CANOPY_TOP * tint, CANOPY_GREEN * tint, haze, 14)
-            blob(c - np.array([0, 1.25 * big, 0]) + d * 0.6, 0.95 * big, 0.9 * big, CANOPY_GREEN * tint,
-                 CANOPY_UNDER, haze, 5)
-            if rng.uniform() < 0.11 and ends(a) > 0.9:  # a bare branch above the crowns
-                base = c + np.array([0, 0.45 * big, 0])
-                lean = rng.normal(0, 0.18, 3) * np.array([1, 0, 1])
-                tip = base + np.array([0, rng.uniform(2.5, 4.5), 0]) + lean * 4
-                pts = [base + (tip - base) * k / 4 + rng.normal(0, 0.12, 3) for k in range(5)]
-                col = DEAD * 1.6 * (1 - haze) + CANOPY_HAZE * haze
-                tube(mesh, pts, np.linspace(0.16, 0.03, 5), [col] * 5, sides=4)
-                for k in (2, 3):
-                    side = rng.normal(0, 1, 3) * np.array([1, 0, 1])
-                    side = side / (np.linalg.norm(side) or 1)
-                    twig = [pts[k], pts[k] + side * 0.9 + np.array([0, 0.9, 0]),
-                            pts[k] + side * 1.6 + np.array([0, 1.9, 0])]
-                    tube(mesh, twig, (0.07, 0.04, 0.02), [col] * 3, sides=3)
-            # the next crown: about a crown's width along the row, overlapping
-            a += np.degrees(big * rng.uniform(1.1, 1.5) / max(r0, 1.0))
+            if top > 1.5:
+                rx *= max(e, 0.35)
+                rx = min(rx, (top + 2) / (2.2 * sv))  # the crown stays off the ground
+                tint = rng.uniform(0.85, 1.12) * np.array([1 + rng.normal(0, 0.05), 1.0, 1 + rng.normal(0, 0.05)])
+                centre, ry = tree(d * r0, d, top, rx, sv, tint, haze)
+                trees += 1
+                if rng.uniform() < 0.09 and e > 0.9:  # a bare branch above the crown
+                    base = centre + np.array([0, 0.55 * ry, 0])
+                    lean = rng.normal(0, 0.18, 3) * np.array([1, 0, 1])
+                    tip = base + np.array([0, rng.uniform(2.5, 4.5), 0]) + lean * 4
+                    pts = [base + (tip - base) * k / 4 + rng.normal(0, 0.12, 3) for k in range(5)]
+                    col = DEAD * 1.6 * (1 - haze) + CANOPY_HAZE * haze
+                    tube(mesh, pts, np.linspace(0.16, 0.03, 5), [col] * 5, sides=4)
+                    for k in (2, 3):
+                        side = rng.normal(0, 1, 3) * np.array([1, 0, 1])
+                        side = side / (np.linalg.norm(side) or 1)
+                        twig = [pts[k], pts[k] + side * 0.9 + np.array([0, 0.9, 0]),
+                                pts[k] + side * 1.6 + np.array([0, 1.9, 0])]
+                        tube(mesh, twig, (0.07, 0.04, 0.02), [col] * 3, sides=3)
+            # the next tree: about a crown's width along the row, the crowns overlapping a little
+            a += np.degrees(rx * rng.uniform(1.25, 1.7) / max(r0, 1.0))
     # the wall behind: from 8 below y 0 up to just under the back row's crowns
     back = (rows - 1) * row_gap + 2.5
     angles = np.linspace(a0, a1, int((a1 - a0) / 1.0) + 1)
@@ -296,6 +436,7 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
             b = 2 * k
             faces += [(b - 2, b - 1, b), (b - 1, b + 1, b)]
     mesh.add(verts, cols, faces)
+    print(f"{name}: {trees} trees")
     mesh.write(name, "# h002's canopy forest, made by tools/models/make_forest.py from numbers\n")
 
 
