@@ -331,20 +331,26 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   - Behind that band stood a second, lighter painted treeline (`owae0407c`, `tex1_256x256_48a3b632592e82e4_5`: misty
     broadleaf woods in the bottom 43% of a ring of cards 66 to 78 out, so up to about 17; the top is transparent, so
     `texhl` paints the whole card and it looked like the mountains, which are the sky's own ridges). It is hidden too,
-    and `forest_canopy_h002.obj` stands there: three rows of broadleaf trees (163) from 1 inside the old ring, tops
-    14 to 25. The old painted band only reached about 7, below the lighter one; the firs are kept low enough (most
+    and `forest_canopy_h002.obj` stands there: three rows of broadleaf trees (198), the front one 9 behind the old
+    ring (`CANOPY_BACK`; the user asked for it farther back, 2026-12-12), tops 15 to 27. The old painted band only reached about 7, below the lighter one; the firs are kept low enough (most
     under 18) for the canopy to show over them in the same way. Each tree is a trunk forking into a limb per crown
-    lobe, and a crown of 5 to 8 lobes (round oaks, taller ovals, a few wide ones) covered in leaf clumps: textured
-    cards with `canopy_leaves.png` (2 x 2 clumps of small leaves the script draws, alpha cut out), turned mostly
-    towards the level's middle and out from their lobe, shaded darker low down and deep in the crown, with an inner
-    layer of darker clumps so the crown doesn't show through. The first canopy (2026-12-08) was clusters of untextured
+    lobe, and a crown of 7 to 12 flattened lobes spread over its outline (round oaks, taller ones, a few wide ones;
+    fewer, rounder lobes looked bulbous) covered in leaf clumps: textured cards with `canopy_leaves.png` (2 x 2
+    clumps of small leaves the script draws, alpha cut out), turned mostly towards the level's middle, a little up
+    and out from their lobe and at random, shaded darker low down and deep in the crown, with an inner layer of
+    darker clumps so the crown doesn't show through. The first canopy (2026-12-08) was clusters of untextured
     low-poly balls: models carry no normals, so the stage lights each triangle flat (from the depth), and they read as
     piles of faceted blue rocks. Leaf cards, also flat, read as leaves instead.
   - h002.txt says `mountains 0` (the user's call): no sky ridges. The side towards h001 (about 6 to 95 degrees, where
     neither painted treeline stood) now opens onto a bare horizon: the grass's edge against the sky.
-  - h002 now places about 1.59M model triangles (h001: 1.32M; the canopy is 53k of them, down from 274k with the
-    balls). Still 120 fps with the old canopy (dev menu `perf`: p95 under 8.7 ms from Scooby's spot and two wide
-    free-camera views); not timed again with the leaf cards (fewer triangles, plus an alpha test). While another game ran on the PC the
+  - More firs (2026-12-12, the user: the evergreen forest thicker): `more_firs` in `make_forest.py` rewrites a
+    `# --- more firs` block at the end of h002.txt, 302 more firs and dead trees (Poisson-disc, 3.1 apart from each
+    other and the 133 above) from 13 in front of the band to 7 behind it. In front, never nearer the middle than the
+    trees already there at that angle, each as low as the lowest of its three nearest and about their size; behind,
+    at -3, 17 to 22 tall. Kept 4.5 from the level's trees (its cypress and shrub lines), thinning at both ends.
+  - h002 now places about 1.9M model triangles (h001: 1.32M; the canopy is 84k of them, down from 274k with the
+    balls; the more firs about 270k). Still 120 fps with the old canopy and 133 firs (dev menu `perf`: p95 under
+    8.7 ms from Scooby's spot and two wide free-camera views); not timed again since. While another game ran on the PC the
     timings jumped about even with no models at all, so time on an otherwise idle machine.
 - Ground cover (`make_ground_cover.py`; its docstring has the full placement rules): grass clumps, leaf piles, loose
   leaves and stone piles stood on each hub's ground from the level file's own triangles (numbers only), kept clear of

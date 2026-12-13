@@ -238,6 +238,7 @@ def icosphere(subdiv):
 
 CANOPY_TEX = "canopy_leaves.png"  # the canopy's leaf picture, drawn by canopy_leaves()
 CANOPY_CELLS = 2  # the picture holds CANOPY_CELLS x CANOPY_CELLS leaf clumps
+CANOPY_BACK = 9.0  # how far behind h002's old lighter painted treeline the canopy's front row stands
 CANOPY_BARK = np.array([0.080, 0.074, 0.068])
 
 
@@ -302,10 +303,11 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
     Crown tops between `low` and `high` (world heights: the model stands at the origin), each row a little higher and
     hazier than the one in front, sinking at both ends.
 
-    Each tree has a trunk that forks into limbs, one to each lobe of its crown. A crown is a few overlapping lobes
-    (round oaks, taller ovals, a few wide spreading ones), each a dark core under many leaf clumps: cards carrying a
-    clump from the leaf picture, turned mostly towards the level's middle (where they are seen from) and out from their
-    lobe, so the light picks out the crown's roundness, their corners shaded darker low down and deep in the crown.
+    Each tree has a trunk that forks into limbs, one to each lobe of its crown. A crown (round oaks, taller ones, a
+    few wide spreading ones) is 7 to 12 overlapping, flattened lobes spread over its outline, so it is a broken mass
+    rather than a ball, each lobe covered in leaf clumps: cards carrying a clump from the leaf picture, turned mostly
+    towards the level's middle (where they are seen from), a little up and out from their lobe and at random, their
+    corners shaded darker low down and deep in the crown, with an inner layer of darker clumps.
     Gaps between the clumps show the limbs and the trees behind; a dark wall behind the last row closes the rest.
     Now and then a bare forked branch sticks up out of a crown."""
     rng = np.random.default_rng(seed)
@@ -326,16 +328,16 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
         inward = -d
         centre = foot + up * (top - ry)
         bottom = top - 2 * ry
-        lobes = [(centre + rng.normal(0, 0.1, 3), 0.68 * rx)]
-        for _ in range(int(rng.integers(4, 8))):
+        scale = np.array([1.0, 0.7 if sv < 1 else 0.95, 1.0])  # the lobes: flattened, so the crown isn't a ball
+        lobes = [(centre + rng.normal(0, 0.1, 3), 0.5 * rx)]
+        for _ in range(int(rng.integers(6, 12))):
             u = rng.normal(0, 1, 3)
-            u[1] = u[1] * 0.6 + 0.3
+            u[1] = u[1] * 0.5 + 0.15
             u /= np.linalg.norm(u)
-            r = rng.uniform(0.42, 0.6) * rx
-            c = centre + u * np.array([rx, ry, rx]) * rng.uniform(0.38, 0.55)
-            c[1] = min(c[1], top - r * sv)
+            r = rng.uniform(0.3, 0.45) * rx
+            c = centre + u * np.array([rx, ry, rx]) * rng.uniform(0.35, 0.75)
+            c[1] = np.clip(c[1], bottom + 0.8 * r * scale[1], top - r * scale[1])
             lobes.append((c, r))
-        scale = np.array([1.0, sv, 1.0])
         # trunk and limbs
         fork = centre + np.array([0, -0.55 * ry, 0]) + rng.normal(0, 0.15, 3) * np.array([1, 0, 1])
         rt = 0.2 + 0.03 * rx
@@ -357,11 +359,11 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
                 if u[1] < 0 and rng.uniform() < 0.45:
                     u[1] = -u[1]
                 u /= np.linalg.norm(u)
-                p = c + u * r * scale * (rng.uniform(0.35, 0.65) if inner else rng.uniform(0.8, 1.02))
+                p = c + u * r * scale * (rng.uniform(0.35, 0.65) if inner else rng.uniform(0.75, 1.12))
                 if any(np.linalg.norm((p - oc) / (orr * scale)) < 0.74 for k, (oc, orr) in enumerate(lobes) if k != i):
                     continue  # deep inside another lobe: never seen
-                s = r * rng.uniform(0.8, 1.15)
-                n = inward + 0.75 * u + 0.15 * up + rng.normal(0, 0.2, 3)
+                s = r * rng.uniform(0.95, 1.35)
+                n = inward + 0.35 * u + 0.3 * up + rng.normal(0, 0.35, 3)
                 n /= np.linalg.norm(n)
                 tu = up - n * np.dot(up, n)
                 tu /= np.linalg.norm(tu)
@@ -391,11 +393,11 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
             r0 = radius(a) + row * row_gap + rng.uniform(-1.0, 1.0)
             kind = rng.uniform()
             if kind < 0.55:  # a round oak
-                rx, sv = rng.uniform(3.4, 5.2), rng.uniform(0.72, 0.92)
+                rx, sv = rng.uniform(3.6, 5.4), rng.uniform(0.6, 0.78)
             elif kind < 0.85:  # a taller oval
-                rx, sv = rng.uniform(2.4, 3.3), rng.uniform(1.3, 1.65)
+                rx, sv = rng.uniform(2.6, 3.4), rng.uniform(1.0, 1.25)
             else:  # wide and spreading
-                rx, sv = rng.uniform(4.6, 6.0), rng.uniform(0.55, 0.68)
+                rx, sv = rng.uniform(4.8, 6.2), rng.uniform(0.5, 0.6)
             rx *= 1 + 0.1 * row
             top = rng.uniform(low, high) + 2.5 * row
             e = ends(a)
@@ -421,7 +423,7 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
                                 pts[k] + side * 1.6 + np.array([0, 1.9, 0])]
                         tube(mesh, twig, (0.07, 0.04, 0.02), [col] * 3, sides=3)
             # the next tree: about a crown's width along the row, the crowns overlapping a little
-            a += np.degrees(rx * rng.uniform(1.25, 1.7) / max(r0, 1.0))
+            a += np.degrees(rx * rng.uniform(1.1, 1.5) / max(r0, 1.0))
     # the wall behind: from 8 below y 0 up to just under the back row's crowns
     back = (rows - 1) * row_gap + 2.5
     angles = np.linspace(a0, a1, int((a1 - a0) / 1.0) + 1)
@@ -475,6 +477,75 @@ def understory(name, seed, radius, a0, a1, low, high):
     mesh.write(name, "# h001's forest: the dark woods behind the trees, made by tools/models/make_forest.py\n")
 
 
+MORE_FIRS_BEGIN = "# --- more firs (tools/models/make_forest.py; rewritten by it) ---"
+MORE_FIRS_END = "# --- end of more firs ---"
+
+
+def more_firs(level, seed, band, a0, a1, spacing=3.1, behind=7.0, depth=13.0):
+    """Thickens a level's fir forest: more trees between the ones its light file already stands (its forest_fir and
+    forest_snag lines outside this block), from `depth` in front of the band (`band`: its distance from the middle,
+    a function of the angle in degrees) to `behind` behind it, from a0 to a1 degrees. Poisson-disc spots `spacing`
+    apart (from each other and the trees there), thinning out at both ends, never nearer the middle than the trees
+    already there at that angle, and kept 4.5 from the level's own trees (its cypress and shrub lines). In front of
+    the band a tree stands as low as the lowest of its three nearest neighbours there (on the grass, or at -3 past its
+    edge) and about their size; behind the band, at -3, 14 to 19 tall. Mostly firs, a few dead trees. Rewrites the
+    block between MORE_FIRS_BEGIN and MORE_FIRS_END at the end of reimagined/<level>.txt."""
+    rng = np.random.default_rng(seed)
+    path = os.path.join(OUT, f"{level}.txt")
+    lines = open(path, encoding="utf-8").read().split("\n")
+    if MORE_FIRS_BEGIN in lines:
+        i, j = lines.index(MORE_FIRS_BEGIN), lines.index(MORE_FIRS_END)
+        lines = lines[:i] + lines[j + 1:]
+        while lines and lines[-1] == "" and len(lines) > 1 and lines[-2] == "":
+            lines.pop()
+    trees, others = [], []
+    for line in lines:
+        w = line.split()
+        if len(w) >= 7 and w[0] == "model" and w[1].startswith(("forest_fir", "forest_snag")):
+            trees.append([float(v) for v in w[2:7]])
+        elif len(w) >= 5 and w[0] == "model" and w[1].startswith(("cypress", "shrub")):
+            others.append([float(w[2]), float(w[4])])
+    trees, others = np.array(trees), np.array(others)
+    ang = np.degrees(np.arctan2(trees[:, 0], trees[:, 2])) % 360
+    rad = np.hypot(trees[:, 0], trees[:, 2])
+    heights = {"forest_fir_a": 34, "forest_fir_b": 28, "forest_fir_c": 32, "forest_fir_d": 22,
+               "forest_snag_a": 34, "forest_snag_b": 28, "forest_snag_c": 26}
+    placed = [tuple(t[[0, 2]]) for t in trees]
+    out = []
+    for _ in range(40000):
+        a = rng.uniform(a0, a1)
+        if rng.uniform() > np.clip(min(a - a0, a1 - a) / 15, 0, 1):
+            continue  # thinning out at the ends
+        near = np.abs((ang - a + 180) % 360 - 180) < 5 if a < 360 else np.abs((ang - (a - 360) + 180) % 360 - 180) < 5
+        inner = max(band(a) - depth, rad[near].min() - 0.5 if near.any() else 0)
+        r = rng.uniform(inner, band(a) + behind)
+        x, z = np.sin(np.radians(a)) * r, np.cos(np.radians(a)) * r
+        if min((x - px) ** 2 + (z - pz) ** 2 for px, pz in placed) < spacing ** 2:
+            continue
+        if len(others) and ((others - [x, z]) ** 2).sum(1).min() < 4.5 ** 2:
+            continue
+        kind = "forest_snag_" + "abc"[int(rng.integers(3))] if rng.uniform() < 0.1 else \
+            "forest_fir_" + "abcd"[int(rng.integers(4))]
+        if r > band(a):
+            y, scale = -3.0, rng.uniform(17, 22) / heights[kind]
+        else:
+            k = np.argsort((trees[:, 0] - x) ** 2 + (trees[:, 2] - z) ** 2)[:3]
+            y = trees[k, 1].min()
+            scale = np.clip(trees[k, 4].mean() * rng.uniform(0.85, 1.15) * 30 / heights[kind], 0.2, 0.85)
+        placed.append((x, z))
+        out.append(f"model {kind}.obj {x:.1f} {y:.1f} {z:.1f} {int(rng.integers(360))} {scale:.2f} "
+                   f"{rng.uniform(0.08, 0.3):.2f} {rng.uniform(5, 8):.1f}")
+    while lines and lines[-1] == "":
+        lines.pop()
+    lines += ["", MORE_FIRS_BEGIN,
+              f"# {len(out)} more firs and dead trees among the forest's, {spacing} apart, from {depth:g} in front of the "
+              f"treeline band to {behind:g} behind it",
+              *out, MORE_FIRS_END, ""]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+    print(f"reimagined/{level}.txt: {len(out)} more firs")
+
+
 if __name__ == "__main__":
     fir("forest_fir_a.obj", 501, height=34, widest=5.5, tiers=15)
     fir("forest_fir_b.obj", 502, height=28, widest=7.0, tiers=13, lean=0.04)
@@ -496,5 +567,6 @@ if __name__ == "__main__":
     ring = ((95.8, 65.7), (111.8, 66.9), (128.5, 69.8), (146.4, 71.4), (161.0, 72.6), (175.6, 73.6), (190.2, 73.6),
             (204.6, 74.9), (220.9, 78.2), (233.8, 75.8), (247.8, 76.8), (261.7, 77.3), (275.6, 77.5), (289.5, 77.2),
             (303.5, 76.6), (317.3, 76.7), (331.3, 76.3), (346.7, 75.5), (361.0, 73.5))
-    canopy("forest_canopy_h002.obj", 801, radius=lambda a: np.interp(a, *zip(*ring)) - 1.0,
-           a0=95.8, a1=361.0, low=14, high=20)
+    canopy("forest_canopy_h002.obj", 801, radius=lambda a: np.interp(a, *zip(*ring)) + CANOPY_BACK,
+           a0=95.8, a1=361.0, low=15, high=22)
+    more_firs("h002", 901, band=lambda a: np.interp(a, *zip(*band)), a0=94.6, a1=366.1)
