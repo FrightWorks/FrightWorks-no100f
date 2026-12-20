@@ -810,8 +810,12 @@ bool initialize(AuroraBackend auroraBackend) {
     }
   }
   {
+    // AURORA_GFX_FLAGS=lowpower asks for the power-saving adapter (a laptop's or desktop's integrated GPU), to
+    // test on a weak GPU; read again once the adapter is known.
+    load_gfx_flags();
     const wgpu::RequestAdapterOptions options{
-        .powerPreference = wgpu::PowerPreference::HighPerformance,
+        .powerPreference =
+            gfx_flag("lowpower") ? wgpu::PowerPreference::LowPower : wgpu::PowerPreference::HighPerformance,
         .backendType = backend,
         .compatibleSurface = g_surface,
     };
