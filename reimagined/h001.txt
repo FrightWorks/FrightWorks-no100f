@@ -176,6 +176,20 @@ model cypress_medium.obj 59.58 2.79 12.24 314 0.51
 model cypress_medium.obj 58.72 2.53 15.49 71 0.68
 model cypress.obj 45.68 1.14 24.85 49 0.83
 
+# the flat tree cards: a weeping willow (owwh0001) and a bare tree (osha0101), single quads, three of each: by the west
+# bushes (5 to 8 tall) and far out east past the back row of lamps (18 to 27 tall). The cards' pictures run to the top
+# edge, so a line of the trunk showed along their tops against the sky. Hidden; a model stands at the foot of each
+# card's middle, as tall as it: willow.obj (make_forest.py) for the willows, the forest's dead trees for the bare ones.
+hide tex1_64x64_cf90f86eba636d7e_6   # the willow cards
+hide tex1_64x64_cbf1eeab8a69dedb_6   # the bare tree cards
+model willow.obj -64.39 1.30 -12.31 20 0.80 0.12 5.2
+model willow.obj 103.24 2.48 -18.63 250 2.18 0.25 6.1
+model willow.obj 71.30 4.06 43.61 145 1.83 0.22 5.7
+model forest_snag_b.obj -66.09 1.52 0.62 70 0.29 0.06 6.3
+model forest_snag_b.obj -57.97 0.30 12.56 205 0.38 0.08 6.8
+model forest_snag_a.obj 115.29 5.40 -0.70 310 0.93 0.33 7.2
+model forest_snag_c.obj 101.58 4.90 37.13 25 1.34 0.32 6.6
+
 # the forest: a dark wood of firs and dead trees (forest_fir_a..d.obj, forest_snag_a..c.obj and the band behind
 # them, forest_understory.obj, made by tools/models/make_forest.py) in place of the painted treeline, whose cards are
 # hidden. The cards stand in a ring 157 out from the middle, all round but over the sea (33 to 303 degrees from +z

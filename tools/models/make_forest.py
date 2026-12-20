@@ -240,6 +240,93 @@ def snag(name, seed, height, spread, depth=3, broken=False):
     mesh.write(name, "# h001's forest: a dead tree, made by tools/models/make_forest.py from numbers\n")
 
 
+WILLOW_GREEN = np.array([0.095, 0.150, 0.115])  # a weeping willow: lighter than the firs, as it stands nearer
+WILLOW_TOP = np.array([0.115, 0.175, 0.130])
+WILLOW_UNDER = np.array([0.035, 0.055, 0.048])
+WILLOW_BARK = np.array([0.075, 0.066, 0.058])
+
+
+def willow(name, seed, height, width):
+    """A weeping willow, `height` tall and about `width` across: a short, thick, leaning trunk forking into four or five
+    limbs that rise and arch out under a low dome of lumpy leaf masses, from whose edge and underside curtains of thin
+    leafy strands hang down to between a tenth and a half of the height. Each strand is two crossed ribbons with a
+    jagged edge (leaves), so the curtain shows from every side, gaps and all."""
+    rng = np.random.default_rng(seed)
+    mesh = Mesh()
+    lean_dir = rng.uniform(0, 2 * np.pi)
+    ld = np.array([np.cos(lean_dir), 0.0, np.sin(lean_dir)])
+    fork = np.array([0.0, height * 0.32, 0.0]) + ld * height * 0.04
+    # the trunk: flared at the foot, a bend half way
+    mid = np.array([0.0, height * 0.15, 0.0]) + ld * height * 0.01 + rng.normal(0, 0.008 * height, 3) * [1, 0, 1]
+    pts = [np.array([0.0, -BURY, 0.0]), np.array([0.0, 0.0, 0.0]), mid, fork]
+    tube(mesh, pts, [height * 0.07, height * 0.075, height * 0.052, height * 0.045],
+         [WILLOW_BARK * k for k in (0.6, 0.7, 0.9, 1.0)], sides=7)
+    rx, ry = width * 0.42, height * 0.2  # the dome
+    centre = np.array([0.0, height * 0.74, 0.0]) + ld * height * 0.03
+    # the limbs: up and out to the dome's inside, each with two branches on to its rim
+    limbs = int(rng.integers(4, 6))
+    phase = rng.uniform(0, 2 * np.pi)
+    for k in range(limbs):
+        a = phase + 2 * np.pi * k / limbs + rng.uniform(-0.3, 0.3)
+        out = np.array([np.cos(a), 0.0, np.sin(a)])
+        end = centre + out * rx * rng.uniform(0.35, 0.55) + np.array([0.0, ry * rng.uniform(-0.1, 0.4), 0.0])
+        bow = (fork + end) / 2 + out * rx * 0.08 + np.array([0.0, height * 0.03, 0.0])
+        tube(mesh, [fork, bow, end], [height * 0.03, height * 0.02, height * 0.012], [WILLOW_BARK] * 3, sides=5)
+        for _ in range(2):
+            b = out + np.array([-out[2], 0.0, out[0]]) * rng.uniform(-0.6, 0.6)
+            tip = centre + b / np.linalg.norm(b) * rx * rng.uniform(0.75, 0.95) - np.array([0.0, ry * 0.3, 0.0])
+            tube(mesh, [end, (end + tip) / 2 + np.array([0.0, ry * 0.25, 0.0]), tip],
+                 [height * 0.011, height * 0.007, height * 0.003], [WILLOW_BARK] * 3, sides=4)
+    # the dome: lumpy, flattened leaf masses over the upper half of an ellipsoid and its rim
+    sphere_v, sphere_f = icosphere(2)
+    for k in range(26):
+        u = rng.normal(0, 1, 3)
+        u[1] = abs(u[1]) * 0.8 - 0.1
+        u /= np.linalg.norm(u)
+        c = centre + u * np.array([rx, ry, rx]) * rng.uniform(0.6, 0.85)
+        r = rx * rng.uniform(0.2, 0.3)
+        lumps = sphere_v * rng.uniform(0.68, 1.3, (len(sphere_v), 1))  # crinkled: leaves, not a smooth mound
+        verts = c + lumps * np.array([r, r * 0.75, r])
+        cols = []
+        for p, q in zip(verts, sphere_v):
+            h = np.clip((p[1] - (centre[1] - ry)) / (2 * ry), 0, 1)
+            col = WILLOW_GREEN + (WILLOW_TOP - WILLOW_GREEN) * h
+            cols.append((col if q[1] > -0.3 else WILLOW_UNDER) * rng.uniform(0.85, 1.15))
+        mesh.add(verts, cols, sphere_f)
+    # the curtains: strands from the dome's rim and underside, more of them at the rim
+    for _ in range(int(220 * width / 10) + 80):
+        a = rng.uniform(0, 2 * np.pi)
+        out = np.array([np.cos(a), 0.0, np.sin(a)])
+        side = np.array([-out[2], 0.0, out[0]])
+        r0 = rx * rng.uniform(0.45, 1.0) ** 0.5 * 1.02
+        y0 = centre[1] + ry * 0.35 * np.sqrt(max(0.0, 1 - (r0 / (rx * 1.15)) ** 2)) - ry * 0.25
+        y1 = height * rng.uniform(0.1, 0.5) * (0.6 + 0.4 * r0 / rx)
+        start = centre * [1, 0, 1] + out * r0 + np.array([0.0, y0, 0.0])
+        bulge = rx * rng.uniform(0.03, 0.12)
+        sway = rng.normal(0, 0.03 * height, 3) * [1, 0, 1]
+        w = width * rng.uniform(0.016, 0.03)
+        shade = rng.uniform(0.8, 1.2)
+        segs = 9
+        for across in (side, out):
+            verts, cols, faces = [], [], []
+            for i in range(segs + 1):
+                t = i / segs
+                p = start + np.array([0.0, (y1 - y0) * t, 0.0]) + out * bulge * np.sin(np.pi * min(t * 1.6, 1.0)) \
+                    + sway * t * t
+                half = w * (1 - 0.65 * t) * (1.0 if i % 2 else 0.55) / 2  # the jagged edge: leaves along it
+                col = WILLOW_GREEN * shade * (0.55 + 0.45 * min(t * 3, 1.0)) * (1.0 - 0.25 * t)
+                verts += [p - across * half, p + across * half]
+                cols += [col, col]
+                if i:
+                    b = 2 * i
+                    faces += [(b - 2, b - 1, b), (b - 1, b + 1, b)]
+            verts.append(verts[-1] / 2 + verts[-2] / 2 + np.array([0.0, -w * 0.6, 0.0]))  # the pointed end
+            cols.append(cols[-1])
+            faces.append((2 * segs, 2 * segs + 1, 2 * segs + 2))
+            mesh.add(verts, cols, faces)
+    mesh.write(name, "# h001's weeping willows, made by tools/models/make_forest.py from numbers\n")
+
+
 def icosphere(subdiv):
     """Unit icosphere: (vertices (n, 3), faces (m, 3)), wound outwards."""
     t = (1 + 5 ** 0.5) / 2
@@ -610,6 +697,7 @@ if __name__ == "__main__":
     snag("forest_snag_a.obj", 601, height=34, spread=0.8, depth=4)
     snag("forest_snag_b.obj", 602, height=28, spread=1.1)
     snag("forest_snag_c.obj", 603, height=26, spread=1.0, depth=3, broken=True)
+    willow("willow.obj", 651, height=10, width=10)
     understory("forest_understory.obj", 701, radius=168, a0=27, a1=309, low=9, high=17)
     # h002's: just behind where its painted treeline band stood (in front of its painted mountains), which runs round
     # all but the side towards h001. The band's corners as (degrees from +z towards +x, distance from the middle).
