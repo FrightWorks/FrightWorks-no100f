@@ -63,6 +63,7 @@ struct RuntimeUserConfig {
     std::optional<std::string> holiday;  // NO100F [game] holiday: "auto" (today), "off", "confetti" or "MM-DD"
     std::optional<bool> devTools;        // NO100F [game] dev_tools: F8 dev menu + DEV build mark (launcher Extras)
     std::optional<bool> reimagined;      // NO100F [game] reimagined: the experimental new look (F10 > Extras)
+    std::optional<std::string> reimaginedQuality;  // NO100F [game] reimagined_quality: "low", "medium" or "high"
     std::optional<bool> recordAudio;     // NO100F [game] record_audio: F3 videos (dev tools) include the game's sound
     std::optional<bool> captureOverlay;  // NO100F [game] capture_overlay: F2/F3 captures show the F8/F10 menus (dev tools)
     std::optional<uint32_t> msaa;
@@ -228,6 +229,12 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
         "windowed", "borderless", "exclusive",
     };
     return std::find(values.begin(), values.end(), value) != values.end();
+}
+
+// NO100F [game] reimagined_quality: how much of Reimagined is drawn, as aurora_set_reimagined_quality counts it
+// (-1: not one of them).
+inline int ReimaginedQualityLevel(std::string_view value) {
+    return value == "low" ? 0 : value == "medium" ? 1 : value == "high" ? 2 : -1;
 }
 
 // NO100F [game] holiday: "auto", "off", "confetti" (multicoloured fireworks), or a forced date "MM-DD".
@@ -423,6 +430,9 @@ inline void EnsureConfigFile() {
               "holiday = \"auto\"\n"
               "# Reimagined (experimental): a new look where a level has one (reimagined/<level>.txt beside the game).\n"
               "reimagined = false\n"
+              "# How much of it is drawn: \"high\" = everything, \"medium\" and \"low\" leave out more for slower\n"
+              "# graphics cards (lighter trees, fewer shadows, less or no long grass).\n"
+              "reimagined_quality = \"high\"\n"
               "# Developer tools: the F8 dev menu (travel, spots, free camera, texture finder) and a DEV build mark.\n"
               "dev_tools = false\n"
               "# With the developer tools on, F3 records a video of the game (needs ffmpeg); this adds the game's sound.\n"
@@ -625,6 +635,10 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
         config.devTools = *value;
     }
     config.reimagined = FindConfigValue<bool>(document, "game", "reimagined");
+    if (auto value = FindConfigValue<std::string>(document, "game", "reimagined_quality");
+        value && ReimaginedQualityLevel(*value) >= 0) {
+        config.reimaginedQuality = *value;
+    }
     config.recordAudio = FindConfigValue<bool>(document, "game", "record_audio");
     config.captureOverlay = FindConfigValue<bool>(document, "game", "capture_overlay");
     if (auto value = FindConfigValue<std::string>(document, "game", "holiday"); value && IsSupportedHoliday(*value)) {
@@ -1396,6 +1410,13 @@ inline bool DevTools() {
 // setting. The dev menu's "reimagined 0|1" switches it for this run only.
 inline bool Reimagined() {
     return Get().reimagined.value_or(false);
+}
+
+// NO100F [game] reimagined_quality as aurora_set_reimagined_quality takes it: 0 low, 1 medium, 2 high (the default).
+// Read at startup; F10 > Extras > Reimagined quality changes it at once and saves it.
+inline int ReimaginedQuality() {
+    const int level = ReimaginedQualityLevel(Get().reimaginedQuality.value_or("high"));
+    return level < 0 ? 2 : level;
 }
 
 // NO100F [game] record_audio: F3 videos (developer tools) include the game's own sound (default on). Read when a

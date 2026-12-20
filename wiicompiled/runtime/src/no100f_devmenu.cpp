@@ -476,6 +476,7 @@ void UpdateReimagined() {
     if (!g_reimaginedStarted) {
         g_reimaginedStarted = true;
         g_reimaginedOn = StartsReimagined();
+        aurora_set_reimagined_quality(RuntimeConfigFile::ReimaginedQuality());
         aurora_set_reimagined(g_reimaginedOn ? 1 : 0);
     }
     // Each level its own file: a new level's is read once its scene is there (between levels the last one stays).
@@ -1878,6 +1879,14 @@ void PollCommandFile() {
         } else if (cmd == "stageview") {
             aurora_set_scene_stage_view(std::atoi(arg.c_str()));
             g_status = "scene stage view " + std::to_string(aurora_get_scene_stage_view());
+        } else if ((cmd == "reimagined" || cmd == "relight") && arg.rfind("quality", 0) == 0) {
+            // "reimagined quality [0|1|2|low|medium|high]": for this run (F10's row saves it)
+            const std::string level = arg.size() > 8 ? arg.substr(8) : "";
+            int q = RuntimeConfigFile::ReimaginedQualityLevel(level);
+            if (q < 0 && !level.empty() && level[0] >= '0' && level[0] <= '2') q = level[0] - '0';
+            if (q >= 0) aurora_set_reimagined_quality(q);
+            static constexpr const char* kNames[] = {"low", "medium", "high"};
+            g_status = std::string("reimagined quality ") + kNames[std::clamp(aurora_get_reimagined_quality(), 0, 2)];
         } else if (cmd == "reimagined" || cmd == "relight") {  // Reimagined experiment: 0 | 1 | reload
             if (arg == "reload") ReloadReimaginedMoves();
             else {
@@ -2701,6 +2710,12 @@ void SetReimagined(bool on) noexcept {
     g_reimaginedOn = on;
     aurora_set_reimagined(on ? 1 : 0);
 }
+
+int ReimaginedQuality() noexcept {
+    return g_reimaginedStarted ? aurora_get_reimagined_quality() : RuntimeConfigFile::ReimaginedQuality();
+}
+
+void SetReimaginedQuality(int level) noexcept { aurora_set_reimagined_quality(level); }
 
 void HandleSdlEvent(const SDL_Event& event, bool settingsOpen) noexcept {
     if (!Enabled()) return;

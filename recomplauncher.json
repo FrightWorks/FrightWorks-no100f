@@ -360,6 +360,18 @@
       "defaults": { "game/reimagined": "false" }
     },
     {
+      "id": "reimagined_quality",
+      "group": "Game",
+      "label": "Reimagined quality",
+      "help": "How much of the new look is drawn. Lower levels are for slower graphics cards.",
+      "choices": [
+        { "label": "Low", "set": { "game/reimagined_quality": "\"low\"" } },
+        { "label": "Medium", "set": { "game/reimagined_quality": "\"medium\"" } },
+        { "label": "High", "set": { "game/reimagined_quality": "\"high\"" } }
+      ],
+      "defaults": { "game/reimagined_quality": "\"high\"" }
+    },
+    {
       "id": "discord",
       "group": "Game",
       "label": "Discord status",

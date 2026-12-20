@@ -2922,6 +2922,17 @@ void DrawExtrasPage() {
             }
         }
         MenuRows::Describe(reimagined.help);
+        // The same: changes at once (the level's light file is read again at that level) and is saved.
+        static constexpr const SettingsTable::Setting& quality = TableSetting("reimagined_quality");
+        int level = no100f_devmenu::ReimaginedQuality();
+        if (MenuRows::Choice(quality.label, &level, static_cast<int>(quality.count),
+                             [&](int i) { return quality.choices[i].label; })) {
+            no100f_devmenu::SetReimaginedQuality(level);
+            if (!RuntimeConfigFile::WriteSetting(quality.section, quality.key, quality.choices[level].raw)) {
+                ShowNotice("Couldn't save the setting (see the log)");
+            }
+        }
+        MenuRows::Describe(quality.help);
     }
 
     MenuRows::Section("Developer");

@@ -16,6 +16,9 @@ bool Enabled() noexcept;
 // (at once; the levels without a light file look as made either way). Game thread.
 bool ReimaginedOn() noexcept;
 void SetReimagined(bool on) noexcept;
+// Reimagined quality (0 low, 1 medium, 2 high): this run's, and F10's row changing it at once (the row saves it).
+int ReimaginedQuality() noexcept;
+void SetReimaginedQuality(int level) noexcept;
 // settingsOpen: F10 is open (LB is its page switch there, so it doesn't toggle the menu).
 void HandleSdlEvent(const SDL_Event& event, bool settingsOpen) noexcept;
 // Called from settings_overlay::Draw (game thread, once per GXCopyDisp, inside the ImGui frame).

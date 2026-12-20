@@ -69,6 +69,8 @@ inline constexpr Choice kMotionBlur[] = {
 inline constexpr Choice kInkOutlines[] = {{"Off", "0"}, {"Thin", "1"}, {"Bold", "2"}};
 inline constexpr Choice kAmbientOcclusion[] = {{"Off", "0"}, {"Low", "35"}, {"Medium", "65"}};
 inline constexpr Choice kBloom[] = {{"Off", "0"}, {"Low", "40"}, {"Medium", "70"}, {"High", "100"}};
+// In the order of aurora_set_reimagined_quality's levels, which F10's row uses as its index.
+inline constexpr Choice kReimaginedQuality[] = {{"Low", "\"low\""}, {"Medium", "\"medium\""}, {"High", "\"high\""}};
 // The dates of no100f_holidays.cpp's events; another date ("MM-DD"), set by hand, shows as it is written.
 inline constexpr Choice kHoliday[] = {
     {"By today's date", "\"auto\""}, {"Off", "\"off\""}, {"New Year's Day", "\"01-01\""},
@@ -143,6 +145,11 @@ inline constexpr Setting kSettings[] = {
                  "A new look for the levels that have one: a moonlit night sky, new lamps, real shadows and a campfire. "
                  "Only the playground so far; the other levels look as they always did.",
                  detail::kOffOn, "false", Apply::Live),
+    detail::Make("reimagined_quality", "game", "reimagined_quality", "Reimagined quality",
+                 "How much of the new look is drawn. Lower levels are for slower graphics cards: Medium has lighter "
+                 "trees, thinner long grass and fewer lamp shadows; Low also has no long grass, no lamp shadows and "
+                 "fewer trees.",
+                 detail::kReimaginedQuality, "\"high\"", Apply::Live),
     detail::Make("discord", "discord", "enabled", "Discord status",
                  "With the Discord app running, your status shows the level you're on, your completion and Snacks, with "
                  "buttons for friends to get the game. Discord's Activity Privacy settings decide who sees it.",
