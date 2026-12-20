@@ -2583,6 +2583,18 @@ void aurora_set_reimagined(int mode) {
   aurora::gfx::scene_stage::set_relight(mode);
 #endif
 }
+void aurora_set_reimagined_quality(int quality) {
+#ifdef AURORA_ENABLE_GX
+  aurora::gfx::scene_stage::set_relight_quality(quality);
+#endif
+}
+int aurora_get_reimagined_quality() {
+#ifdef AURORA_ENABLE_GX
+  return aurora::gfx::scene_stage::relight_quality();
+#else
+  return 2;
+#endif
+}
 void aurora_set_reimagined_file(const char* path) {
 #ifdef AURORA_ENABLE_GX
   aurora::gfx::scene_stage::set_relight_file(path != nullptr ? path : "");

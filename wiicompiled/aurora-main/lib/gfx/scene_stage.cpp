@@ -20,6 +20,7 @@
 #include <string>
 #include <mutex>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -173,13 +174,34 @@ struct RelightLight {
   bool shadow = false;  // casts shadows from the solid scene's depth (the lamps' lights)
   int lantern = -1;     // a swinging lantern's light: its index in `lanterns`, moved with the glass each frame
 };
-// A "model" vertex in world space: colour, and for a textured model its picture's coordinates and layer (-1: none).
+// A "model" file's vertex, in the model's own space (y up, its foot at the origin): colour, and for a textured model
+// its picture's coordinates and layer (-1: none).
 struct ModelVertex {
   float pos[3];
   float color[3];
   float uv[2];
   float layer;
-  float sway[3];  // a swaying model's: how far this vertex moves, the model's phase, its angular speed (0: still)
+};
+// One model file, read once however often it is placed: its vertices in RelightScene::modelVertices and its
+// triangles in modelIndices (three each, counted from its first vertex), the ball round them (for leaving out what a
+// pass can't see) and how tall it is (the sway grows with the height).
+struct ModelMesh {
+  std::string file;
+  uint32_t firstVertex = 0;
+  uint32_t first = 0, count = 0;  // indices
+  float centre[3] = {};
+  float radius = 0.f;
+  float top = 0.f;
+};
+// One "model" line: a mesh stood in the world. The vertex shaders place it (ModelPlace), so a mesh's triangles are
+// stored once, not once per place.
+struct ModelInstance {
+  uint32_t mesh = 0;
+  float pos[3] = {};
+  float cosYaw = 1.f, sinYaw = 0.f, scale = 1.f;
+  float sway = 0.f, phase = 0.f, speed = 0.f;  // how far its top moves (0: still), its phase and angular speed
+  float centre[3] = {};                         // the mesh's ball in the world (the sway added to its radius)
+  float radius = 0.f;
 };
 // A swaying model's default period ("model ... SCALE SWAY [PERIOD]"), seconds.
 constexpr float kModelSwayPeriod = 3.6f;
@@ -226,6 +248,7 @@ struct RelightScene {
     bool green;
   };
   std::unordered_map<std::string, Fuzz> fuzz;  // "fuzz KEY HEIGHT [LAYERS] [green]"
+  float fuzzLayers = 1.f;  // "fuzzlayers SCALE": every fuzz's layer count times this (0: no shell grass)
   std::unordered_map<std::string, std::array<float, 5>> emissive;  // "emissive KEY STRENGTH [HALO [R G B]]"
   std::unordered_set<std::string> warmGlow;                        // "warmglow KEY"
   std::unordered_set<std::string> spin;
@@ -237,7 +260,11 @@ struct RelightScene {
   // "lantern X Y Z YAW SIZE REACH DROP SWING" and "boxlantern" (YAW and SWING in radians), then the style (kLanternStyle)
   std::vector<std::array<float, 9>> lanterns;
   std::vector<std::array<float, 4>> pathLanterns;  // "pathlantern X GROUND_Y Z YAW" (YAW in radians)
-  std::vector<ModelVertex> modelVertices;  // "model": every model's triangles, in world space
+  std::vector<ModelVertex> modelVertices;    // "model": each model file's vertices, in its own space
+  std::vector<uint32_t> modelIndices;        // and its triangles (ModelMesh)
+  std::vector<ModelMesh> modelMeshes;        // the files, in the order first named
+  std::vector<ModelInstance> modelInstances;  // the "model" lines, sorted by mesh (finish_models)
+  int quality = 2;                            // the quality it was read at (0 low, 1 medium, 2 high)
   std::vector<ModelTexture> modelTextures;  // their pictures ("texture" in a model file), by layer
   float lanternColor[3] = {1.f, 0.7f, 0.35f};
   float lanternRadius = 4.5f;
@@ -302,38 +329,40 @@ int model_texture_layer(const std::filesystem::path& png, std::vector<ModelTextu
     return static_cast<int>(textures.size()) - 1;
 }
 
-// "model FILE X Y Z YAW [SCALE [SWAY [PERIOD]]]": the mesh file's triangles into `out`, in world space with their
-// vertices' colours (t: X Y Z YAW SCALE SWAY PERIOD, YAW in degrees), and its picture's coordinates when it names one
-// ("texture PNG", "vt u v", faces "a/ta ..."). With SWAY, the model sways in the wind: its top moves up to SWAY units,
-// lower parts less (with the square of their height), over PERIOD seconds. Polygons are split into fans; a face
-// naming a vertex that isn't there is left out. False when the file can't be read.
-bool load_model(const std::filesystem::path& file, const float t[7], std::vector<ModelVertex>& out,
-                std::vector<ModelTexture>& textures) {
-    FILE* f = std::fopen(file.string().c_str(), "r");
+// A model file's triangles into the scene (ModelMesh), in the model's own space with their vertices' colours, and its
+// picture's coordinates when it names one ("texture PNG", "vt u v", faces "a/ta ..."). Polygons are split into fans; a
+// face naming a vertex that isn't there is left out. The mesh's index, or -1 when the file can't be read.
+int load_model_mesh(const std::filesystem::path& file, RelightScene& s) {
+    const std::string name = file.lexically_normal().string();
+    for (size_t i = 0; i < s.modelMeshes.size(); ++i)
+      if (s.modelMeshes[i].file == name) return static_cast<int>(i);
+    FILE* f = std::fopen(name.c_str(), "r");
     if (f == nullptr) {
-      Log.warn("Reimagined: can't open model {}", file.string());
-      return false;
+      Log.warn("Reimagined: can't open model {}", name);
+      return -1;
     }
-    const float yaw = t[3] * 3.14159265f / 180.f, c = std::cos(yaw), sn = std::sin(yaw);
-    const float scale = t[4] > 0.f ? t[4] : 1.f;
+    auto& out = s.modelVertices;
     std::vector<ModelVertex> verts;
     std::vector<std::array<float, 2>> uvs;
     int layer = -1;
-    const size_t before = out.size();
+    const size_t before = out.size(), firstIndex = s.modelIndices.size();
+    // A corner (the file's vertex and picture coordinates) is stored once and shared by the triangles that use it:
+    // a tree's vertex is in five or six of them.
+    std::unordered_map<uint64_t, uint32_t> stored;
     char line[512];
     while (std::fgets(line, sizeof line, f) != nullptr) {
       if (line[0] == 'v' && line[1] == ' ') {
         float v[6] = {0.f, 0.f, 0.f, 0.7f, 0.7f, 0.7f};
         std::sscanf(line + 2, "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
-        const float x = v[0] * scale, y = v[1] * scale, z = v[2] * scale;
-        verts.push_back({{t[0] + x * c + z * sn, t[1] + y, t[2] - x * sn + z * c}, {v[3], v[4], v[5]}, {}, -1.f});
+        verts.push_back({{v[0], v[1], v[2]}, {v[3], v[4], v[5]}, {}, -1.f});
       } else if (line[0] == 'v' && line[1] == 't' && line[2] == ' ') {
         std::array<float, 2> uv{};
         std::sscanf(line + 3, "%f %f", &uv[0], &uv[1]);
         uvs.push_back(uv);
       } else if (std::strncmp(line, "texture ", 8) == 0) {
-        char name[256] = {};
-        if (std::sscanf(line + 8, "%255s", name) == 1) layer = model_texture_layer(file.parent_path() / name, textures);
+        char picture[256] = {};
+        if (std::sscanf(line + 8, "%255s", picture) == 1)
+          layer = model_texture_layer(file.parent_path() / picture, s.modelTextures);
       } else if (line[0] == 'f' && line[1] == ' ') {
         long idx[32], tex[32];
         int count = 0;
@@ -353,45 +382,109 @@ bool load_model(const std::filesystem::path& file, const float t[7], std::vector
         }
         const auto valid = [&](long i) { return i >= 0 && static_cast<size_t>(i) < verts.size(); };
         const auto corner = [&](int k) {
-          ModelVertex v = verts[idx[k]];
-          if (layer >= 0 && tex[k] >= 0 && static_cast<size_t>(tex[k]) < uvs.size()) {
-            v.uv[0] = uvs[tex[k]][0];
-            v.uv[1] = uvs[tex[k]][1];
-            v.layer = static_cast<float>(layer);
+          const bool textured = layer >= 0 && tex[k] >= 0 && static_cast<size_t>(tex[k]) < uvs.size();
+          const uint64_t key = (static_cast<uint64_t>(idx[k]) << 32) | (textured ? static_cast<uint32_t>(tex[k]) + 1 : 0);
+          const auto [it, added] = stored.try_emplace(key, static_cast<uint32_t>(out.size() - before));
+          if (added) {
+            ModelVertex v = verts[idx[k]];
+            if (textured) {
+              v.uv[0] = uvs[tex[k]][0];
+              v.uv[1] = uvs[tex[k]][1];
+              v.layer = static_cast<float>(layer);
+            }
+            out.push_back(v);
           }
-          return v;
+          return it->second;
         };
         for (int j = 2; j < count; ++j)
           if (valid(idx[0]) && valid(idx[j - 1]) && valid(idx[j]))
-            for (const int k : {0, j - 1, j}) out.push_back(corner(k));
+            for (const int k : {0, j - 1, j}) s.modelIndices.push_back(corner(k));
       }
     }
     std::fclose(f);
-    if (t[5] > 0.f && out.size() > before) {
-      float top = 0.f;
-      for (size_t i = before; i < out.size(); ++i) top = std::max(top, out[i].pos[1] - t[1]);
-      // a phase from where it stands, so neighbours don't sway in step
-      const float phase = std::fmod(std::abs(std::sin(t[0] * 12.9898f + t[2] * 78.233f) * 43758.5453f), 6.2831853f);
-      const float speed = 6.2831853f / (t[6] > 0.1f ? t[6] : kModelSwayPeriod);
-      for (size_t i = before; i < out.size() && top > 0.f; ++i) {
-        const float h = std::clamp((out[i].pos[1] - t[1]) / top, 0.f, 1.f);
-        out[i].sway[0] = t[5] * h * h;
-        out[i].sway[1] = phase;
-        out[i].sway[2] = speed;
+    ModelMesh mesh{.file = name,
+                   .firstVertex = static_cast<uint32_t>(before),
+                   .first = static_cast<uint32_t>(firstIndex),
+                   .count = static_cast<uint32_t>(s.modelIndices.size() - firstIndex)};
+    if (mesh.count > 0) {
+      float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+      for (size_t i = before; i < out.size(); ++i)
+        for (int k = 0; k < 3; ++k) {
+          lo[k] = std::min(lo[k], out[i].pos[k]);
+          hi[k] = std::max(hi[k], out[i].pos[k]);
+        }
+      for (int k = 0; k < 3; ++k) mesh.centre[k] = 0.5f * (lo[k] + hi[k]);
+      for (size_t i = before; i < out.size(); ++i) {
+        const float d[3] = {out[i].pos[0] - mesh.centre[0], out[i].pos[1] - mesh.centre[1],
+                            out[i].pos[2] - mesh.centre[2]};
+        mesh.radius = std::max(mesh.radius, std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
       }
+      mesh.top = std::max(hi[1], 0.f);
     }
-    Log.info("Reimagined: model {}: {} triangles{}{}", file.string(), (out.size() - before) / 3,
-             layer >= 0 ? " (textured)" : "", t[5] > 0.f ? " (swaying)" : "");
+    Log.info("Reimagined: model {}: {} triangles, {} vertices{}", name, mesh.count / 3, out.size() - before,
+             layer >= 0 ? " (textured)" : "");
+    s.modelMeshes.push_back(std::move(mesh));
+    return static_cast<int>(s.modelMeshes.size()) - 1;
+}
+
+// "model FILE X Y Z YAW [SCALE [SWAY [PERIOD]]]": the file's mesh stood in the scene (t: X Y Z YAW SCALE SWAY PERIOD,
+// YAW in degrees). With SWAY, the model sways in the wind: its top moves up to SWAY units, lower parts less (with the
+// square of their height), over PERIOD seconds. Below high quality a file with a lighter sibling uses that
+// (cypress.obj -> cypress_lite.obj). False when the file can't be read.
+bool load_model(std::filesystem::path file, const float t[7], RelightScene& s) {
+    if (s.quality < 2) {
+      auto lite = file;
+      lite.replace_filename(file.stem().string() + "_lite" + file.extension().string());
+      std::error_code ec;
+      if (std::filesystem::exists(lite, ec)) file = lite;
+    }
+    const int mesh = load_model_mesh(file, s);
+    if (mesh < 0) return false;
+    const auto& m = s.modelMeshes[mesh];
+    if (m.count == 0) return true;
+    const float yaw = t[3] * 3.14159265f / 180.f, c = std::cos(yaw), sn = std::sin(yaw);
+    ModelInstance in{.mesh = static_cast<uint32_t>(mesh),
+                     .pos = {t[0], t[1], t[2]},
+                     .cosYaw = c,
+                     .sinYaw = sn,
+                     .scale = t[4] > 0.f ? t[4] : 1.f};
+    if (t[5] > 0.f && m.top > 0.f) {
+      in.sway = t[5];
+      // a phase from where it stands, so neighbours don't sway in step
+      in.phase = std::fmod(std::abs(std::sin(t[0] * 12.9898f + t[2] * 78.233f) * 43758.5453f), 6.2831853f);
+      in.speed = 6.2831853f / (t[6] > 0.1f ? t[6] : kModelSwayPeriod);
+    }
+    const float x = m.centre[0] * in.scale, y = m.centre[1] * in.scale, z = m.centre[2] * in.scale;
+    in.centre[0] = t[0] + x * c + z * sn;
+    in.centre[1] = t[1] + y;
+    in.centre[2] = t[2] - x * sn + z * c;
+    in.radius = m.radius * in.scale + in.sway * 1.2f;
+    s.modelInstances.push_back(in);
     return true;
 }
 
+// The models once every line is read: sorted by mesh, so each mesh's places are next to each other (one draw each).
+void finish_models(RelightScene& s) {
+    if (s.modelInstances.empty()) return;
+    std::stable_sort(s.modelInstances.begin(), s.modelInstances.end(),
+                     [](const ModelInstance& a, const ModelInstance& b) { return a.mesh < b.mesh; });
+    size_t placed = 0;
+    for (const auto& in : s.modelInstances) placed += s.modelMeshes[in.mesh].count / 3;
+    Log.info("Reimagined: {} models placed from {} files: {} triangles stored, {} placed", s.modelInstances.size(),
+             s.modelMeshes.size(), s.modelIndices.size() / 3, placed);
+}
+
 // One light file's lines into `s`, on top of what is there. False when it can't be opened.
+// "quality LEVELS" says which quality levels the lines after it are for, up to the next such line or the file's end:
+// low, medium or high, with + for "and higher" or - for "and lower" (quality medium+), or all. Lines for other levels
+// than the scene's (RelightScene::quality) are skipped.
 bool read_relight_file(const char* path, RelightScene& s) {
     FILE* f = std::fopen(path, "r");
     if (f == nullptr) {
       Log.warn("Relight: can't open {}", path);
       return false;
     }
+    int lowest = 0, highest = 2;  // the levels the current lines are for
     char line[256];
     while (std::fgets(line, sizeof line, f) != nullptr) {
       char word[16] = {};
@@ -401,6 +494,23 @@ bool read_relight_file(const char* path, RelightScene& s) {
       if (n < 1 || word[0] == '#') continue;
       const std::string_view w(word);
       char key[128] = {};
+      if (w == "quality") {
+        lowest = 0, highest = 2;
+        if (std::sscanf(line, "%15s %127s", word, key) == 2) {
+          std::string_view levels(key);
+          const char mark = levels.empty() ? '\0' : levels.back();
+          if (mark == '+' || mark == '-') levels.remove_suffix(1);
+          const int level = levels == "low" ? 0 : levels == "medium" ? 1 : levels == "high" ? 2 : -1;
+          if (level >= 0) {
+            lowest = mark == '-' ? 0 : level;
+            highest = mark == '+' ? 2 : level;
+          } else if (levels != "all") {
+            Log.warn("Reimagined: unknown quality '{}' in {}", key, path);
+          }
+        }
+        continue;
+      }
+      if (s.quality < lowest || s.quality > highest) continue;
       if (w == "unlit" && std::sscanf(line, "%15s %127s", word, key) == 2) {
         s.unlit.emplace(key);
         continue;
@@ -416,7 +526,7 @@ bool read_relight_file(const char* path, RelightScene& s) {
       float model[7] = {0.f, 0.f, 0.f, 0.f, 1.f, 0.f, kModelSwayPeriod};
       if (w == "model" && std::sscanf(line, "%15s %127s %f %f %f %f %f %f %f", word, key, &model[0], &model[1],
                                       &model[2], &model[3], &model[4], &model[5], &model[6]) >= 6) {
-        load_model(std::filesystem::path(path).parent_path() / key, model, s.modelVertices, s.modelTextures);
+        load_model(std::filesystem::path(path).parent_path() / key, model, s);
         continue;
       }
       float strength = 0.f;
@@ -491,6 +601,8 @@ bool read_relight_file(const char* path, RelightScene& s) {
         if (n >= 5) s.lanternRadius = std::max(v[3], 0.f);
       } else if (w == "moonshadow" && n >= 2) {
         s.moonShadowStrength = std::clamp(v[0], 0.f, 1.f);
+      } else if (w == "fuzzlayers" && n >= 2) {
+        s.fuzzLayers = std::clamp(v[0], 0.f, 2.f);
       } else if (w == "lampshadow" && n >= 2) {
         s.lampShadowCount = static_cast<uint32_t>(std::clamp(v[0], 0.f, static_cast<float>(kMaxLampShadows)));
         if (n >= 3) s.lampShadowSize = static_cast<uint32_t>(std::clamp(v[1], 128.f, 4096.f));
@@ -536,8 +648,12 @@ bool read_relight_file(const char* path, RelightScene& s) {
     return true;
 }
 
+// The quality the light files are read at ("quality" lines; set_relight_quality): 0 low, 1 medium, 2 high.
+std::atomic_int g_relightQuality{2};
+
 RelightScene load_relight_scene(const std::string& chosen) {
     RelightScene s;
+    s.quality = g_relightQuality.load(std::memory_order_relaxed);
     if (chosen.empty()) {
       return s;
     }
@@ -545,6 +661,7 @@ RelightScene load_relight_scene(const std::string& chosen) {
     if (!shared.empty()) read_relight_file(shared.c_str(), s);
     const char* path = chosen.c_str();
     if (!read_relight_file(path, s)) return RelightScene{};
+    finish_models(s);
     for (const auto& l : s.lamps) {  // each lamp's light, in its globe
       if (s.lights.size() >= kMaxRelightLights - 1) break;  // the last slot is the campfire's
       s.lights.push_back({{l[0], l[1] + kLampLightHeight + s.lampRise, l[2]}, s.lampRadius,
@@ -579,22 +696,25 @@ RelightScene load_relight_scene(const std::string& chosen) {
                           {s.beaconColor[0], s.beaconColor[1], s.beaconColor[2]}, false});
     }
     s.loaded = true;
-    Log.info("Reimagined: {} lights, moon {}, {} unlit, {} hidden, {} opaque and {} emissive textures, sky {}, from {}{}",
+    Log.info("Reimagined: {} lights, moon {}, {} unlit, {} hidden, {} opaque and {} emissive textures, sky {}, quality "
+             "{}, from {}{}",
              s.lights.size(), s.hasMoon ? "on" : "off", s.unlit.size(), s.hidden.size(), s.opaque.size(),
-             s.emissive.size(), s.hasSky ? "on" : "off", path, shared.empty() ? "" : " after " + shared);
+             s.emissive.size(), s.hasSky ? "on" : "off", s.quality == 0 ? "low" : s.quality == 1 ? "medium" : "high",
+             path, shared.empty() ? "" : " after " + shared);
     return s;
 }
 
 // The light file as last loaded. Scenes are never freed: a reader on another thread may still hold the one it took, and
 // the GPU caches below (props, globes, the moon's picture) tell scenes apart by address. So a scene is kept per file and
-// used again while the file is unchanged (same size and time): changing levels back and forth adds none, only a reload
-// (dev menu "reimagined reload") or an edited file does.
+// quality, and used again while the file is unchanged (same size and time): changing levels or the quality back and
+// forth adds none, only a reload (dev menu "reimagined reload") or an edited file does.
 std::atomic<const RelightScene*> g_relightScene{nullptr};
 std::atomic_bool g_relightOn{true};
 std::atomic_uint g_relightGeneration{1};
 
 struct LoadedScene {
   std::string path;
+  int quality = 2;
   std::filesystem::file_time_type time, sharedTime;  // the level's file and the shared one beside it
   std::uintmax_t size = 0, sharedSize = 0;
   const RelightScene* scene = nullptr;
@@ -618,13 +738,15 @@ const RelightScene* scene_for_chosen_file(bool reload) {
       shared.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(shared, sharedError);
   const std::uintmax_t sharedSize = shared.empty() || sharedError ? 0 : std::filesystem::file_size(shared, sharedError);
   std::lock_guard lock(g_loadedScenesMutex);
-  auto it = std::find_if(g_loadedScenes.begin(), g_loadedScenes.end(), [&](const LoadedScene& s) { return s.path == path; });
+  const int quality = g_relightQuality.load(std::memory_order_relaxed);
+  auto it = std::find_if(g_loadedScenes.begin(), g_loadedScenes.end(),
+                         [&](const LoadedScene& s) { return s.path == path && s.quality == quality; });
   if (it != g_loadedScenes.end() && !reload && it->time == time && it->size == size && it->sharedTime == sharedTime &&
       it->sharedSize == sharedSize)
     return it->scene;
   const RelightScene* scene = new RelightScene(load_relight_scene(path));
-  if (it == g_loadedScenes.end()) g_loadedScenes.push_back({path, time, sharedTime, size, sharedSize, scene});
-  else *it = {path, time, sharedTime, size, sharedSize, scene};
+  if (it == g_loadedScenes.end()) g_loadedScenes.push_back({path, quality, time, sharedTime, size, sharedSize, scene});
+  else *it = {path, quality, time, sharedTime, size, sharedSize, scene};
   return scene;
 }
 
@@ -1685,6 +1807,15 @@ void set_relight(int mode) noexcept {
   g_relightGeneration.fetch_add(1, std::memory_order_relaxed);
 }
 
+void set_relight_quality(int quality) noexcept {
+  quality = std::clamp(quality, 0, 2);
+  if (g_relightQuality.exchange(quality, std::memory_order_relaxed) == quality) return;
+  g_relightScene.store(scene_for_chosen_file(false), std::memory_order_release);
+  g_relightGeneration.fetch_add(1, std::memory_order_relaxed);
+}
+
+int relight_quality() noexcept { return g_relightQuality.load(std::memory_order_relaxed); }
+
 unsigned relight_generation() noexcept { return g_relightGeneration.load(std::memory_order_relaxed); }
 
 uint8_t emissive_strength(const std::string& key) noexcept {
@@ -2046,11 +2177,12 @@ bool is_glass_texture(const std::string& key) noexcept {
 }
 bool fuzz_texture(const std::string& key, float& height, int& layers, bool& green) noexcept {
   if (key.empty()) return false;
-  const auto& fuzz = relight_scene().fuzz;
+  const auto& scene = relight_scene();
+  const auto& fuzz = scene.fuzz;
   const auto it = fuzz.find(key);
-  if (it == fuzz.end()) return false;
+  if (it == fuzz.end() || scene.fuzzLayers <= 0.f) return false;
   height = it->second.height;
-  layers = it->second.layers;
+  layers = std::clamp(static_cast<int>(std::lround(it->second.layers * scene.fuzzLayers)), 2, 32);
   green = it->second.green;
   return true;
 }
@@ -2208,6 +2340,15 @@ fn sway_offset(s: vec3f, t: f32) -> vec3f {
     let a = t * s.z + s.y;
     return vec3f(s.x * sin(a), 0.0, s.x * 0.55 * sin(a * 0.73 + s.y * 2.1));
 }
+// A model's vertex in the world: scaled, turned by its yaw and stood at its place, swaying with its height (place:
+// where it stands and its scale; turn: cos and sin of its yaw, how far its top sways, 1 / its mesh's height; wind:
+// the sway's phase and angular speed). The lamps and the campfire come with a place that changes nothing.
+fn placed(p: vec3f, place: vec4f, turn: vec4f, wind: vec4f, t: f32) -> vec3f {
+    let l = p * place.w;
+    let h = clamp(p.y * turn.w, 0.0, 1.0);
+    return place.xyz + vec3f(l.x * turn.x + l.z * turn.y, l.y, l.z * turn.x - l.x * turn.y)
+        + sway_offset(vec3f(turn.z * h * h, wind.x, wind.y), t);
+}
 // The textured models' pictures, one layer each (a 1x1 white layer when there are none).
 @group(0) @binding(1) var modelTex: texture_2d_array<f32>;
 @group(0) @binding(2) var modelSampler: sampler;
@@ -2220,9 +2361,9 @@ struct VsOut {
 };
 
 @vertex
-fn vs_props(@location(0) p: vec3f, @location(1) color: vec3f, @location(2) uv: vec2f,
-            @location(3) layer: f32, @location(4) sway: vec3f) -> VsOut {
-    let w = vec4f(p + sway_offset(sway, props.wind.x), 1.0);
+fn vs_props(@location(0) p: vec3f, @location(1) color: vec3f, @location(2) uv: vec2f, @location(3) layer: f32,
+            @location(4) place: vec4f, @location(5) turn: vec4f, @location(6) wind: vec4f) -> VsOut {
+    let w = vec4f(placed(p, place, turn, wind, props.wind.x), 1.0);
     let mv = vec3f(dot(props.view0, w), dot(props.view1, w), dot(props.view2, w));
     var out: VsOut;
     out.pos = vec4f(mv, 1.0) * props.proj;
@@ -2251,7 +2392,6 @@ struct PropVertex {
   float color[3];
   float uv[2]{};
   float layer = -1.f;  // a model's picture layer; -1: just the colour
-  float sway[3]{};     // a swaying model's (ModelVertex::sway)
 };
 struct PropParams {
   std::array<std::array<float, 4>, 3> view;
@@ -2263,8 +2403,11 @@ struct PropState {
   wgpu::RenderPipeline pipeline;
   uint32_t samples = 0;
   bool motion = false;
-  wgpu::Buffer vertices;
-  uint32_t vertexCount = 0;
+  wgpu::Buffer vertices;      // the lamps and the campfire (world space), then every model mesh (its own space)
+  uint32_t builtinCount = 0;  // how many vertices before the meshes
+  wgpu::Buffer indices;       // the meshes' triangles (make_model_indices)
+  wgpu::Buffer places;        // this frame's ModelPlaces: the one that changes nothing, then the models in view
+  uint64_t placeCapacity = 0;
   wgpu::Buffer swing;  // the swaying lanterns, posed each frame
   uint64_t swingCapacity = 0;
   wgpu::Buffer params;
@@ -2947,16 +3090,105 @@ bool has_lamps(const RelightScene& scene) noexcept {
 
 // Anything drawn in the props pass: the campfire, the lamps and lanterns, the models.
 bool has_props(const RelightScene& scene) noexcept {
-  return scene.hasFire || has_lamps(scene) || !scene.modelVertices.empty();
+  return scene.hasFire || has_lamps(scene) || !scene.modelInstances.empty();
 }
 
-void push_models(std::vector<PropVertex>& out, const RelightScene& scene) {
+// Every model mesh's vertices, in its own space (ModelMesh::firstVertex counts from the first one pushed).
+void push_model_meshes(std::vector<PropVertex>& out, const RelightScene& scene) {
   for (const auto& v : scene.modelVertices)
-    out.push_back({{v.pos[0], v.pos[1], v.pos[2]},
-                   {v.color[0], v.color[1], v.color[2]},
-                   {v.uv[0], v.uv[1]},
-                   v.layer,
-                   {v.sway[0], v.sway[1], v.sway[2]}});
+    out.push_back({{v.pos[0], v.pos[1], v.pos[2]}, {v.color[0], v.color[1], v.color[2]}, {v.uv[0], v.uv[1]}, v.layer});
+}
+
+// A model's place as the vertex shaders take it (`placed` in the WGSL), one per instance. The default changes nothing:
+// each pass's first place, for the lamps and the campfire, whose vertices are in world space already.
+struct ModelPlace {
+  float place[4] = {0.f, 0.f, 0.f, 1.f};  // where it stands, its scale
+  float turn[4] = {1.f, 0.f, 0.f, 0.f};   // cos and sin of its yaw, how far its top sways, 1 / its mesh's height
+  float wind[4] = {};                      // the sway's phase and angular speed
+};
+static_assert(sizeof(ModelPlace) == 48, "model place layout");
+// The places' vertex buffer layout (one place per instance), their attributes from shader location `first` on.
+struct ModelPlaceLayout {
+  std::array<wgpu::VertexAttribute, 3> attributes;
+  explicit ModelPlaceLayout(uint32_t first) {
+    for (uint32_t i = 0; i < attributes.size(); ++i)
+      attributes[i] = {.format = wgpu::VertexFormat::Float32x4, .offset = 16 * i, .shaderLocation = first + i};
+  }
+  wgpu::VertexBufferLayout layout() const {
+    return {.stepMode = wgpu::VertexStepMode::Instance,
+            .arrayStride = sizeof(ModelPlace),
+            .attributeCount = attributes.size(),
+            .attributes = attributes.data()};
+  }
+};
+
+// A pass's four side planes in world space (a point is inside where dot(plane.xyz, p) + plane.w >= 0), from the
+// world-to-view matrix (rows of a 3x4) and the view-to-clip matrix (rows of a 4x4): -w <= x <= w and -w <= y <= w.
+using SidePlanes = std::array<std::array<float, 4>, 4>;
+SidePlanes side_planes(const std::array<float, 12>& view, const std::array<std::array<float, 4>, 4>& clip) {
+  float m[4][4];  // world to clip, rows
+  for (int r = 0; r < 4; ++r)
+    for (int c = 0; c < 4; ++c)
+      m[r][c] = clip[r][0] * view[c] + clip[r][1] * view[4 + c] + clip[r][2] * view[8 + c] + (c == 3 ? clip[r][3] : 0.f);
+  SidePlanes planes{};
+  int k = 0;
+  for (int axis = 0; axis < 2; ++axis)
+    for (const float sign : {1.f, -1.f}) {
+      auto& p = planes[k++];
+      for (int c = 0; c < 4; ++c) p[c] = m[3][c] + sign * m[axis][c];
+      const float len = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+      if (len > 1e-12f)
+        for (float& x : p) x /= len;
+      else
+        p = {0.f, 0.f, 0.f, 1.f};  // no plane: everything is inside
+    }
+  return planes;
+}
+
+// The models' triangles (RelightScene::modelIndices) as an index buffer; none when the scene has no models.
+wgpu::Buffer make_model_indices(const RelightScene& scene) {
+  if (scene.modelIndices.empty()) return nullptr;
+  const wgpu::BufferDescriptor descriptor{
+      .label = "Reimagined model triangles",
+      .usage = wgpu::BufferUsage::Index | wgpu::BufferUsage::CopyDst,
+      .size = scene.modelIndices.size() * sizeof(uint32_t),
+  };
+  wgpu::Buffer buffer = g_device.CreateBuffer(&descriptor);
+  g_queue.WriteBuffer(buffer, 0, scene.modelIndices.data(), descriptor.size);
+  return buffer;
+}
+
+// The models a pass draws: those whose ball reaches inside its side planes and, for a lamp's shadow map, within the
+// lamp's light (`light`: its place and how far it shines; nullptr otherwise). `places` starts with the place that
+// changes nothing; `runs` has a mesh, its first place and how many, for one instanced draw each.
+struct ModelDraws {
+  std::vector<ModelPlace> places;
+  std::vector<std::array<uint32_t, 3>> runs;
+};
+void models_in_view(const RelightScene& scene, const SidePlanes& planes, const float* light, ModelDraws& out) {
+  out.places.assign(1, ModelPlace{});
+  out.runs.clear();
+  for (const auto& in : scene.modelInstances) {
+    bool seen = true;
+    for (const auto& p : planes)
+      if (p[0] * in.centre[0] + p[1] * in.centre[1] + p[2] * in.centre[2] + p[3] < -in.radius) {
+        seen = false;
+        break;
+      }
+    if (seen && light != nullptr) {
+      const float d[3] = {in.centre[0] - light[0], in.centre[1] - light[1], in.centre[2] - light[2]};
+      const float reach = light[3] + in.radius;
+      seen = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= reach * reach;
+    }
+    if (!seen) continue;
+    const float top = scene.modelMeshes[in.mesh].top;
+    if (out.runs.empty() || out.runs.back()[0] != in.mesh)
+      out.runs.push_back({in.mesh, static_cast<uint32_t>(out.places.size()), 0u});
+    ++out.runs.back()[2];
+    out.places.push_back({{in.pos[0], in.pos[1], in.pos[2], in.scale},
+                          {in.cosYaw, in.sinYaw, in.sway, top > 0.f ? 1.f / top : 0.f},
+                          {in.phase, in.speed, 0.f, 0.f}});
+  }
 }
 
 constexpr char kGlobeWgsl[] = R"WGSL(
@@ -3035,7 +3267,8 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     std::vector<PropVertex> swaying;  // drawn posed, below
     for (const auto& l : scene.lanterns) push_lantern_metal(l[7] > 0.f ? swaying : mesh, mesh, l);
     for (const auto& l : scene.pathLanterns) push_path_lantern_metal(mesh, l);
-    push_models(mesh, scene);
+    g_props.builtinCount = static_cast<uint32_t>(mesh.size());
+    push_model_meshes(mesh, scene);
     const wgpu::BufferDescriptor descriptor{
         .label = "Reimagined props",
         .usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst,
@@ -3043,7 +3276,7 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     };
     g_props.vertices = g_device.CreateBuffer(&descriptor);
     g_queue.WriteBuffer(g_props.vertices, 0, mesh.data(), mesh.size() * sizeof(PropVertex));
-    g_props.vertexCount = static_cast<uint32_t>(mesh.size());
+    g_props.indices = make_model_indices(scene);
     g_props.modelTextures = make_model_textures(scene);
     g_props.scene = &scene;
   }
@@ -3070,11 +3303,14 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 12, .shaderLocation = 1},
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x2, .offset = 24, .shaderLocation = 2},
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32, .offset = 32, .shaderLocation = 3},
-        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 36, .shaderLocation = 4},
     };
-    static_assert(sizeof(PropVertex) == 48, "props vertex layout");
-    const wgpu::VertexBufferLayout layout{
-        .arrayStride = sizeof(PropVertex), .attributeCount = attributes.size(), .attributes = attributes.data()};
+    static_assert(sizeof(PropVertex) == 36, "props vertex layout");
+    const ModelPlaceLayout places(4);
+    const std::array layouts{
+        wgpu::VertexBufferLayout{
+            .arrayStride = sizeof(PropVertex), .attributeCount = attributes.size(), .attributes = attributes.data()},
+        places.layout(),
+    };
     const std::array targets{
         wgpu::ColorTargetState{.format = format,
                                .writeMask = wgpu::ColorWriteMask::Red | wgpu::ColorWriteMask::Green |
@@ -3094,7 +3330,7 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
     };
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "Reimagined props",
-        .vertex = {.module = module, .entryPoint = "vs_props", .bufferCount = 1, .buffers = &layout},
+        .vertex = {.module = module, .entryPoint = "vs_props", .bufferCount = layouts.size(), .buffers = layouts.data()},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList, .cullMode = wgpu::CullMode::None},
         .depthStencil = &depthStencil,
         .multisample = {.count = samples},
@@ -3135,10 +3371,27 @@ void encode_props(const wgpu::RenderPassEncoder& pass, const Camera& camera, wgp
   const auto bottom = static_cast<uint32_t>(std::clamp(vp.top + vp.height, 0.f, static_cast<float>(size.height)));
   if (right <= left || bottom <= top) return;
   pass.SetScissorRect(left, top, right - left, bottom - top);
+  // The models this view can see, one instanced draw for each mesh.
+  std::array<std::array<float, 4>, 4> clip;
+  const Vec4<float>* const columns[4] = {&camera.projection.m0, &camera.projection.m1, &camera.projection.m2,
+                                         &camera.projection.m3};
+  for (int r = 0; r < 4; ++r)
+    for (int c = 0; c < 4; ++c) clip[r][c] = columns[r]->m[c];  // vec4f(mv, 1) * proj: row r is its column r
+  static ModelDraws draws;
+  models_in_view(scene, side_planes(camera.view, clip), nullptr, draws);
+  write_dynamic(g_props.places, g_props.placeCapacity, draws.places.data(), draws.places.size() * sizeof(ModelPlace),
+                "Reimagined model places");
   pass.SetPipeline(g_props.pipeline);
   pass.SetBindGroup(0, bindGroup);
   pass.SetVertexBuffer(0, g_props.vertices);
-  pass.Draw(g_props.vertexCount);
+  pass.SetVertexBuffer(1, g_props.places);
+  if (g_props.builtinCount > 0) pass.Draw(g_props.builtinCount);
+  if (g_props.indices && !draws.runs.empty()) pass.SetIndexBuffer(g_props.indices, wgpu::IndexFormat::Uint32);
+  for (const auto& run : draws.runs) {
+    const auto& mesh = scene.modelMeshes[run[0]];
+    pass.DrawIndexed(mesh.count, run[2], mesh.first, static_cast<int32_t>(g_props.builtinCount + mesh.firstVertex),
+                     run[1]);
+  }
   if (!swing_parts(scene).lanterns.empty()) {
     std::vector<PropVertex> swung;
     swung_lanterns(scene, stage_seconds(), &swung, false, nullptr);
@@ -3168,10 +3421,20 @@ fn sway_offset(s: vec3f, t: f32) -> vec3f {
     let a = t * s.z + s.y;
     return vec3f(s.x * sin(a), 0.0, s.x * 0.55 * sin(a * 0.73 + s.y * 2.1));
 }
+// A model's vertex in the world: scaled, turned by its yaw and stood at its place, swaying with its height (place:
+// where it stands and its scale; turn: cos and sin of its yaw, how far its top sways, 1 / its mesh's height; wind:
+// the sway's phase and angular speed). The lamps and the campfire come with a place that changes nothing.
+fn placed(p: vec3f, place: vec4f, turn: vec4f, wind: vec4f, t: f32) -> vec3f {
+    let l = p * place.w;
+    let h = clamp(p.y * turn.w, 0.0, 1.0);
+    return place.xyz + vec3f(l.x * turn.x + l.z * turn.y, l.y, l.z * turn.x - l.x * turn.y)
+        + sway_offset(vec3f(turn.z * h * h, wind.x, wind.y), t);
+}
 
 @vertex
-fn vs_prop_shadow(@location(0) p: vec3f, @location(1) sway: vec3f) -> @builtin(position) vec4f {
-    let w = vec4f(p + sway_offset(sway, ps.wind.x), 1.0);
+fn vs_prop_shadow(@location(0) p: vec3f, @location(1) place: vec4f, @location(2) turn: vec4f,
+                  @location(3) wind: vec4f) -> @builtin(position) vec4f {
+    let w = vec4f(placed(p, place, turn, wind, ps.wind.x), 1.0);
     let mv = vec4f(dot(ps.view0, w), dot(ps.view1, w), dot(ps.view2, w), 1.0);
     return vec4f(dot(ps.shadow[0], mv), dot(ps.shadow[1], mv), dot(ps.shadow[2], mv), dot(ps.shadow[3], mv));
 }
@@ -3182,18 +3445,20 @@ struct PropShadowParams {
   std::array<std::array<float, 4>, 4> shadow;
   std::array<float, 4> wind{};
 };
-// The shadow passes' vertices: position and sway (PropVertex::sway), 6 floats each.
-constexpr uint32_t kPropShadowFloats = 6;
-void push_shadow_vertex(std::vector<float>& out, const PropVertex& v) {
-  out.insert(out.end(), v.pos, v.pos + 3);
-  out.insert(out.end(), v.sway, v.sway + 3);
-}
+// The shadow passes' vertices: the position alone, 3 floats each.
+constexpr uint32_t kPropShadowFloats = 3;
+void push_shadow_vertex(std::vector<float>& out, const PropVertex& v) { out.insert(out.end(), v.pos, v.pos + 3); }
 
 struct PropShadowState {
   wgpu::RenderPipeline pipeline;
   uint32_t samples = 0;
-  wgpu::Buffer vertices;  // positions only
+  wgpu::Buffer vertices;  // positions only: the lamps and the campfire (world space), then every model mesh
   uint32_t vertexCount = 0;
+  uint32_t builtinCount = 0;  // how many vertices before the meshes
+  wgpu::Buffer indices;       // the meshes' triangles (make_model_indices)
+  // Each map's ModelPlaces this frame (the moon's, then each lamp map's): the models that can cast into it.
+  std::array<wgpu::Buffer, 1 + kMaxLampShadows> places;
+  std::array<uint64_t, 1 + kMaxLampShadows> placeCapacity{};
   std::vector<std::pair<uint32_t, uint32_t>> lampRanges;  // each lamp's vertices (first, count), in lamp order
   wgpu::Buffer swing;  // the swaying lanterns, posed each frame
   uint64_t swingCapacity = 0;
@@ -3244,7 +3509,8 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
       push_path_lantern_metal(mesh, l);
       push_path_lantern_glass_solid(mesh, l);
     }
-    push_models(mesh, scene);  // the models too: shadows from the moon and every lamp
+    g_propShadow.builtinCount = static_cast<uint32_t>(mesh.size());
+    push_model_meshes(mesh, scene);  // the models too: shadows from the moon and the lamps near them
     std::vector<float> positions;
     positions.reserve(mesh.size() * kPropShadowFloats);
     for (const auto& v : mesh) push_shadow_vertex(positions, v);
@@ -3255,6 +3521,7 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     };
     g_propShadow.vertices = g_device.CreateBuffer(&descriptor);
     g_queue.WriteBuffer(g_propShadow.vertices, 0, positions.data(), positions.size() * sizeof(float));
+    g_propShadow.indices = make_model_indices(scene);
     g_propShadow.vertexCount = static_cast<uint32_t>(mesh.size());
     g_propShadow.scene = &scene;
   }
@@ -3266,11 +3533,14 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     const auto module = g_device.CreateShaderModule(&moduleDescriptor);
     const std::array attributes{
         wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 0},
-        wgpu::VertexAttribute{.format = wgpu::VertexFormat::Float32x3, .offset = 12, .shaderLocation = 1},
     };
-    const wgpu::VertexBufferLayout layout{.arrayStride = kPropShadowFloats * sizeof(float),
-                                          .attributeCount = attributes.size(),
-                                          .attributes = attributes.data()};
+    const ModelPlaceLayout places(1);
+    const std::array layouts{
+        wgpu::VertexBufferLayout{.arrayStride = kPropShadowFloats * sizeof(float),
+                                 .attributeCount = attributes.size(),
+                                 .attributes = attributes.data()},
+        places.layout(),
+    };
     const wgpu::DepthStencilState depthStencil{
         .format = webgpu::g_graphicsConfig.depthFormat,
         .depthWriteEnabled = true,
@@ -3278,7 +3548,10 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
     };
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "Reimagined prop shadows",
-        .vertex = {.module = module, .entryPoint = "vs_prop_shadow", .bufferCount = 1, .buffers = &layout},
+        .vertex = {.module = module,
+                   .entryPoint = "vs_prop_shadow",
+                   .bufferCount = layouts.size(),
+                   .buffers = layouts.data()},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList, .cullMode = wgpu::CullMode::None},
         .depthStencil = &depthStencil,
         .multisample = {.count = samples},
@@ -3312,11 +3585,27 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
   const wgpu::RenderPassDescriptor passDescriptor{
       .label = "Reimagined prop shadows", .colorAttachmentCount = 0, .depthStencilAttachment = &depthAttachment};
   const auto pass = encoder.BeginRenderPass(&passDescriptor);
+  // The models that can cast into this map: inside its sides, and for a lamp's within its light (what is farther
+  // from the lamp than its light reaches shades nothing it lights).
+  std::array<std::array<float, 4>, 4> clip;
+  for (int r = 0; r < 4; ++r)
+    for (int c = 0; c < 4; ++c) clip[r][c] = matrix[r * 4 + c];
+  float lampLight[4] = {};
+  if (lampSlot >= 0) {
+    const auto& light = scene.lights[camera.lampShadowLight[lampSlot]];
+    std::copy(light.pos, light.pos + 3, lampLight);
+    lampLight[3] = light.radius * scene.radiusScale;
+  }
+  static ModelDraws draws;
+  models_in_view(scene, side_planes(camera.view, clip), lampSlot >= 0 ? lampLight : nullptr, draws);
+  write_dynamic(g_propShadow.places[lampSlot + 1], g_propShadow.placeCapacity[lampSlot + 1], draws.places.data(),
+                draws.places.size() * sizeof(ModelPlace), "Reimagined model shadow places");
   pass.SetPipeline(g_propShadow.pipeline);
   pass.SetBindGroup(0, bindGroup);
   pass.SetVertexBuffer(0, g_propShadow.vertices);
+  pass.SetVertexBuffer(1, g_propShadow.places[lampSlot + 1]);
   // A lamp's own post and globe stay out of its map (its light comes from the whole globe, round its fitter).
-  std::pair<uint32_t, uint32_t> own{g_propShadow.vertexCount, 0};
+  std::pair<uint32_t, uint32_t> own{g_propShadow.builtinCount, 0};
   if (lampSlot >= 0) {
     const auto& light = scene.lights[camera.lampShadowLight[lampSlot]];
     for (size_t i = 0; i < scene.lamps.size() && i < g_propShadow.lampRanges.size(); ++i) {
@@ -3325,7 +3614,14 @@ void encode_props_shadow(const wgpu::CommandEncoder& encoder, const wgpu::Textur
   }
   if (own.first > 0) pass.Draw(own.first);
   const uint32_t after = own.first + own.second;
-  if (after < g_propShadow.vertexCount) pass.Draw(g_propShadow.vertexCount - after, 1, after);
+  if (after < g_propShadow.builtinCount) pass.Draw(g_propShadow.builtinCount - after, 1, after);
+  if (g_propShadow.indices && !draws.runs.empty())
+    pass.SetIndexBuffer(g_propShadow.indices, wgpu::IndexFormat::Uint32);
+  for (const auto& run : draws.runs) {
+    const auto& mesh = scene.modelMeshes[run[0]];
+    pass.DrawIndexed(mesh.count, run[2], mesh.first,
+                     static_cast<int32_t>(g_propShadow.builtinCount + mesh.firstVertex), run[1]);
+  }
   if (!swing_parts(scene).lanterns.empty()) {
     // The swaying lanterns as they hang now (the same pose for every map this frame: the buffer's last write wins).
     std::vector<PropVertex> swung;

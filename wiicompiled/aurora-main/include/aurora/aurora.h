@@ -269,6 +269,10 @@ int aurora_get_scene_stage_view();
 // texture rules. 0 off, 1 on, 2 reload the file. Get: -1 = no file.
 void aurora_set_reimagined(int mode);
 int aurora_get_reimagined();
+// Reimagined quality: 0 low, 1 medium, 2 high (the default). The light files' "quality" lines say what each level
+// leaves out (models, shell grass, shadow maps); the level's scene is read again at once.
+void aurora_set_reimagined_quality(int quality);
+int aurora_get_reimagined_quality();
 // Reimagined: the light file from now on (the level's; NULL or "" = none, the game as made). Read at once.
 void aurora_set_reimagined_file(const char* path);
 // Reimagined dev tool: gather the posts drawn with this texture (a level's old lamp posts); NULL or "" stops. The report
