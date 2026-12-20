@@ -162,7 +162,13 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   alone, 7 the full picture with the old depth (flat) normals, to compare with 0, 0 off.
 - **A weak GPU to test on**: `AURORA_GFX_FLAGS=lowpower` asks for the power-saving adapter (`gpu.cpp`), which on a
   PC with a graphics card is the processor's integrated GPU. The log's `Device:` line says which one was used. Check
-  that nothing else is using either GPU before trusting frame times.
+  that nothing else is using either GPU before trusting frame times, and turn frame interpolation off for the run
+  (`frame_interpolation_fps = 0`): with it on, `perf` shows the presented rate.
+- **What a frame costs**: there is no profiler. Take things out one at a time in a copy of the light file (the
+  `model` lines, `fuzzlayers 0`, `lampshadow 0`, `shadow 0`), `reimagined reload`, and read `perf` from the same
+  pose each time; the differences are the parts. `reimagined reload` keeps the scene it replaces, so restart the game
+  after a dozen or so. `Reimagined: N models placed from M files: A triangles stored, B placed` in the log says what
+  a level and quality load.
 - **Bloom is 0% in test sessions**: `bloom 100` before judging the globes.
 - **Screenshots**: `manual-session.ps1 shot -Label X`.
 - **A/B diffs**: to prove an effect, shoot the same `cam` pose with it on and off (edit the file, `reimagined reload`)
@@ -268,7 +274,8 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   map sees about 70 degrees each way from straight down. The maps are kept from frame to frame and redrawn 2 a frame
   in turns (`plan_lamp_shadows`): drawing all 4 every frame, with 4 uniform copies of every draw, made frames late
   now and then. So a moving thing's lamp shadow updates every other frame, and a lamp new to a slot lights without
-  shadows for the frame before its map is drawn.
+  shadows for the frame before its map is drawn. At medium quality only the 2 nearest lamps have maps, at low none
+  (`lampshadow` under `quality` lines in common.txt).
 - Lights: 32 at most (`kMaxRelightLights`), the last kept for the campfire, so 31 per level. h001 uses all 31 (18
   lamps, 2 wall lamps, 5 hanging lanterns, 6 path lanterns): a new light there means dropping one.
 - Swaying lanterns are posed on the CPU each frame (`swung_lanterns`: the body, ring and chain turned round the chain's
@@ -372,10 +379,11 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
     other and the 133 above) from 13 in front of the band to 7 behind it. In front, never nearer the middle than the
     trees already there at that angle, each as low as the lowest of its three nearest and about their size; behind,
     at -3, 17 to 22 tall. Kept 4.5 from the level's trees (its cypress and shrub lines), thinning at both ends.
-  - h002 now places about 1.9M model triangles (h001: 1.32M; the canopy is 84k of them, down from 274k with the
-    balls; the more firs about 270k). Still 120 fps with the old canopy and 133 firs (dev menu `perf`: p95 under
-    8.7 ms from Scooby's spot and two wide free-camera views); not timed again since. While another game ran on the PC the
-    timings jumped about even with no models at all, so time on an otherwise idle machine.
+  - At high quality h002 places 2.23M model triangles (728 models from 34 files, 181k triangles stored once; the
+    cypresses 815k, the shrubs 591k, the firs 328k, the grass clumps 213k, the canopy 84k), h001 2.10M (152k stored).
+    The game's own h002 is about 46k triangles (36k of level, 10k of models). At medium h002 places 1.16M, at low
+    0.96M. Timings: "Quality" under "Notes by feature". While another game ran on the PC the timings jumped about
+    even with no models at all, so time on an otherwise idle machine.
 - Ground cover (`make_ground_cover.py`; its docstring has the full placement rules): grass clumps, leaf piles, loose
   leaves and stone piles stood on each hub's ground from the level file's own triangles (numbers only), kept clear of
   fences, lamps, the campfire and the trees. The game's flat tuft cards (`ogsh0002`, `tex1_64x64_eaa9190e2331f413_5`) and
@@ -405,6 +413,29 @@ the debug kit puts the player's setup back (`tools/debug/manual-session.ps1 stop
   pack's when it is on: a regrade of the path tiles' verges changes where blades grow (blades need
   `(g - max(r, b)) / g` of 0.04), and gravel must stay grey. The pack's level folders (`pack/h001/`) are a game change
   on this branch (b789be3).
+- Quality (2026-12-20), what is left open:
+  - F10 > Extras > Reimagined quality was used once by a person (2026-12-20: medium, low and high in h002, then
+    h001; each change read the scene again at once and `reimagined_quality` was saved, no errors in the log). Beyond
+    that it was checked through the dev command, the saved setting at startup and the settings-table test.
+    RecompLauncher's side is only its entry in `recomplauncher.json`: not tried in the launcher.
+  - What the levels leave out is a first pass, judged from screenshots of both hubs at 720p. Medium is still heavy on
+    a weak GPU (56 ms a frame against low's 30 on the integrated Radeon): what is left there is per pixel. The moon's
+    shadow lookup and each lamp's run for every lit pixel, and the shell grass draws the lawn once per layer. Next
+    things to try, none tried: fewer moon-shadow taps at low and medium, the 2 lamp maps at 512 for medium (the run
+    that would have timed it never finished), no shell grass at medium, a lower `far`.
+  - At low the lamps cast no shadows at all and the lawn has no blades; the grass clumps and extra firs it drops are
+    every second one, not chosen by where they stand.
+  - h001's firs and h001's and h002's own forest lines have no `quality` marks: only h002's "more firs" block and
+    both ground-cover blocks do (their scripts write the marks). A new level's file needs its own (see "Adding a
+    level").
+  - The lighter models (`*_lite.obj`) are used at medium and low alike; there is no third, lighter set, and the firs,
+    grass clumps, leaf and stone piles have no lighter model.
+  - Switching the level keeps every scene read so far (per file and level, a few MB each): never freed, as before.
+  - The integrated Radeon lost its device twice while testing (`DXGI_ERROR_DEVICE_HUNG`), both times with another
+    game running on the PC, once on the build before these changes and once with Reimagined just switched off. Not
+    seen on the RTX 3090 or with the PC otherwise idle; not explained.
+  - A release needs a line for the setting, and its package the new `*_lite.obj` and `forest_canopy_h002_*.obj`
+    files (`stage-assets.py` copies every `.obj` in `reimagined/`; only `Play/` was run).
 - Not checked yet: Scooby's footprints behind the fire in play; snacks spinning in motion; a release package and a
   Linux build with the light files; h002's grass clumps against its lawn (its upward ground is mostly `ogsh0000` too,
   so they likely stand out the way h001's did).
@@ -440,4 +471,8 @@ would combine first.
    centre a straight-down camera over each magenta old post (`find` on its texture) and use the camera's x z.
 4. Point the `moon` where the level's painted moon was.
 5. Check with the game as made: with Reimagined off the level must be unchanged.
-6. Commit the file; `stage-assets.py` ships it. Update this file's list of levels and `docs/playing.md`.
+6. Quality: what `common.txt` changes by level (shadow maps, shell grass, lighter models) applies to every level. If
+   the file stands many models, put the ones the level can do without after a `quality medium+` line and end with
+   `quality all`; give a heavy new model a `<name>_lite.obj` beside it. Look at all three levels
+   (`reimagined quality low|medium|high`) and time them on a weak GPU ("Working on it").
+7. Commit the file; `stage-assets.py` ships it. Update this file's list of levels and `docs/playing.md`.
