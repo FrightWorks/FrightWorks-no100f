@@ -221,6 +221,10 @@ Only the two hub areas (Mystic Manor's front grounds and the playground) have on
 always did. F10 switches it at
 once, and the game keeps it for the next start. Each level's look is a text file in `reimagined` beside the game.
 
+If it runs slowly, lower **Reimagined quality** (the row under it): **Medium** has lighter trees and bushes, thinner
+long grass and shadows from fewer lamps; **Low** also drops the long grass and the lamps' shadows and thins out the
+grass clumps and the forest. **High** is everything.
+
 ## Developer tools
 
 **Developer tools** (**F10 > Extras**, or the FrightWorks Launcher's **Extras > Game**) turns on, from the next start:

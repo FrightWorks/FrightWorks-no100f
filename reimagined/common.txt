@@ -22,6 +22,22 @@ moontex tex1_64x64_1b4b0b5ce7d49c44_5 H0/h001.HIP
 stars 0.035
 mountains 8 15 0.11 0.24 0.30
 
+# --- quality (F10 > Extras > Reimagined quality, or reimagined_quality in Config.toml): what the lower levels leave
+# out, for slower graphics cards. "quality LEVELS" (low, medium or high; medium+ = and higher, medium- = and lower;
+# all) says which levels the lines after it are for, in any light file. Besides these, below high quality a model
+# with a lighter file beside it uses that (cypress.obj -> cypress_lite.obj), and the levels' own files leave out some
+# grass clumps and firs at low.
+# medium: the 2 nearest lamps cast shadows, the shell grass has half its layers
+quality medium
+lampshadow 2 1024 0.05
+fuzzlayers 0.5
+# low: no lamp shadows, a smaller map for the moon's, no shell grass
+quality low
+lampshadow 0
+shadow 40 1024 0.15
+fuzzlayers 0
+quality all
+
 # --- the game's lamp posts: a level lists where its posts stand ("lamp" lines; the dev menu's "lampfind" finds them).
 # Mercury-vapour post-top lamps stand in for them, as tall as the old posts (4.48: their tops are 4.48 over their foot),
 # each with its light in its globe (lampcolor R G B RADIUS: mercury's blue-green white).

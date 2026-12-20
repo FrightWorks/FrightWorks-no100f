@@ -17,7 +17,7 @@ Run with any Python 3 that has numpy and Pillow:
 Writes reimagined/forest_fir_a.obj ... forest_fir_d.obj and forest_snag_a.obj ... forest_snag_c.obj (game axes: y up,
 the foot at the origin; "v x y z r g b" and "f a b c"), which h001.txt's and h002.txt's "model" lines stand round the
 grounds, and the band of woods behind them for each level (forest_understory.obj, forest_understory_h002.obj). For
-h002 also a canopy forest farther out (forest_canopy_h002.obj), in place of its lighter painted treeline: rows of
+h002 also a canopy forest farther out (forest_canopy_h002_1.obj to _8.obj, parts of one ring), in place of its lighter painted treeline: rows of
 broadleaf trees in misty greens, lighter than the firs, each a trunk forking into limbs under a crown of leaf clumps
 (textured cards, "vt" and "f a/ta ...", with reimagined/canopy_leaves.png, a picture of leaf clumps the script draws
 itself), with now and then a bare branch above them. The build is deterministic (seeded).
@@ -65,6 +65,37 @@ class Mesh:
                     out.write(f"f {a + 1}/{t[0] + 1} {b + 1}/{t[1] + 1} {c + 1}/{t[2] + 1}\n")
         top = max(p[1] for p in self.v)
         print(f"{os.path.relpath(path, ROOT)}: {len(self.f)} triangles, {top:.1f} tall")
+
+    def sectors(self, count, a0, a1):
+        """The mesh cut into `count` meshes by angle round the origin (degrees from +z towards +x, a0 to a1), each
+        triangle going by its middle: a ring this wide is always partly in view, a part of it mostly isn't, and the
+        game leaves out the models a view can't see."""
+        v = np.array(self.v)
+        parts = []
+        mid = np.array([v[list(t)].mean(0) for t in self.f])
+        ang = (np.degrees(np.arctan2(mid[:, 0], mid[:, 2])) - a0) % 360
+        which = np.clip((ang / (a1 - a0) * count).astype(int), 0, count - 1)
+        for k in range(count):
+            part = Mesh(self.texture)
+            vmap, tmap = {}, {}
+            for i in np.flatnonzero(which == k):
+                face = []
+                for a in self.f[i]:
+                    if a not in vmap:
+                        vmap[a] = len(part.v)
+                        part.v.append(self.v[a])
+                        part.c.append(self.c[a])
+                    face.append(vmap[a])
+                uvs = self.ft[i]
+                if uvs is not None:
+                    for t in uvs:
+                        if t not in tmap:
+                            tmap[t] = part.uv(*self.vt[t])
+                    uvs = tuple(tmap[t] for t in uvs)
+                part.f.append(tuple(face))
+                part.ft.append(uvs)
+            parts.append(part)
+        return parts
 
 
 def frame(d):
@@ -318,8 +349,9 @@ def canopy_leaves():
     return mean
 
 
-def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
-    """A broadleaf forest seen from afar: `rows` rows of trees round the level's middle, the front row at `radius` (a
+def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5, parts=8):
+    """Written as `parts` files, name_1.obj and on, each a part of the ring (Mesh.sectors); a level stands them all at
+    its middle. A broadleaf forest seen from afar: `rows` rows of trees round the level's middle, the front row at `radius` (a
     function of the angle in degrees), each further row `row_gap` out, from a0 to a1 degrees (from +z towards +x).
     Crown tops between `low` and `high` (world heights: the model stands at the origin), each row a little higher and
     hazier than the one in front, sinking at both ends.
@@ -459,8 +491,11 @@ def canopy(name, seed, radius, a0, a1, low, high, rows=3, row_gap=3.5):
             b = 2 * k
             faces += [(b - 2, b - 1, b), (b - 1, b + 1, b)]
     mesh.add(verts, cols, faces)
-    print(f"{name}: {trees} trees")
-    mesh.write(name, "# h002's canopy forest, made by tools/models/make_forest.py from numbers\n")
+    print(f"{name}: {trees} trees, {len(mesh.f)} triangles in {parts} files")
+    stem, ext = os.path.splitext(name)
+    for k, part in enumerate(mesh.sectors(parts, a0, a1)):
+        part.write(f"{stem}_{k + 1}{ext}", f"# h002's canopy forest, part {k + 1} of {parts}: made by "
+                                           "tools/models/make_forest.py from numbers\n")
 
 
 def understory(name, seed, radius, a0, a1, low, high):
@@ -560,8 +595,8 @@ def more_firs(level, seed, band, a0, a1, spacing=3.1, behind=7.0, depth=13.0):
         lines.pop()
     lines += ["", MORE_FIRS_BEGIN,
               f"# {len(out)} more firs and dead trees among the forest's, {spacing} apart, from {depth:g} in front of the "
-              f"treeline band to {behind:g} behind it",
-              *out, MORE_FIRS_END, ""]
+              f"treeline band to {behind:g} behind it; every second one only from medium quality up",
+              *out[::2], "quality medium+", *out[1::2], "quality all", MORE_FIRS_END, ""]
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
     print(f"reimagined/{level}.txt: {len(out)} more firs")

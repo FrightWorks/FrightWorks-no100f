@@ -17,10 +17,15 @@ reimagined/ are used.
 
 Run with any Python 3 that has numpy and Pillow:
     python tools/models/make_shrubs.py [generated_sources_dir]
-Writes reimagined/shrub.obj and reimagined/rosebush.obj (game axes: y up, facing +z, the foot at the origin;
+Writes reimagined/shrub.obj, rosebush.obj and the cypresses, and each one's lighter model (game axes: y up, facing +z, the foot at the origin;
 "v x y z r g b", "vt u v", "texture PNG" and "f a/a b/b c/c"), which h001.txt's and h002.txt's "model" lines stand
 in the levels.
 The build is deterministic (seeded): the same script and pictures give the same files.
+
+Every model also comes as a lighter one (shrub_lite.obj, cypress_lite.obj, ...), which the game stands in its place
+below Reimagined's high quality: the same clumps in the same places, colours and sizes, each a 20-sided ball in place
+of the 80-sided one, on a coarser core, without the clump faces that are wholly inside the core. About a quarter of
+the triangles.
 
 Sizes are in game units (Scooby is about 1.3 tall): the shrub is about 1.45 across and 1.07 high, the rose bush about
 1.1 across and 0.67 high. Bigger or smaller ones come from the model line's SCALE (the leaves scale with it).
@@ -129,25 +134,33 @@ def surface_points(rng, count, radii, min_gap):
     return np.array(pts)
 
 
-def leafy_shrub(mesh, rng, radii, centre_y, clumps, clump_r, greens, gap, mean):
+def lite_name(name):
+    """A model's lighter file: shrub.obj -> shrub_lite.obj (the game looks for this name)."""
+    stem, ext = os.path.splitext(name)
+    return stem + "_lite" + ext
+
+
+def leafy_shrub(mesh, rng, radii, centre_y, clumps, clump_r, greens, gap, mean, lite=False):
     """A shrub: a dark core ellipsoid plus `clumps` leaf clumps over it. Returns the clump centres (bush space).
-    Colours are the palette's divided by the picture's mean colour (the picture multiplies them back)."""
+    Colours are the palette's divided by the picture's mean colour (the picture multiplies them back).
+    lite: the lighter model (see the top of the file). It draws the same random numbers, so its clumps match."""
     radii = np.asarray(radii, float)
     centre = np.array([0.0, centre_y, 0.0])
     top = centre_y + radii[1]
     # the core: fills the gaps between clumps with shadowed leaves; its picture projected from above and the side
-    cv, cf = icosphere(2)
+    # (an icosphere's vertices start with the coarser one's, so the lite models take the first of each random draw)
+    cv, cf = icosphere(1 if lite else 2)
     core = cv * radii * 0.86
-    core += cv * radii * 0.04 * rng.uniform(-1, 1, (len(cv), 1))
+    core += cv * radii * 0.04 * rng.uniform(-1, 1, (162, 1))[:len(cv)]
     shade = 0.45 + 0.25 * np.clip((core[:, 1] + radii[1]) / (2 * radii[1]), 0, 1)
     core_uv = np.stack([core[:, 0] + 0.5 * core[:, 1], core[:, 2] + 0.5 * core[:, 1]], 1) / LEAF_TILE
     mesh.add(core + centre, np.outer(shade, greens[0] / mean), cf, core_uv)
     # the clumps
-    lv, lf = icosphere(1)
+    lv, lf = icosphere(0 if lite else 1)
     pts = surface_points(rng, clumps, radii * 0.93, gap)
     for p in pts:
         r = clump_r * rng.uniform(0.75, 1.25)
-        jitter = rng.uniform(0.72, 1.18, (len(lv), 1))
+        jitter = rng.uniform(0.72, 1.18, (42, 1))[:len(lv)]
         verts = lv * r * jitter
         world = verts + p + centre
         out = p / np.linalg.norm(p)
@@ -161,7 +174,11 @@ def leafy_shrub(mesh, rng, radii, centre_y, clumps, clump_r, greens, gap, mean):
         cols = np.outer(ao, base) + tip * base
         t1, t2 = frame(out)
         uv = np.stack([verts @ t1, verts @ t2], 1) / LEAF_TILE + rng.uniform(0, 1, 2)
-        mesh.add(world, cols, lf, uv)
+        faces = lf
+        if lite:  # without the faces wholly inside the core (0.8: inside its pushed-in corners too)
+            inside = np.linalg.norm((verts + p) / (radii * 0.80), axis=1) < 1
+            faces = lf[~inside[lf].all(1)]
+        mesh.add(world, cols, faces, uv)
     return pts + centre
 
 
@@ -183,23 +200,23 @@ ROSE_GREENS = np.array([
 ROSE_REDS = np.array([(0.46, 0.06, 0.08), (0.52, 0.08, 0.10), (0.40, 0.04, 0.08), (0.55, 0.12, 0.14)])
 
 
-def shrub():
+def shrub(lite=False):
     tex, mean = picture("hedge_leaves.png", "shrub_leaves.png")
     rng = np.random.default_rng(1601)
     mesh = Mesh()
-    leafy_shrub(mesh, rng, (0.60, 0.50, 0.60), 0.48, 150, 0.15, GREENS, 0.085, mean)
-    mesh.write(os.path.join(OUT, "shrub.obj"),
+    leafy_shrub(mesh, rng, (0.60, 0.50, 0.60), 0.48, 150, 0.15, GREENS, 0.085, mean, lite)
+    mesh.write(os.path.join(OUT, lite_name("shrub.obj") if lite else "shrub.obj"),
                "# h001's round shrub: made by tools/models/make_shrubs.py from numbers and a painted leaf picture\n", tex)
 
 
-def rosebush():
+def rosebush(lite=False):
     tex, mean = picture("rose_bush.png", "rosebush_leaves.png")
     rng = np.random.default_rng(2608)
     mesh = Mesh()
     radii = np.array([0.46, 0.30, 0.46])
-    centres = leafy_shrub(mesh, rng, radii, 0.28, 90, 0.11, ROSE_GREENS, 0.07, mean)
+    centres = leafy_shrub(mesh, rng, radii, 0.28, 90, 0.11, ROSE_GREENS, 0.07, mean, lite)
     # blooms: on the clumps of the upper half, each a red clump with a darker heart pushed into it (untextured)
-    bv, bf = icosphere(1)
+    bv, bf = icosphere(0 if lite else 1)
     upper = [p for p in centres if p[1] > 0.28 + 0.05]
     order = rng.permutation(len(upper))
     for i in order[:18]:
@@ -207,14 +224,14 @@ def rosebush():
         out = (p - np.array([0, 0.28, 0])) / np.linalg.norm(p - np.array([0, 0.28, 0]))
         at = p + out * 0.07
         r = rng.uniform(0.055, 0.075)
-        verts = bv * r * rng.uniform(0.85, 1.12, (len(bv), 1))
+        verts = bv * r * rng.uniform(0.85, 1.12, (42, 1))[:len(bv)]
         verts[:, 1] *= 0.8
         red = ROSE_REDS[rng.integers(len(ROSE_REDS))]
         shade = 0.55 + 0.45 * np.clip(0.5 + 0.5 * (bv @ out), 0, 1)
         mesh.add(verts + at, np.outer(shade, red), bf)
         heart = bv * r * 0.45 + at + out * r * 0.62
         mesh.add(heart, np.tile(red * 0.45, (len(bv), 1)), bf)
-    mesh.write(os.path.join(OUT, "rosebush.obj"),
+    mesh.write(os.path.join(OUT, lite_name("rosebush.obj") if lite else "rosebush.obj"),
                "# h001's rose bush: made by tools/models/make_shrubs.py from numbers and a painted leaf picture\n", tex)
 
 
@@ -242,8 +259,9 @@ def cypress_radius(y):
     return CYPRESS_R * float(np.interp(y, ys, rs))
 
 
-def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210):
-    """A cypress `widest` across at the most (with its clumps), as tall as the game's."""
+def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210, lite=False):
+    """A cypress `widest` across at the most (with its clumps), as tall as the game's. lite: the lighter model, as
+    lite_name(name)."""
     global CYPRESS_R
     tex, mean = picture("hedge_leaves.png", "shrub_leaves.png")
     rng = np.random.default_rng(seed)
@@ -251,7 +269,7 @@ def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210):
     CYPRESS_R = widest - 0.2 * grow       # the clumps stick out past the outline
     tile = LEAF_TILE * grow * 0.7
     mesh = Mesh()
-    sides, rings = 20, 40
+    sides, rings = (12, 20) if lite else (20, 40)
     # the trunk: a brown post into the foliage (untextured)
     tv = []
     for y, r in ((0.0, 0.3 * widest / 1.25), (CYPRESS_BASE + 0.4, 0.22 * widest / 1.25)):
@@ -280,7 +298,7 @@ def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210):
                         cv[:, 1] / tile], 1)
     mesh.add(cv, np.outer(shade, CYPRESS_GREENS[0] / mean), np.array(cf), core_uv)
     # the clumps: spread over the profile by area, stretched upright, smaller towards the top
-    lv, lf = icosphere(1)
+    lv, lf = icosphere(0 if lite else 1)
     pts = []
     tries = 0
     while len(pts) < clumps and tries < 200000:
@@ -297,7 +315,7 @@ def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210):
     for p in pts:
         local = cypress_radius(p[1]) / CYPRESS_R
         r = 0.16 * grow * (0.5 + 0.6 * local) * rng.uniform(0.8, 1.2)
-        verts = lv * r * rng.uniform(0.72, 1.18, (len(lv), 1))
+        verts = lv * r * rng.uniform(0.72, 1.18, (42, 1))[:len(lv)]
         verts[:, 1] *= 1.5
         world = verts + p
         out = np.array([p[0], 0.25 * r, p[2]])
@@ -309,16 +327,21 @@ def cypress(name="cypress.obj", widest=1.25, seed=3116, clumps=210):
         tip = np.clip(lv[:, 1], 0, 1)[:, None] * 0.1
         t1, t2 = frame(out)
         uv = np.stack([verts @ t1, verts @ t2], 1) / tile + rng.uniform(0, 1, 2)
-        mesh.add(world, np.outer(ao, base) + tip * base, lf, uv)
-    mesh.write(os.path.join(OUT, name),
+        faces = lf
+        if lite:  # without the faces wholly inside the core (0.78 of the outline: inside the coarse core's flats)
+            inside = np.array([np.hypot(q[0], q[2]) < 0.78 * cypress_radius(q[1]) for q in world])
+            faces = lf[~inside[lf].all(1)]
+        mesh.add(world, np.outer(ao, base) + tip * base, faces, uv)
+    mesh.write(os.path.join(OUT, lite_name(name) if lite else name),
                "# h001's cypress: made by tools/models/make_shrubs.py from numbers and a painted leaf picture\n", tex)
 
 
 if __name__ == "__main__":
-    shrub()
-    rosebush()
-    cypress()
-    cypress("cypress_medium.obj", widest=0.82, seed=3118, clumps=180)
-    cypress("cypress_slim.obj", widest=0.6, seed=3117, clumps=160)
-    # h002's small egg-shaped trees are the cypress squashed (about 2.8 tall, 2.4 across): stood at scale 0.24
-    cypress("cypress_squat.obj", widest=5.0, seed=3119, clumps=230)
+    for lite in (False, True):
+        shrub(lite)
+        rosebush(lite)
+        cypress(lite=lite)
+        cypress("cypress_medium.obj", widest=0.82, seed=3118, clumps=180, lite=lite)
+        cypress("cypress_slim.obj", widest=0.6, seed=3117, clumps=160, lite=lite)
+        # h002's small egg-shaped trees are the cypress squashed (about 2.8 tall, 2.4 across): stood at scale 0.24
+        cypress("cypress_squat.obj", widest=5.0, seed=3119, clumps=230, lite=lite)

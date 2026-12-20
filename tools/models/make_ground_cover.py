@@ -635,11 +635,13 @@ def place(ground):
         if len(picked) >= n_cards + LV["grass"]:
             break
     names = "abcdef"
-    for x, z, y in picked:
+    extra = []  # the lines only medium quality and up have: every second grass clump that isn't in an old card's place
+    for i, (x, z, y) in enumerate(picked):
         k = names[int(rng.integers(6))]
-        lines.append(f"model {LV['clumps']}{k}.obj {x:.2f} {y:.3f} {z:.2f} {int(rng.integers(360))} "
-                     f"{rng.uniform(0.8, 1.25):.2f} 0.035 {rng.uniform(2.8, 4.2):.1f}")
-    n_grass = len(lines) - n_stones
+        (extra if i >= n_cards and (i - n_cards) % 2 else lines).append(
+            f"model {LV['clumps']}{k}.obj {x:.2f} {y:.3f} {z:.2f} {int(rng.integers(360))} "
+            f"{rng.uniform(0.8, 1.25):.2f} 0.035 {rng.uniform(2.8, 4.2):.1f}")
+    n_grass = len(lines) + len(extra) - n_stones
     # leaf piles: on the level's own leaf patches, then along the inside of the fence and under the trees
     piles = []
     for x, y0, z in ground.leaves:
@@ -678,18 +680,21 @@ def place(ground):
         if y2 is not None and not by_stones(sx, sz, 2.0):
             lines.append(f"model leaf_scatter_{'ab'[int(rng.integers(2))]}.obj {sx:.2f} {y2:.3f} {sz:.2f} "
                          f"{int(rng.integers(360))} 1.00")
-    print(f"placed {n_stones} stone piles, {n_grass} grass clumps ({n_cards} where the old cards stood), "
-          f"{len(piles)} leaf piles, {len(lines) - n_stones - n_grass - len(piles)} loose drifts")
-    return lines
+    print(f"placed {n_stones} stone piles, {n_grass} grass clumps ({n_cards} where the old cards stood, "
+          f"{len(extra)} only from medium quality up), {len(piles)} leaf piles, "
+          f"{len(lines) + len(extra) - n_stones - n_grass - len(piles)} loose drifts")
+    return lines, extra
 
 
-def write_block(lines):
+def write_block(lines, extra):
     txt = open(LV["file"], newline="").read()
     nl = "\r\n" if "\r\n" in txt else "\n"
     block = (BEGIN + nl + "# stone piles, grass clumps (sway 0.035), leaf piles and loose leaves on " + LV["what"] + ": see the script"
              + nl + f"hide {OLD_TUFTS}   # the game's flat grass-tuft cards: a clump stands in each one's place" + nl
              + f"hide {PEBBLES}   # the pebble patches on the lawn: blue blobs under the relight" + nl
-             + nl.join(lines) + nl + END + nl)
+             + nl.join(lines) + nl
+             + "quality medium+   # the rest of the grass clumps: not at low quality" + nl + nl.join(extra) + nl
+             + "quality all" + nl + END + nl)
     if BEGIN in txt:
         pre, rest = txt.split(BEGIN, 1)
         post = rest.split(END, 1)[1].lstrip("\r\n")
@@ -697,7 +702,7 @@ def write_block(lines):
     else:
         txt = txt.rstrip("\r\n") + nl + nl + block
     open(LV["file"], "w", newline="").write(txt)
-    print(f"{os.path.relpath(LV['file'], ROOT)}: {len(lines)} model lines in the ground cover block")
+    print(f"{os.path.relpath(LV['file'], ROOT)}: {len(lines) + len(extra)} model lines in the ground cover block")
 
 
 def main():
@@ -722,7 +727,7 @@ def main():
     global LV
     for level in [a for a in sys.argv[1:] if a in LEVELS] or sorted(LEVELS):
         LV = dict(LEVELS[level], file=os.path.join(OUT, level + ".txt"))
-        write_block(place(Ground(level)))
+        write_block(*place(Ground(level)))
 
 
 if __name__ == "__main__":
