@@ -3,6 +3,7 @@
   "format": 1,
   "name": "FrightWorks: Night of 100 Frights",
   "repo": "FrightWorks/FrightWorks-no100f",
+  "handles_discord_presence": true,
   "inputs": [
     {
       "id": "game",
