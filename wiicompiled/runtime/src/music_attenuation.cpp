@@ -30,7 +30,7 @@ namespace MusicAttenuation {
 namespace {
 
 // NO100F sound engine (iSnd over the GameCube MIX library). Every frame the engine works out each playing sound's
-// volume (fn_800D928C: the sound's own volume, 3D distance, the game's own music/SFX option and master volume) and
+// volume (fn_800D928C: 3D distance, the game's own music/SFX option and master volume) and
 // sets it as the voice's MIX fader with MIXAdjustFader (0x800DD2A0, only caller). Sound records: 64 x 0x48 bytes
 // from 0x80237E18; 0-5 are disc streams (voice = word 0 of the 0x104-byte stream slot at 0x8024C258), 6-63 are
 // ARAM sounds (voice = word 0 of the 0x20-byte slot at 0x8024BB18). Record +0x00 = sound id, +0x04 = play serial,
@@ -103,6 +103,14 @@ std::array<uint32_t, kSoundRecordCount> g_recordSerial = [] {
 }();
 std::array<SoundCategory, kSoundRecordCount> g_recordCategory{};
 
+// The volume a record's sound was started with (SetSoundVolume), for the play with this serial only: a record that is
+// used again without one plays at full. Touched only from the guest thread.
+struct SoundVolume {
+    uint32_t serial = ~0u;
+    float volume = 1.0f;
+};
+std::array<SoundVolume, kSoundRecordCount> g_recordVolume{};
+
 // The sound record playing on an AX voice, or -1 when the voice is not one of the engine's (Bink movie audio).
 int FindSoundRecord(uint32_t voice) noexcept {
     for (uint32_t i = 0; i < kStreamSlotCount; ++i) {
@@ -153,6 +161,12 @@ SoundCategory CategoryForRecord(int index) noexcept {
             CategoryForSound(Memory::Read32(record), Memory::Read16(record + kSoundRecordFlagsOffset));
     }
     return g_recordCategory[index];
+}
+
+float OwnVolumeForRecord(int index) noexcept {
+    const SoundVolume& own = g_recordVolume[index];
+    const uint32_t record = kSoundRecords + static_cast<uint32_t>(index) * kSoundRecordStride;
+    return Memory::Read32(record + kSoundRecordSerialOffset) == own.serial ? own.volume : 1.0f;
 }
 
 float CategoryVolume(SoundCategory category) noexcept {
@@ -540,6 +554,12 @@ void SetVoicesVolume(float volume) noexcept {
     g_voicesVolume.store(ClampVolume(volume), std::memory_order_release);
 }
 
+void SetSoundVolume(uint32_t recordIndex, uint32_t serial, float volume) noexcept {
+    if (recordIndex < kSoundRecordCount) {
+        g_recordVolume[recordIndex] = {serial, ClampVolume(volume)};
+    }
+}
+
 void AdjustMixFader(uint32_t voice, int32_t delta) {
     // MIXAdjustFader: fader += delta, then flag the channel for MIXUpdateSettings. The engine asks for
     // delta = wanted - MIXGetFader(voice) every frame, so adding the category offset here gives wanted + offset
@@ -549,7 +569,8 @@ void AdjustMixFader(uint32_t voice, int32_t delta) {
     if (record >= 0) {
         const SoundCategory category = CategoryForRecord(record);
         offset = (category == SoundCategory::Music && ShouldAttenuate()) ? kMixSilentOffset
-                                                                         : FaderOffset(CategoryVolume(category));
+                                                                         : FaderOffset(CategoryVolume(category) *
+                                                                                       OwnVolumeForRecord(record));
     }
     const uint32_t channel = kMixChannels + Memory::Read32(voice + kAxVoiceIndexOffset) * kMixChannelStride;
     const int32_t fader = static_cast<int32_t>(Memory::Read32(channel + kMixChannelFaderOffset));
