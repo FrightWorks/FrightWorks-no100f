@@ -101,7 +101,8 @@ first time, the game asks for your disc image.
   discs and mods, which a controller can browse for
 - **Extras:** the Xbox version's Creeper window animation in the Mystic Manor courtyard; holiday events that follow the
   real date, or pick one (or confetti fireworks); skip the intro movies
-- **Fixed:** 3D sounds pan to the correct side (the original game had left and right swapped)
+- **Fixed:** 3D sounds pan to the correct side (the original game had left and right swapped); sounds the GameCube game
+  never plays, such as footsteps, breaking platforms and waterfalls, are heard as on the PS2
 
 ## Need help?
 
