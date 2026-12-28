@@ -72,6 +72,9 @@ the right explains the selected setting, and the bottom row shows the buttons fo
 Its pages are Display, Graphics, Audio, Controls, Game, Extras and About; a row with an arrow opens a page of its own
 (HDR calibration, the button mapping, the speedrun timer, the achievements, the texture packs) and **B** goes back.
 
+**Footsteps** on the Audio page is the volume of Scooby's and the monsters' footsteps, on top of **Sound effects**. The
+original GameCube game never plays them: at 0% it is as quiet as that.
+
 Some settings (HD textures, anti-aliasing, the frame rate, the graphics API and a few more) are read when the game
 starts. F10 marks a changed one with **Restart** and shows a line under the page names: **R** on the keyboard, or **Y**
 then **Restart** on a controller, starts the game again with the new settings. Save first: progress since your last save
