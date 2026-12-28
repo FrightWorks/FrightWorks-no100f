@@ -227,7 +227,7 @@ index 0000000..73c7f6e
 +
 +} // namespace No100fPadScript
 diff --git a/wiicompiled/runtime/src/hle/input/pad.cpp b/wiicompiled/runtime/src/hle/input/pad.cpp
-index 6139f82..1fc77b0 100644
+index a901d82..ee80591 100644
 --- a/wiicompiled/runtime/src/hle/input/pad.cpp
 +++ b/wiicompiled/runtime/src/hle/input/pad.cpp
 @@ -2,6 +2,7 @@
@@ -238,11 +238,11 @@ index 6139f82..1fc77b0 100644
  #include "hle/no100f_xbox_layout.h"
  #include "controller_button_names.h"
  #include "input_bindings.h"
-@@ -281,6 +282,7 @@ extern "C" uint32_t PAD__Read_HLE(uint32_t statusPtr)
+@@ -293,6 +294,7 @@ extern "C" uint32_t PAD__Read_HLE(uint32_t statusPtr)
          statuses[0].button |= scripted;
          if (scripted) { static int n = 0; if (n++ < 5) RT_LOGF(RT_TAG_OS, "[pad] PADRead scripted buttons 0x%04X\n", scripted); }
      }
 +    No100fPadScript::Apply(statuses[0]);
  
-     try {
-         for (uint32_t i = 0; i < PAD_CHANMAX; ++i) {
+     {
+         uint16_t buttons = 0;  // New Game's press starts the speedrun timer
