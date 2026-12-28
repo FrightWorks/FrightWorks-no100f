@@ -75,6 +75,7 @@ struct RuntimeUserConfig {
     std::optional<float> audioMusicVolume;
     std::optional<float> audioSoundEffectsVolume;
     std::optional<float> audioUiVolume;
+    std::optional<float> audioFootstepsVolume;
     std::optional<float> audioVoicesVolume;
     std::optional<bool> audioMuted;
     std::optional<bool> audioMixWorker;
@@ -430,6 +431,7 @@ inline void EnsureConfigFile() {
               "volume = 1.0\n"
               "music_volume = 1.0\n"
               "sound_effects_volume = 1.0\n"
+              "footsteps_volume = 1.0\n"
               "ui_volume = 1.0\n"
               "voices_volume = 1.0\n"
               "muted = false\n"
@@ -652,6 +654,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.audioVolume = readVolume("volume");
     config.audioMusicVolume = readVolume("music_volume");
     config.audioSoundEffectsVolume = readVolume("sound_effects_volume");
+    config.audioFootstepsVolume = readVolume("footsteps_volume");
     config.audioUiVolume = readVolume("ui_volume");
     config.audioVoicesVolume = readVolume("voices_volume");
     config.audioMuted = FindConfigValue<bool>(document, "audio", "muted");
@@ -1087,6 +1090,14 @@ inline bool SetSoundEffectsVolume(float value) {
     return WriteSetting("audio", "sound_effects_volume", formatted.str());
 }
 
+inline bool SetFootstepsVolume(float value) {
+    value = std::clamp(value, 0.0f, 1.0f);
+    Mutable().audioFootstepsVolume = value;
+    std::ostringstream formatted;
+    formatted << value;
+    return WriteSetting("audio", "footsteps_volume", formatted.str());
+}
+
 inline bool SetUiVolume(float value) {
     value = std::clamp(value, 0.0f, 1.0f);
     Mutable().audioUiVolume = value;
@@ -1251,6 +1262,10 @@ inline float MusicVolume(float fallback = 1.0f) {
 
 inline float SoundEffectsVolume(float fallback = 1.0f) {
     return std::clamp(Get().audioSoundEffectsVolume.value_or(fallback), 0.0f, 1.0f);
+}
+
+inline float FootstepsVolume(float fallback = 1.0f) {
+    return std::clamp(Get().audioFootstepsVolume.value_or(fallback), 0.0f, 1.0f);
 }
 
 inline float UiVolume(float fallback = 1.0f) {
