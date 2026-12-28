@@ -1,8 +1,8 @@
-// Host ISA guard. Every other product target builds with -march=x86-64-v3, so a pre-Haswell
-// Intel or pre-Excavator AMD machine would otherwise die on an illegal-instruction fault with no
-// explanation. This TU alone skips that flag (own CMake object library, excluded from unity
+// Host ISA guard. Every other product target builds with -march=x86-64-v3 (or -v2, the build for older
+// processors: RECOMP_X86_64_LEVEL), so a processor below that would otherwise die on an
+// illegal-instruction fault with no explanation. This TU alone skips that flag (own CMake object library, excluded from unity
 // build/PCH) and runs from a priority-101 C initializer, ahead of every C++ dynamic initializer
-// and thus the first AVX2 code that could execute. Keep it free of anything that could pull in
+// and thus the first code that could need those instructions. Keep it free of anything that could pull in
 // vectorized code: no iostreams, no std::string, no runtime-wide headers.
 //
 // x86-64-v3 is an x86-specific optional-feature baseline (AVX2/BMI2/FMA and friends are not
@@ -58,26 +58,34 @@ struct CpuFeature {
     bool isOsXsave;
 };
 
-// Everything x86-64-v3 implies, which includes all of x86-64-v2. Spelled out so
+#if RECOMP_X86_64_LEVEL >= 3
+#define RECOMP_X86_64_LEVEL_NAME "x86-64-v3"
+#else
+#define RECOMP_X86_64_LEVEL_NAME "x86-64-v2"
+#endif
+
+// Everything the build's level implies; x86-64-v3 includes all of x86-64-v2. Spelled out so
 // the error message can name the exact instruction sets the machine lacks
 // rather than only "AVX2", which is merely the best known member of the set.
 constexpr CpuFeature kRequiredFeatures[] = {
     {"SSE3", 1, 0, 2, 0, false},
     {"SSSE3", 1, 0, 2, 9, false},
-    {"FMA", 1, 0, 2, 12, false},
     {"CMPXCHG16B", 1, 0, 2, 13, false},
     {"SSE4.1", 1, 0, 2, 19, false},
     {"SSE4.2", 1, 0, 2, 20, false},
-    {"MOVBE", 1, 0, 2, 22, false},
     {"POPCNT", 1, 0, 2, 23, false},
+    {"LAHF-SAHF", 0x80000001u, 0, 2, 0, false},
+#if RECOMP_X86_64_LEVEL >= 3
+    {"FMA", 1, 0, 2, 12, false},
+    {"MOVBE", 1, 0, 2, 22, false},
     {"OSXSAVE", 1, 0, 2, 27, true},
     {"AVX", 1, 0, 2, 28, false},
     {"F16C", 1, 0, 2, 29, false},
     {"BMI1", 7, 0, 1, 3, false},
     {"AVX2", 7, 0, 1, 5, false},
     {"BMI2", 7, 0, 1, 8, false},
-    {"LAHF-SAHF", 0x80000001u, 0, 2, 0, false},
     {"LZCNT", 0x80000001u, 0, 2, 5, false},
+#endif
 };
 
 // Fixed-capacity text accumulation: no allocation, no exceptions, nothing that
@@ -176,12 +184,21 @@ void WriteStdErrEarly(const char* text) {
 [[noreturn]] void ReportUnsupportedCpu(const char* missing) {
     TextBuffer message;
     message.Append(
+#if RECOMP_X86_64_LEVEL >= 3
         "This build needs a processor that supports AVX2 and the rest of the "
-        "x86-64-v3 instruction set.\n\nMissing on this machine: ");
+#else
+        "This build needs a processor that supports SSE4.2 and the rest of the "
+#endif
+        RECOMP_X86_64_LEVEL_NAME " instruction set.\n\nMissing on this machine: ");
     message.Append(missing);
     message.Append(
+#if RECOMP_X86_64_LEVEL >= 3
         "\n\nx86-64-v3 covers Intel Core processors from Haswell (4th "
         "generation, 2013) onward and AMD processors from Excavator (2015) onward.");
+#else
+        "\n\nx86-64-v2 covers Intel Core processors from Nehalem (1st "
+        "generation, 2008) onward and AMD processors from Bulldozer (2011) onward.");
+#endif
 
     // The tag matches RT_TAG_RUNTIME in runtime_log.h. It is spelled out here
     // because this translation unit must not include runtime-wide headers (see

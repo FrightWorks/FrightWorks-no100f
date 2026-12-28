@@ -7,7 +7,9 @@ param(
     [int]$Jobs = 0,
     [switch]$SkipTools,
     [switch]$SkipTranslate,
-    [switch]$ConfigureOnly
+    [switch]$ConfigureOnly,
+    # The processors the game is built for: 3 needs AVX2 (the releases), 2 runs without it (docs/building.md).
+    [ValidateSet(2, 3)][int]$CpuLevel = 3
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
@@ -113,7 +115,7 @@ if (-not $SkipTranslate) {
 $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 $env:PATH = Get-RecompToolchainPath $toolchain
 $bin = Join-Path $toolchain 'llvm-mingw\bin'
-$build = Join-Path $wc 'native-build'
+$build = Join-Path $wc $(if ($CpuLevel -eq 3) { 'native-build' } else { "native-build-v$CpuLevel" })
 $configure = Get-RecompNativeConfigureArguments `
     -SourceDirectory (Join-Path $wc 'runtime') -BuildDirectory $build `
     -Ninja (Join-Path $toolchain 'Ninja\ninja.exe') `
@@ -121,7 +123,7 @@ $configure = Get-RecompNativeConfigureArguments `
     -CxxCompiler (Join-Path $bin 'x86_64-w64-mingw32-clang++.exe') `
     -ResourceCompiler (Join-Path $bin 'x86_64-w64-mingw32-windres.exe') `
     -DependenciesDirectory (Join-Path $wc 'Dependencies') `
-    -AdditionalArguments (@("-DRECOMP_TRANSLATED_COMPILE_JOBS=$Jobs") + $(if ($git) { "-DRECOMP_GIT_EXECUTABLE=$($git.Source.Replace('\', '/'))" }))
+    -AdditionalArguments (@("-DRECOMP_TRANSLATED_COMPILE_JOBS=$Jobs", "-DRECOMP_X86_64_LEVEL=$CpuLevel") + $(if ($git) { "-DRECOMP_GIT_EXECUTABLE=$($git.Source.Replace('\', '/'))" }))
 $cmake = Join-Path $toolchain 'CMake\bin\cmake.exe'
 Invoke-Step 'configure' $cmake $configure $wc
 if ($ConfigureOnly) { Set-Status 'configure only: done'; exit 0 }

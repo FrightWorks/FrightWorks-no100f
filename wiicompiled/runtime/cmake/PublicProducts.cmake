@@ -158,15 +158,16 @@ set_target_properties(recomp_runtime_common PROPERTIES UNITY_BUILD ON UNITY_BUIL
 target_precompile_headers(recomp_runtime_common PRIVATE "${RECOMP_RUNTIME_SOURCE_DIR}/include/recomp_pch.h")
 recomp_apply_common_compile_options(recomp_runtime_common)
 
-# Host ISA guard. Windows and Linux x86_64 product targets use x86-64-v3, so
-# this object deliberately keeps the plain baseline ISA and checks the CPU
-# before any AVX2/FMA code can execute. AArch64 has no equivalent optional ISA
+# Host ISA guard. Windows and Linux x86_64 product targets use x86-64-v3 (or v2,
+# RECOMP_X86_64_LEVEL), so this object deliberately keeps the plain baseline ISA
+# and checks the CPU before any newer code can execute. AArch64 has no equivalent optional ISA
 # floor to probe: NEON/FMA are architectural requirements.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
     add_library(recomp_cpu_baseline OBJECT "${RECOMP_CPU_BASELINE_SOURCE}")
     target_compile_features(recomp_cpu_baseline PRIVATE cxx_std_17)
     set_target_properties(recomp_cpu_baseline PROPERTIES UNITY_BUILD OFF)
     target_compile_options(recomp_cpu_baseline PRIVATE -w)
+    target_compile_definitions(recomp_cpu_baseline PRIVATE RECOMP_X86_64_LEVEL=${RECOMP_X86_64_LEVEL})
 endif()
 
 if(NOT RECOMP_BASE_COMMON_SHARDS)
@@ -376,12 +377,12 @@ else()
     message(STATUS "ModProduct target disabled (run translate-mod and emit-build-shards)")
 endif()
 
-# Windows and Linux x86_64 share the x86-64-v3 floor that the CPU baseline
+# Windows and Linux x86_64 share the RECOMP_X86_64_LEVEL floor that the CPU baseline
 # object above checks. AArch64 builds are compiled locally for the host that
 # will run them, so both Linux and Apple Silicon use the compiler's native CPU
 # tuning rather than leaving target-specific performance on the table.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
-    set(RECOMP_BASELINE_ARCH_FLAG -march=x86-64-v3)
+    set(RECOMP_BASELINE_ARCH_FLAG -march=x86-64-v${RECOMP_X86_64_LEVEL})
 elseif(RECOMP_PLATFORM_ANDROID)
     # Cross-compiled, so -mcpu=native would describe the build machine. ARMv8.2-A (LSE atomics,
     # RCpc loads) is the floor of every Android phone since Cortex-A55/A75.

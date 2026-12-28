@@ -54,3 +54,21 @@ tools/build-no100f-linux.sh /path/to/game.iso   # extracts the disc the first ti
 tools/build-helper.sh                           # the game's helper: launcher/helper/publish/FrightWorks-No100F
 Play/FrightWorks-No100F-Game                    # start the game
 ```
+
+## Processors without AVX2
+
+The game is normally built for x86-64-v3: AVX2 and FMA, which Intel Core processors have from 2013 (Haswell) and AMD's
+from 2015 (Excavator). On an older one it stops at the start with a message naming what is missing. A build for
+x86-64-v2 needs only SSE4.2 (Intel Core from 2008, AMD from Bulldozer, 2011):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -CpuLevel 2
+```
+
+```sh
+FRIGHTWORKS_CPU_LEVEL=2 tools/build-no100f-linux.sh /path/to/game.iso
+```
+
+It has its own build folder (`wiicompiled/native-build-v2`, `native-build-linux-v2`) but goes to `Play/` like the normal
+one: run the script without the switch to get that back. The game plays the same, bit for bit; it takes more processor
+time, because the fused multiply-adds are done in software (`wiicompiled/runtime/include/isa/ppc_isa_fma.h`).

@@ -4,6 +4,7 @@
 # (or 7z / unrar) on PATH; CMake and the .NET 10 SDK are downloaded into toolchain/ (nothing system-wide).
 #   tools/build-no100f-linux.sh [path/to/game.iso]
 # FRIGHTWORKS_JOBS=<n> limits the parallel jobs (default: all cores).
+# FRIGHTWORKS_CPU_LEVEL=2 builds for processors without AVX2 (default 3, the releases; docs/building.md).
 # The disc image is only needed the first time (it is extracted to Disc/DATA). The game ends up in "Play/FrightWorks-No100F-Game",
 # with settings, saves and logs in Play/UserData (Play/portable.txt is the marker).
 set -euo pipefail
@@ -12,7 +13,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 wc="$root/wiicompiled"
 toolchain="$root/toolchain"
 logs="$root/build-logs"
+cpu_level="${FRIGHTWORKS_CPU_LEVEL:-3}"
 build="$wc/native-build-linux"
+[[ "$cpu_level" == 3 ]] || build="$build-v$cpu_level"
 play="$root/Play"
 jobs="${FRIGHTWORKS_JOBS:-$(nproc)}"  # FRIGHTWORKS_JOBS caps the parallel jobs (the translator and the compiler)
 mkdir -p "$logs"
@@ -77,7 +80,7 @@ step configure-linux "$cmake" -S runtime -B "$build" -G Ninja \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DAURORA_DAWN_PROVIDER=package -DAURORA_SDL3_PROVIDER=vendor -DCMAKE_POLICY_DEFAULT_CMP0168=NEW \
-    -DRECOMP_TRANSLATED_COMPILE_JOBS="$jobs" -DRECOMP_GIT_EXECUTABLE="$(command -v git || true)"
+    -DRECOMP_X86_64_LEVEL="$cpu_level" -DRECOMP_TRANSLATED_COMPILE_JOBS="$jobs" -DRECOMP_GIT_EXECUTABLE="$(command -v git || true)"
 step compile-linux "$cmake" --build "$build" --target WiiCompiled --parallel "$jobs"
 
 # 4. Stage Play/: the program, its runtime files and a Config.toml pointing at Disc/DATA
