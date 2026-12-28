@@ -17,8 +17,12 @@ bool IsExternalMediaPlaying() noexcept;
 bool IsMediaControlAvailable() noexcept;
 bool IsMediaControlInitializationComplete() noexcept;
 
+// A sound's own volume (linear, 1 = full) for the sound record's play with this serial: the game's engine stores one
+// per sound but never applies it. Sounds without one play at full. Called on the guest thread.
+void SetSoundVolume(uint32_t recordIndex, uint32_t serial, float volume) noexcept;
+
 // Native MIXAdjustFader (0x800DD2A0) for the game's sound engine: applies the delta and the
-// voice's category volume (music, sound effects, menus, voices) as a fader offset.
+// voice's category volume (music, sound effects, menus, voices) and own volume as a fader offset.
 void AdjustMixFader(uint32_t voice, int32_t delta);
 
 } // namespace MusicAttenuation

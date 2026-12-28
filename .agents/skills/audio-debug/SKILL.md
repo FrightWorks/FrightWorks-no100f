@@ -69,6 +69,10 @@ pad script (`tools\debug\patches\pad-script.patch`, usage in `game-logic-debug`)
   `fn_800D928C` sets MIX pan = 64 + 64 * dot(unit vector to the sound, right), 0 = left. The camera's right points to
   the screen's left, so the game panned every 3D sound the wrong way; `hle/no100f_sound_pan.cpp` negates the stored
   right vector. Check it live with the dev menu: `peek 80239018 3` is minus `peek 80245250 3` (the camera's right).
+- Sounds at a position go through `fn_8003CEE4`, empty in the GameCube game and given a body by
+  `hle/no100f_placed_sound.h` (issue 297). Sounds on an entity (`fn_8003CEEC`) and 2D ones (`fn_8003D074`) are the
+  game's own; it ignores the volume they ask for (record `+0x18`), and still does.
+- AX never runs a voice of priority 0, and the engine passes its own priority / 8: a sound asked for below 8 is silent.
 - `h002` = Mystic Playground (the reported crackle level).
 
 ## Traps
