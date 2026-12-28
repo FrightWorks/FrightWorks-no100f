@@ -1,4 +1,5 @@
 #include "music_attenuation.h"
+#include "hle/no100f_placed_sound.h"
 
 #include "memory.h"
 
@@ -77,6 +78,7 @@ std::atomic<bool> g_mediaControlAvailable{false};
 std::atomic<bool> g_mediaControlInitializationComplete{false};
 std::atomic<float> g_musicVolume{1.0f};
 std::atomic<float> g_soundEffectsVolume{1.0f};
+std::atomic<float> g_footstepsVolume{1.0f};
 std::atomic<float> g_uiVolume{1.0f};
 std::atomic<float> g_voicesVolume{1.0f};
 std::once_flag g_monitorStart;
@@ -91,6 +93,7 @@ float ClampVolume(float volume) noexcept {
 enum class SoundCategory {
     Music,
     SoundEffects,
+    Footsteps,
     Ui,
     Voices,
 };
@@ -149,7 +152,11 @@ SoundCategory CategoryForSound(uint32_t id, uint16_t flags) noexcept {
     if (flags & kSoundFlagMusic) {
         return bank > kMenuSoundBank ? SoundCategory::Voices : SoundCategory::Music;
     }
-    return bank == kMenuSoundBank ? SoundCategory::Ui : SoundCategory::SoundEffects;
+    if (bank == kMenuSoundBank) {
+        return SoundCategory::Ui;
+    }
+    const auto read32 = [](uint32_t address) { return Memory::Read32(address); };
+    return No100fPlacedSound::IsStepSound(id, read32) ? SoundCategory::Footsteps : SoundCategory::SoundEffects;
 }
 
 SoundCategory CategoryForRecord(int index) noexcept {
@@ -175,6 +182,9 @@ float CategoryVolume(SoundCategory category) noexcept {
         return g_musicVolume.load(std::memory_order_acquire);
     case SoundCategory::SoundEffects:
         return g_soundEffectsVolume.load(std::memory_order_acquire);
+    case SoundCategory::Footsteps:
+        return g_soundEffectsVolume.load(std::memory_order_acquire) *
+               g_footstepsVolume.load(std::memory_order_acquire);
     case SoundCategory::Ui:
         return g_uiVolume.load(std::memory_order_acquire);
     case SoundCategory::Voices:
@@ -544,6 +554,10 @@ void SetMusicVolume(float volume) noexcept {
 
 void SetSoundEffectsVolume(float volume) noexcept {
     g_soundEffectsVolume.store(ClampVolume(volume), std::memory_order_release);
+}
+
+void SetFootstepsVolume(float volume) noexcept {
+    g_footstepsVolume.store(ClampVolume(volume), std::memory_order_release);
 }
 
 void SetUiVolume(float volume) noexcept {

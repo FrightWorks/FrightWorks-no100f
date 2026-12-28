@@ -92,6 +92,14 @@ int main() {
             full.allocated = kNoFreeVoice;
             Require(Play(kStep, full) == kNoFreeVoice && full.started == 0 && full.mem[kSerialCounter] == 41, "no voice");
         }
+        {
+            Guest g;
+            const auto read32 = [&](uint32_t a) { return g.Read32(a); };
+            g.mem[kStepSounds + (kStepSoundCount - 1) * 4] = kStep.id;
+            Require(IsStepSound(kStep.id, read32), "a surface's step sound");
+            Require(!IsStepSound(kStep.id + 1, read32), "another sound");
+            Require(!IsStepSound(0, read32), "surfaces without a step sound hold 0");
+        }
     } catch (const std::exception& error) {
         std::cerr << "no100f_placed_sound_tests: " << error.what() << "\n";
         return 1;

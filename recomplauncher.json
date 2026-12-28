@@ -309,6 +309,13 @@
       "defaults": { "audio/sound_effects_volume": "1.0" }
     },
     {
+      "id": "footsteps_volume",
+      "group": "Sound",
+      "label": "Footsteps",
+      "slider": { "key": "audio/footsteps_volume", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
+      "defaults": { "audio/footsteps_volume": "1.0" }
+    },
+    {
       "id": "voices_volume",
       "group": "Sound",
       "label": "Voices",

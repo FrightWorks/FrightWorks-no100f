@@ -24,7 +24,8 @@ using TestJson::Require;
 using TestJson::Value;
 
 // RecompLauncher's settings that aren't in the table: F10 draws them as its own sliders and switches.
-const std::set<std::string> kSliders = {"volume", "music_volume", "sound_effects_volume", "voices_volume", "ui_volume"};
+const std::set<std::string> kSliders = {"volume", "music_volume", "sound_effects_volume",
+                                        "footsteps_volume", "voices_volume", "ui_volume"};
 const std::set<std::string> kOwnRows = {"hdr", "layout", "rumble", "muted", "show_fps"};
 
 std::string Name(const Setting& setting) { return std::string("setting ") + setting.id; }

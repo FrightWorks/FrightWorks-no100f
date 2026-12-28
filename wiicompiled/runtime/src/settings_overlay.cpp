@@ -149,6 +149,7 @@ int g_audioVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::Audio
 int g_musicVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::MusicVolume(1.0f) * 100.0f));
 int g_soundEffectsVolumePercent =
     static_cast<int>(std::lround(RuntimeConfigFile::SoundEffectsVolume(1.0f) * 100.0f));
+int g_footstepsVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::FootstepsVolume(1.0f) * 100.0f));
 int g_uiVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::UiVolume(1.0f) * 100.0f));
 int g_voicesVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::VoicesVolume(1.0f) * 100.0f));
 bool g_audioMuted = RuntimeConfigFile::AudioMuted(false);
@@ -1254,6 +1255,12 @@ void DrawAudioSettings() {
     volume("Sound effects", g_soundEffectsVolumePercent, "Footsteps, monsters, power-ups and the rest of the world.", [](float v) {
         MusicAttenuation::SetSoundEffectsVolume(v);
         RuntimeConfigFile::SetSoundEffectsVolume(v);
+    });
+    volume("Footsteps", g_footstepsVolumePercent,
+           "Scooby's and the monsters' footsteps, on top of the sound effects volume. The original GameCube game has "
+           "none: 0% is how it sounded.", [](float v) {
+        MusicAttenuation::SetFootstepsVolume(v);
+        RuntimeConfigFile::SetFootstepsVolume(v);
     });
     volume("Menus", g_uiVolumePercent, "The game's menu sounds.", [](float v) {
         MusicAttenuation::SetUiVolume(v);
@@ -3765,6 +3772,7 @@ void InitializeRuntimeSettings() noexcept {
     AudioBackend::Instance().SetMuted(g_audioMuted);
     MusicAttenuation::SetMusicVolume(static_cast<float>(g_musicVolumePercent) / 100.0f);
     MusicAttenuation::SetSoundEffectsVolume(static_cast<float>(g_soundEffectsVolumePercent) / 100.0f);
+    MusicAttenuation::SetFootstepsVolume(static_cast<float>(g_footstepsVolumePercent) / 100.0f);
     MusicAttenuation::SetUiVolume(static_cast<float>(g_uiVolumePercent) / 100.0f);
     MusicAttenuation::SetVoicesVolume(static_cast<float>(g_voicesVolumePercent) / 100.0f);
     MusicAttenuation::SetEnabled(g_attenuateMusicWhenMediaPlays);

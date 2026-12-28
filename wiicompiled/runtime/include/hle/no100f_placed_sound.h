@@ -34,6 +34,19 @@ constexpr uint32_t kNoSuchSound = 0xFFFFFFFFu, kNoFreeVoice = 0xFFFFFFFEu;
 constexpr uint32_t kLowestPlayedPriority = 8;
 constexpr float kWholeLevelRadiusSquared = 1000000.0f;  // the PS2's, for a radius of 0 or less
 
+// The step sound of each surface, set when a level loads (fn_800ABAC0; 0 = none). Scooby's footsteps (fn_800AA8B0) and
+// the monsters' (fn_800AA6BC) take theirs from here, and no effect placed in a level uses one of them.
+constexpr uint32_t kStepSounds = 0x8023CD28u, kStepSoundCount = 23;
+
+// read32: reads a guest address.
+template <class Read32>
+bool IsStepSound(uint32_t id, Read32&& read32) {
+    if (id == 0) return false;
+    for (uint32_t i = 0; i < kStepSoundCount; ++i)
+        if (read32(kStepSounds + i * 4) == id) return true;
+    return false;
+}
+
 struct Request {
     uint32_t id, priority, flags, position;  // position: guest address of 3 floats
     float volume, pitch, radius;
