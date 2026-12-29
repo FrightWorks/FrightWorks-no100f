@@ -514,6 +514,9 @@ void InitializeProcessTranscript(int argc, char** argv) {
     header << "[runtime] WiiCompiled " << (setupVersion.empty() ? "version unknown" : setupVersion) << "\n";
     header << "[runtime] process transcript started\n";
     header << "[runtime] pid=" << pid << "\n";
+#if defined(__x86_64__) && !defined(__AVX2__)
+    header << "[runtime] the build for processors without AVX2\n";
+#endif
     std::string args;
     for (int i = 0; i < argc; ++i) {
         if (i != 0) {

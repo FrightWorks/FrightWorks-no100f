@@ -32,6 +32,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXE_NAMES = ("FrightWorks-No100F-Game.exe", "FrightWorks-No100F-Game")
+NO_AVX2_LINE = "[runtime] the build for processors without AVX2"   # main.cpp's header of console.log
 IGNORE_PADS_EXCEPT = "0xDEAD/0xBEEF"   # no controller has this vendor/product ID
 DUMMY_PAD_SCRIPT = "none"              # any non-empty text without events: pad 1 reports connected, nothing is pressed
 SCRUB_PREFIXES = ("NO100F_", "AX_", "AUDIO_", "AURORA_")

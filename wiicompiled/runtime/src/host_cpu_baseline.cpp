@@ -5,12 +5,18 @@
 // and thus the first code that could need those instructions. Keep it free of anything that could pull in
 // vectorized code: no iostreams, no std::string, no runtime-wide headers.
 //
+// The x86-64-v3 build doesn't give up at once on an older processor: a release has the x86-64-v2 build beside it
+// (no_avx2_exe.h), and this check starts that one instead. The message is for when that one is missing, and the v2 build
+// has its own for a processor that is too old for it as well.
+//
 // x86-64-v3 is an x86-specific optional-feature baseline (AVX2/BMI2/FMA and friends are not
 // guaranteed present on every x86_64 chip); nothing here applies on AArch64, where ASIMD/NEON is
 // mandatory in the base architecture and PublicProducts.cmake never applies an -march=x86-64-v3
 // equivalent flag to begin with. That branch below is a no-op stub, not a port of this check.
 
 #if defined(__x86_64__)
+
+#include "../include/no_avx2_exe.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -181,6 +187,115 @@ void WriteStdErrEarly(const char* text) {
 #endif
 }
 
+#if RECOMP_X86_64_LEVEL >= 3
+#if defined(_WIN32)
+
+// NO100F_NO_AVX2=1 takes the path of a processor without AVX2 on any processor (docs/testing.md).
+bool NoAvx2Forced() {
+    wchar_t value[4] = {};
+    return ::GetEnvironmentVariableW(L"NO100F_NO_AVX2", value, 4) == 1 && value[0] == L'1';
+}
+
+// Runs the build for processors without AVX2 in this one's place, and ends with its exit code. Returns only when it
+// couldn't be started. This process stays until the game ends: whoever started it (a launcher, RecompLauncher, a test)
+// follows this process, looks for this name, and ends the game by ending it.
+void RunNoAvx2Build() {
+    static wchar_t path[32768];
+    constexpr DWORD kCapacity = 32768;
+    constexpr wchar_t kEnding[] = RECOMP_NO_AVX2_SUFFIX_W L".exe";
+    constexpr DWORD kEndingLength = sizeof(kEnding) / sizeof(wchar_t) - 1;
+    DWORD length = ::GetModuleFileNameW(nullptr, path, kCapacity);
+    if (length == 0 || length >= kCapacity) {
+        return;
+    }
+    for (DWORD i = length; i > 0 && path[i - 1] != L'\\' && path[i - 1] != L'/'; --i) {
+        if (path[i - 1] == L'.') {
+            length = i - 1;
+            break;
+        }
+    }
+    if (length + kEndingLength >= kCapacity) {
+        return;
+    }
+    for (DWORD i = 0; i <= kEndingLength; ++i) {
+        path[length + i] = kEnding[i];
+    }
+
+    // The game ends with this process however that ends, but the programs the game itself starts (F10's restart, a
+    // folder window) are not held.
+    const HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
+    if (job != nullptr) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+        limits.BasicLimitInformation.LimitFlags =
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+        ::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+    }
+
+    // Started the way this one was (window state, shortcut), with its output going where this one's goes.
+    STARTUPINFOW startup = {};
+    ::GetStartupInfoW(&startup);
+    startup.cb = sizeof(startup);
+    startup.lpReserved = nullptr;
+    startup.cbReserved2 = 0;
+    startup.lpReserved2 = nullptr;
+    // The hotkey and the monitor (0x400, undocumented) come in the fields the handles need.
+    startup.dwFlags = (startup.dwFlags & ~(STARTF_USEHOTKEY | 0x400u)) | STARTF_USESTDHANDLES;
+    startup.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = ::GetStdHandle(STD_OUTPUT_HANDLE);
+    startup.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
+
+    PROCESS_INFORMATION game = {};
+    if (!::CreateProcessW(path, ::GetCommandLineW(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr,
+                          &startup, &game)) {
+        return;
+    }
+    if (job != nullptr) {
+        ::AssignProcessToJobObject(job, game.hProcess);
+    }
+    // This process was started by the player and may take the foreground; the game's window is the other one's.
+    ::AllowSetForegroundWindow(game.dwProcessId);
+    ::ResumeThread(game.hThread);
+    ::CloseHandle(game.hThread);
+    ::WaitForSingleObject(game.hProcess, INFINITE);
+    DWORD code = 1;
+    ::GetExitCodeProcess(game.hProcess, &code);
+    ::ExitProcess(code);
+}
+
+#elif defined(__linux__)
+
+bool NoAvx2Forced(char** environment) {
+    constexpr char kSwitch[] = "NO100F_NO_AVX2=1";
+    for (; environment != nullptr && *environment != nullptr; ++environment) {
+        size_t i = 0;
+        while (i < sizeof(kSwitch) && (*environment)[i] == kSwitch[i]) {
+            ++i;
+        }
+        if (i == sizeof(kSwitch)) {  // the terminator matched as well
+            return true;
+        }
+    }
+    return false;
+}
+
+// Becomes the build for processors without AVX2: the same process, so whoever started this one keeps following the game.
+// Returns only when it couldn't be started.
+void RunNoAvx2Build(char** arguments, char** environment) {
+    static char path[4096];
+    constexpr char kEnding[] = RECOMP_NO_AVX2_SUFFIX;
+    const ssize_t length = ::readlink("/proc/self/exe", path, sizeof(path));
+    if (length <= 0 || static_cast<size_t>(length) + sizeof(kEnding) > sizeof(path)) {
+        return;
+    }
+    for (size_t i = 0; i < sizeof(kEnding); ++i) {
+        path[length + i] = kEnding[i];
+    }
+    ::execve(path, arguments, environment);
+}
+
+#endif
+#endif  // RECOMP_X86_64_LEVEL >= 3
+
 [[noreturn]] void ReportUnsupportedCpu(const char* missing) {
     TextBuffer message;
     message.Append(
@@ -194,7 +309,9 @@ void WriteStdErrEarly(const char* text) {
     message.Append(
 #if RECOMP_X86_64_LEVEL >= 3
         "\n\nx86-64-v3 covers Intel Core processors from Haswell (4th "
-        "generation, 2013) onward and AMD processors from Excavator (2015) onward.");
+        "generation, 2013) onward and AMD processors from Excavator (2015) onward.\n\n"
+        "The game for older processors, the file ending in " RECOMP_NO_AVX2_SUFFIX " beside this one, is missing or "
+        "could not be started. Download the game again to get it back.");
 #else
         "\n\nx86-64-v2 covers Intel Core processors from Nehalem (1st "
         "generation, 2008) onward and AMD processors from Bulldozer (2011) onward.");
@@ -224,25 +341,32 @@ void WriteStdErrEarly(const char* text) {
 
 }  // namespace
 
-extern "C" int RecompHostCpuBaselineInit() {
-    TextBuffer missing;
-    if (!CollectMissingBaselineFeatures(missing)) {
-        ReportUnsupportedCpu(missing.data);
-    }
-    return 0;
-}
-
 // Priorities 0-100 are reserved for the implementation; 101 is the earliest a
 // user constructor can request, which puts this ahead of every default-priority
 // constructor in the image.
+#if defined(__linux__)
+// glibc passes a program's constructors main()'s arguments.
+__attribute__((constructor(101))) static void RecompHostCpuBaselineCtor(int, char** arguments, char** environment) {
+#else
 __attribute__((constructor(101))) static void RecompHostCpuBaselineCtor() {
-    RecompHostCpuBaselineInit();
-}
-
-#else  // !defined(__x86_64__)
-
-extern "C" int RecompHostCpuBaselineInit() {
-    return 0;
+#endif
+    TextBuffer missing;
+    const bool supported = CollectMissingBaselineFeatures(missing);
+#if RECOMP_X86_64_LEVEL >= 3 && defined(_WIN32)
+    if (!supported || NoAvx2Forced()) {
+        RunNoAvx2Build();
+    }
+#elif RECOMP_X86_64_LEVEL >= 3 && defined(__linux__)
+    if (!supported || NoAvx2Forced(environment)) {
+        RunNoAvx2Build(arguments, environment);
+    }
+#elif defined(__linux__)
+    (void)arguments;
+    (void)environment;
+#endif
+    if (!supported) {
+        ReportUnsupportedCpu(missing.data);
+    }
 }
 
 #endif  // defined(__x86_64__)

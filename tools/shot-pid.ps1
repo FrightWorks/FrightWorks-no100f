@@ -25,6 +25,12 @@ public static class Win {
 "@
 [Win]::SetProcessDPIAware() | Out-Null
 $h = [Win]::FindFor([uint32]$ProcessId)
+if ($h -eq [IntPtr]::Zero) {
+    # On a processor without AVX2 the game's window belongs to the program this one started (FrightWorks-No100F-Game-NoAVX2).
+    foreach ($c in Get-CimInstance Win32_Process -Filter "ParentProcessId = $ProcessId AND Name LIKE '%-NoAVX2.exe'") {
+        $h = [Win]::FindFor([uint32]$c.ProcessId)
+    }
+}
 if ($h -eq [IntPtr]::Zero) { 'no window'; exit 1 }
 $r = New-Object Win+RECT
 [Win]::GetClientRect($h, [ref]$r) | Out-Null

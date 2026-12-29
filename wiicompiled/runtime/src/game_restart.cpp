@@ -1,5 +1,6 @@
 #include "game_restart.h"
 
+#include "no_avx2_exe.h"
 #include "runtime_config.h"
 
 #include <atomic>
@@ -8,6 +9,7 @@
 #include <cwchar>
 #include <iterator>
 #include <string>
+#include <string_view>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -68,6 +70,13 @@ bool StartAgain() noexcept {
     const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     if (length == 0 || length >= path.size()) return false;
     path.resize(length);
+    // The build for processors without AVX2 starts again through the normal program, which started it: the launcher looks
+    // for the restarted game under that name.
+    constexpr std::wstring_view kNoAvx2 = RECOMP_NO_AVX2_SUFFIX_W L".exe";
+    if (path.size() > kNoAvx2.size() && path.compare(path.size() - kNoAvx2.size(), kNoAvx2.size(), kNoAvx2) == 0) {
+        const std::wstring normal = path.substr(0, path.size() - kNoAvx2.size()) + L".exe";
+        if (GetFileAttributesW(normal.c_str()) != INVALID_FILE_ATTRIBUTES) path = normal;
+    }
     SetEnvironmentVariableW(kWaitVariable, std::to_wstring(GetCurrentProcessId()).c_str());
     std::wstring command = L"\"" + path + L"\"";
     STARTUPINFOW startup{};

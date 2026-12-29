@@ -6,7 +6,8 @@
 # dist/.vpk. tools/package-linux-docker.ps1 runs this in an Ubuntu 22.04 container (from Windows, or anywhere with Docker),
 # which is how the release package is made: the build machine's glibc sets the oldest Linux the package runs on.
 #
-# --build first builds the game (tools/build-no100f-linux.sh) and the helper (tools/build-helper.sh); without it the
+# --build first builds the game (tools/build-no100f-linux.sh), the same game for processors without AVX2
+#   (FRIGHTWORKS_CPU_LEVEL=2) and the helper (tools/build-helper.sh); without it the
 #   Play/ and launcher/helper/publish/ already there are packed.
 # The package holds the same program files as the Windows installer: the game's helper on top ("FrightWorks-No100F"), the game, its
 # runtime files and its profile for the FrightWorks Launcher (game.json, achievements.inc) in data/ (no portable marker, no
@@ -45,12 +46,17 @@ feed="${feed:-$root/dist/installer-linux}"
 
 if [[ $build -eq 1 ]]; then
     "$root/tools/build-no100f-linux.sh"
+    FRIGHTWORKS_CPU_LEVEL=2 "$root/tools/build-no100f-linux.sh"  # after the normal one, which removes an old one
     "$root/tools/build-helper.sh"
 fi
 helper="$root/launcher/helper/publish/FrightWorks-No100F"
 play="$root/Play"
 [[ -x "$helper" ]] || { echo "No $helper: run with --build." >&2; exit 1; }
-[[ -x "$play/FrightWorks-No100F-Game" ]] || { echo "No $play/FrightWorks-No100F-Game: run with --build." >&2; exit 1; }
+# Both games must be there: the normal one starts the other on a processor without AVX2.
+games=(FrightWorks-No100F-Game FrightWorks-No100F-Game-NoAVX2)
+for g in "${games[@]}"; do
+    [[ -x "$play/$g" ]] || { echo "No $play/$g: run with --build." >&2; exit 1; }
+done
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 work="$(mktemp -d)"
@@ -61,7 +67,7 @@ trap 'rm -rf "$work"' EXIT
 stage="$work/FrightWorks"
 mkdir -p "$stage/data"
 install -m 755 "$helper" "$stage/FrightWorks-No100F"
-install -m 755 "$play/FrightWorks-No100F-Game" "$stage/data/"
+for g in "${games[@]}"; do install -m 755 "$play/$g" "$stage/data/"; done
 # The game's profile for the FrightWorks Launcher: game.json and the achievement list it names.
 install -m 644 "$root/launcher-game/game.json" "$stage/data/game.json"
 achievements="$(sed -n 's|^ *"achievements": *"\([^"]*\)".*|\1|p' "$root/launcher-game/game.json")"
@@ -85,7 +91,7 @@ for lib in $(patchelf --print-needed "$game"); do
         fi
     done
 done
-patchelf --set-rpath '$ORIGIN' "$game"
+for g in "${games[@]}"; do patchelf --set-rpath '$ORIGIN' "$stage/data/$g"; done
 
 # libSDL3.so.0 for the FrightWorks Launcher's controller detection (launcher/Gamepads.cs loads the one beside the game, else the system's,
 # and most distributions don't have SDL3 yet; the Windows package ships SDL3.dll for the same reason). The game has SDL
@@ -106,13 +112,13 @@ python3 "$root/tools/stage-assets.py" --game-dir "$stage/data" --required
 # What the game and the helper load at run time must be on the system or beside the game: list anything ldd can't find (the
 # GPU stack, libvulkan and the drivers, is dlopen'd and never listed). Also say what glibc they need.
 missing=0
-for exe in "$stage/data/FrightWorks-No100F-Game" "$stage/FrightWorks-No100F"; do
+for exe in "${games[@]/#/$stage/data/}" "$stage/FrightWorks-No100F"; do
     if ldd "$exe" 2>&1 | grep -q 'not found'; then
         echo "Not found by ldd for $(basename "$exe"):" >&2; ldd "$exe" 2>&1 | grep 'not found' >&2; missing=1
     fi
 done
 [[ $missing -eq 0 ]] || { echo "The package needs libraries that are not on this machine." >&2; exit 1; }
-for f in "$stage/data/FrightWorks-No100F-Game" "$stage/data/"*.so* "$stage/FrightWorks-No100F"; do
+for f in "${games[@]/#/$stage/data/}" "$stage/data/"*.so* "$stage/FrightWorks-No100F"; do
     [[ -f "$f" ]] && echo "glibc needed by $(basename "$f"): $(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)"
 done
 

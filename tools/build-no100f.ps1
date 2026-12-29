@@ -8,7 +8,8 @@ param(
     [switch]$SkipTools,
     [switch]$SkipTranslate,
     [switch]$ConfigureOnly,
-    # The processors the game is built for: 3 needs AVX2 (the releases), 2 runs without it (docs/building.md).
+    # The processors the game is built for: 3 needs AVX2, 2 runs without it. 2 goes beside the normal game in Play\ as
+    # FrightWorks-No100F-Game-NoAVX2.exe, which the normal one starts when it's needed (docs/building.md).
     [ValidateSet(2, 3)][int]$CpuLevel = 3
 )
 $ErrorActionPreference = 'Stop'
@@ -129,11 +130,15 @@ Invoke-Step 'configure' $cmake $configure $wc
 if ($ConfigureOnly) { Set-Status 'configure only: done'; exit 0 }
 Invoke-Step 'compile' $cmake @('--build', $build, '--target', 'WiiCompiled', '--parallel', "$Jobs") $wc
 Set-Status "DONE: $build\WiiCompiled.exe"
-$playExe = Join-Path $root 'Play\FrightWorks-No100F-Game.exe'
+$noAvx2Exe = Join-Path $root 'Play\FrightWorks-No100F-Game-NoAVX2.exe'
+$playExe = if ($CpuLevel -eq 3) { Join-Path $root 'Play\FrightWorks-No100F-Game.exe' } else { $noAvx2Exe }
 # Only the game running from Play\ holds the file.
-Get-Process 'FrightWorks-No100F-Game' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $playExe } | Stop-Process -Force
+Get-Process 'FrightWorks-No100F-Game', 'FrightWorks-No100F-Game-NoAVX2' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -in $playExe, $noAvx2Exe } | Stop-Process -Force
 Start-Sleep -Seconds 1
 Copy-Item -LiteralPath (Join-Path $build 'WiiCompiled.exe') -Destination $playExe -Force
+# One left from an earlier build would be older code than the game beside it: gone until -CpuLevel 2 builds it again.
+if ($CpuLevel -eq 3) { Remove-Item -LiteralPath $noAvx2Exe -Force -ErrorAction SilentlyContinue }
 # The game's name up to 1.2.1: a Play\ built before the rename still has it, and it would be the stale one.
 $oldExe = Join-Path $root 'Play\FrightWorks Game.exe'
 if (Test-Path -LiteralPath $oldExe) {
@@ -144,7 +149,7 @@ if (Test-Path -LiteralPath $oldExe) {
 # The runtime DLLs (SDL3, Dawn, DXC, libc++ ...) and Dolphin's free dsp_coef.bin sit next to the build output.
 Get-ChildItem -LiteralPath $build -File | Where-Object { $_.Extension -eq '.dll' -or $_.Name -eq 'dsp_coef.bin' } |
     Copy-Item -Destination (Join-Path $root 'Play') -Force
-Set-Status 'copied to Play\FrightWorks-No100F-Game.exe (+ runtime DLLs)'
+Set-Status "copied to Play\$(Split-Path -Leaf $playExe) (+ runtime DLLs)"
 # Like a release: the button prompt icons beside the game (rebuilt only when changed). No HD pack: a launcher download.
 $env:PATH = $userPath
 & (Join-Path $PSScriptRoot 'stage-assets.ps1') -GameDir (Join-Path $root 'Play')

@@ -1,6 +1,7 @@
 """Smoke test: boot the game for real, 3 jobs at once (Python 3.8+, Windows and Linux, standard library; numpy for one check).
 
     python tools/smoke-test.py [--jobs h001,i004,g001] [--scenes e005,f001] [--slots 3] [--timeout 150] [--keep] [--exclusive] [--skip-build-check]
+                               [--no-avx2]
 
 Run it after a fresh build (tools\\build-no100f.ps1), before a PR. Each job runs from its own copy of Play\\ (testkit/launch.py:
 rumble off, muted, controller isolation, own config), takes a shared run slot (testkit/slots.py) and waits until the game is
@@ -12,6 +13,8 @@ playable (testkit/waitplay.py). All fail on a crash, a logged fault, a black pic
   g001  save and load: a known snack count, onto the save point, saved with scripted presses, the file in Saves\\MemoryCard;
         restart from the same copy, load from the title menu; Scooby is back at the save point and the count matches.
 
+--no-avx2 runs the jobs on the build for processors without AVX2 (build-no100f.ps1 -CpuLevel 2, after the normal build),
+started by the normal game the way it is on such a processor.
 --scenes boots each extra scene (the level you changed): playable, a picture, still running.
 
 Only a timeout is retried (once, from a fresh launch, reported "passed on retry"); a crash or a failed check fails at once.
@@ -54,6 +57,8 @@ class Job(Recorder):
         self.games = []
 
     def new_game(self, attempt, **kw):
+        if getattr(self.args, "no_avx2", False):
+            kw["extra_env"] = {**(kw.get("extra_env") or {}), "NO100F_NO_AVX2": "1"}
         g = launch.TestGame(self.name, self.out / "work" / f"{self.name}-{attempt}",
                             build_check=not self.args.skip_build_check, release=getattr(self.args, "release", None),
                             activate_when_shown=getattr(self.args, "activate_when_shown", None), **kw)
@@ -87,6 +92,8 @@ def common_start(job, game, boot, attempt):
         job.not_run("build ID in console.log", "the game printed none")
     else:
         job.passed("build ID in console.log", msg)
+    if getattr(job.args, "no_avx2", False):
+        job.require(launch.NO_AVX2_LINE in game.console_text(), "the build without AVX2 runs", "said in console.log")
     return result
 
 
@@ -315,6 +322,8 @@ def main():
                     help="set SDL_WINDOW_ACTIVATE_WHEN_SHOWN for the games (0: new windows do not take focus); default: SDL's")
     ap.add_argument("--sequential", action="store_true", help="one job after another (solo timings; with --exclusive)")
     ap.add_argument("--skip-build-check", action="store_true", help="manual override: do not check the build ID (reported)")
+    ap.add_argument("--no-avx2", action="store_true",
+                    help="start the game as on a processor without AVX2: it must hand over to the -NoAVX2 build beside it")
     ap.add_argument("--release", metavar="VER", help="check a release build: its ID (exe and console.log) must be exactly the plain version VER")
     args = ap.parse_args()
     if args.release and args.skip_build_check:
