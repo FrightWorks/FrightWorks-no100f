@@ -32,6 +32,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 EXE_NAMES = ("FrightWorks-No100F-Game.exe", "FrightWorks-No100F-Game")
+NO_AVX2_LINE = "[runtime] the build for processors without AVX2"   # main.cpp's header of console.log
 IGNORE_PADS_EXCEPT = "0xDEAD/0xBEEF"   # no controller has this vendor/product ID
 DUMMY_PAD_SCRIPT = "none"              # any non-empty text without events: pad 1 reports connected, nothing is pressed
 SCRUB_PREFIXES = ("NO100F_", "AX_", "AUDIO_", "AURORA_")
@@ -99,7 +100,14 @@ def safe_rmtree(path) -> None:
 
     def onerror(func, p, _exc):
         os.chmod(p, stat.S_IWRITE)
-        func(p)
+        end = time.time() + 5   # Windows: a game that was just ended lets go of its files a moment later (with --no-avx2
+        while True:             # it's a second process, ended by the first one's end)
+            try:
+                return func(p)
+            except PermissionError:
+                if time.time() > end:
+                    raise
+                time.sleep(0.1)
     shutil.rmtree(path, onerror=onerror)
 
 

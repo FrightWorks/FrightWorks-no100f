@@ -6,7 +6,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\package-scooby.ps1 [-Build] [-Zip]
 #   powershell -ExecutionPolicy Bypass -File tools\package-scooby.ps1 -Installer [-Version <v>] [-Feed <dir>] [-NoDownload]
 # -Build first rebuilds the game (build-no100f.ps1, without -SkipTools: the pinned dependencies are brought up to date
-# first, so a changed pin is picked up) and the helper.
+# first, so a changed pin is picked up), the same game for processors without AVX2 (-CpuLevel 2) and the helper.
 # -Zip also writes dist\FrightWorks-<ver>-Windows-x64.zip, the release's zip under its release name, from a clean copy
 # (never the player's disc, saves or settings). The system and processor in the name are how RecompLauncher picks a
 # release file; frightworks.dev finds it with the zipPattern in FrightWorks-site (src/content/games/no100f.md).
@@ -29,8 +29,15 @@ if (-not $Version) {
     $Version = ([xml](Get-Content -Raw "$root\version.props")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 }
 $RepoUrl = 'https://github.com/FrightWorks/FrightWorks-no100f'
-if ($Build) { & "$PSScriptRoot\build-no100f.ps1"; & "$PSScriptRoot\build-helper.ps1" }
+if ($Build) {
+    & "$PSScriptRoot\build-no100f.ps1"
+    & "$PSScriptRoot\build-no100f.ps1" -CpuLevel 2 -SkipTools -SkipTranslate  # after the normal one, which removes an old one
+    & "$PSScriptRoot\build-helper.ps1"
+}
 elseif (-not (Test-Path -LiteralPath $helper)) { & "$PSScriptRoot\build-helper.ps1" }
+# Both games must be there: the normal one starts the other on a processor without AVX2.
+$games = 'FrightWorks-No100F-Game.exe', 'FrightWorks-No100F-Game-NoAVX2.exe'
+foreach ($g in $games) { if (-not (Test-Path -LiteralPath "$root\Play\$g")) { throw "No Play\${g}: run with -Build." } }
 # The game's profile for the FrightWorks Launcher: game.json and the achievement list it names.
 $gameProfile = Get-Content -Raw "$root\launcher-game\game.json" | ConvertFrom-Json
 $achievements = if ($gameProfile.achievements) { Join-Path $root $gameProfile.achievements } else { $null }
@@ -48,7 +55,7 @@ function Stage([string]$to, [switch]$Installed) {
         # RecompLauncher reads it from the top of the zip, beside the program, to install, set up and start the game.
         Copy-Item -LiteralPath "$root\recomplauncher.json" -Destination "$to\recomplauncher.json" -Force
     }
-    $files = 'FrightWorks-No100F-Game.exe', '*.dll', 'dsp_coef.bin', 'initial_pipeline_cache.db'
+    $files = $games + '*.dll', 'dsp_coef.bin', 'initial_pipeline_cache.db'
     if (-not $Installed) { $files += 'portable.txt' }
     foreach ($f in $files) {
         if (Test-Path "$root\Play\$f") { Copy-Item "$root\Play\$f" "$to\data" -Force }

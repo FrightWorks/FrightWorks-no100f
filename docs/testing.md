@@ -108,7 +108,7 @@ powershell -ExecutionPolicy Bypass -File tools\build-no100f.ps1 -SkipTools -Skip
   ```
   Uninstall afterwards in Windows Settings > Apps (or `%LOCALAPPDATA%\FrightWorks\Update.exe --uninstall`); the data
   folders stay (delete `%LOCALAPPDATA%\FrightWorks-Data` and `Saved Games\FrightWorks` by hand for a clean slate).
-- **Release smoke**: on the tagged, clean checkout, after `-Build`, run `python tools/smoke-test.py --release <ver>` (section 4a).
+- **Release smoke**: on the tagged, clean checkout, after `-Build`, run `python tools/smoke-test.py --release <ver>`, and once more with `--no-avx2` (section 4a).
 - **Release with the installer**: after the zip steps, `-Installer` on the same clean `main` (version from the
   `.csproj`), then put `dist\installer\*` (Setup.exe, the nupkgs, `releases.win.json`, `assets.win.json`) on the same
   draft release as the zip: `gh release upload v<ver> dist\installer\FrightWorks-win-Setup.exe ...`. Installed games
@@ -365,6 +365,7 @@ Three jobs run at once, each from its own copy of `Play\`:
 | `i004` | HD off: none of the pack's textures are drawn. A scripted A press moves Scooby. The dev menu's `scene e001` travels there and the game becomes playable again. |
 | `g001` | Sets a known snack count, `tp`s onto the save point (-25.618 1.186 -1.515), saves with scripted presses, finds the file in `Saves\MemoryCard`, restarts from the same copy, loads from the title menu and checks Scooby is back at the save point with the same count. |
 
+`--no-avx2` runs the same jobs on the build for processors without AVX2 (`tools\build-no100f.ps1 -CpuLevel 2`, after the normal build), started by the normal game the way it is on such a processor (`NO100F_NO_AVX2=1`).
 `--scenes e005,f001` adds a job per scene: boots it, waits until playable, checks the picture and that the game stays up.
 Every job first checks that the game was built from the code under test: the build ID (`1.1.1 branch@commit`, in the exe and in `console.log`) must be this checkout's commit, or an older commit of the same branch with only
 test and doc files changed since (`tools/testkit/`, `tools/smoke-test.py`, `docs/`, any `*.md`, `autotest/`). Any other change since the build says "rebuild".
@@ -641,6 +642,10 @@ useful:
   `~` too) in `console.log` and the crash files, so their user name stays
   out of what they send (`runtime/include/log_privacy.h`, tested by `recomp_log_privacy_tests`); the copy on the
   terminal (stderr) keeps the real paths.
+- **Processors without AVX2**: the normal game checks the processor first (`host_cpu_baseline.cpp`) and starts
+  `FrightWorks-No100F-Game-NoAVX2` beside it when AVX2 is missing (`building.md`); that build's log says `[runtime] the
+  build for processors without AVX2` at the top. On Windows the first process waits and ends with the game's exit code; on
+  Linux it becomes the other program. `NO100F_NO_AVX2=1` does this on any processor.
 - **Logs**: `Play\UserData\Logs\<time>\console.log`; the newest one shows which level files load (`[dvdread] ...
   xNNN.HIP`). Runtime messages (`RT_LOGF`) go to stderr: launch with
   `Start-Process "Play\FrightWorks-No100F-Game.exe" -WorkingDirectory Play -RedirectStandardError err.txt`.

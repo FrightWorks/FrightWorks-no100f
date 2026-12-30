@@ -20,6 +20,11 @@ portable `.tar.gz`), checks your disc image, sets it up, shows the game's settin
 mode, and starts the game directly. It's the zip underneath, so your files are where the zip keeps them; if you also
 have the installed game, the first setup copies its saves and settings over.
 
+**Older processors**: the game runs on Intel Core processors from 2008 and AMD processors from 2011 (Bulldozer) on, that is
+with SSE4.2. On one without AVX2 (before Intel's 4th generation, 2013, and AMD's Excavator, 2015) it starts a build made
+for them by itself: `FrightWorks-No100F-Game-NoAVX2`, beside the game. There is nothing to choose, and saves and settings
+are the same; it takes a little more processor time.
+
 Open **FrightWorks** (the Start menu entry, or `FrightWorks-No100F.exe` in the zip), or press **Play** in the FrightWorks
 Launcher. The first time you start an installed copy that has no FrightWorks Launcher yet, it offers to install it, once.
 

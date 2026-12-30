@@ -1,5 +1,6 @@
 #pragma once
 
+#include "isa/ppc_isa_fma.h"
 #include "no100f_devmenu_progress.h"
 
 #include <array>
@@ -61,9 +62,9 @@ inline uint32_t Completion(const Inputs& in) {
     const float snacks = float(in.snacksCollected) / float(kSnackTotal);
     const float tokens = float(in.tokens) / float(kTokenTotal);
     float sum = 20.0f * states;
-    sum = std::fmaf(43.0f, flags, sum);
-    sum = std::fmaf(20.0f, snacks, sum);
-    sum = std::fmaf(15.0f, tokens, sum);
+    sum = PpcHostFma(43.0f, flags, sum);
+    sum = PpcHostFma(20.0f, snacks, sum);
+    sum = PpcHostFma(15.0f, tokens, sum);
     const float total = float(in.finished ? 2 : 0) + sum;
     uint32_t percent = total <= 0.0f ? 0u : uint32_t(total);
     // Any flag, snack or token counts as at least 1% (the game's own rule; the saved states are not in it).

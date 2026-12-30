@@ -21,7 +21,9 @@
 # wiicompiled build output, downloaded dependencies and translator binaries
 /wiicompiled/generated/
 /wiicompiled/native-build/
+/wiicompiled/native-build-v2/
 /wiicompiled/native-build-linux/
+/wiicompiled/native-build-linux-v2/
 /wiicompiled/build/
 /wiicompiled/Dependencies
 /wiicompiled/translator/**/bin/

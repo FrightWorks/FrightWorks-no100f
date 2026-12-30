@@ -4,6 +4,8 @@
 # (or 7z / unrar) on PATH; CMake and the .NET 10 SDK are downloaded into toolchain/ (nothing system-wide).
 #   tools/build-no100f-linux.sh [path/to/game.iso]
 # FRIGHTWORKS_JOBS=<n> limits the parallel jobs (default: all cores).
+# FRIGHTWORKS_CPU_LEVEL=2 builds for processors without AVX2 (default 3, the normal game): it goes beside the normal one as
+# Play/FrightWorks-No100F-Game-NoAVX2, which the normal one starts when it's needed (docs/building.md).
 # The disc image is only needed the first time (it is extracted to Disc/DATA). The game ends up in "Play/FrightWorks-No100F-Game",
 # with settings, saves and logs in Play/UserData (Play/portable.txt is the marker).
 set -euo pipefail
@@ -12,8 +14,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 wc="$root/wiicompiled"
 toolchain="$root/toolchain"
 logs="$root/build-logs"
+cpu_level="${FRIGHTWORKS_CPU_LEVEL:-3}"
 build="$wc/native-build-linux"
+[[ "$cpu_level" == 3 ]] || build="$build-v$cpu_level"
 play="$root/Play"
+program=FrightWorks-No100F-Game
+[[ "$cpu_level" == 3 ]] || program="$program-NoAVX2"
 jobs="${FRIGHTWORKS_JOBS:-$(nproc)}"  # FRIGHTWORKS_JOBS caps the parallel jobs (the translator and the compiler)
 mkdir -p "$logs"
 
@@ -77,19 +83,21 @@ step configure-linux "$cmake" -S runtime -B "$build" -G Ninja \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
     -DAURORA_DAWN_PROVIDER=package -DAURORA_SDL3_PROVIDER=vendor -DCMAKE_POLICY_DEFAULT_CMP0168=NEW \
-    -DRECOMP_TRANSLATED_COMPILE_JOBS="$jobs" -DRECOMP_GIT_EXECUTABLE="$(command -v git || true)"
+    -DRECOMP_X86_64_LEVEL="$cpu_level" -DRECOMP_TRANSLATED_COMPILE_JOBS="$jobs" -DRECOMP_GIT_EXECUTABLE="$(command -v git || true)"
 step compile-linux "$cmake" --build "$build" --target WiiCompiled --parallel "$jobs"
 
 # 4. Stage Play/: the program, its runtime files and a Config.toml pointing at Disc/DATA
 pkill -f "^$play/FrightWorks-No100F-Game" 2>/dev/null || true
-install -m 755 "$build/WiiCompiled" "$play/FrightWorks-No100F-Game"
+install -m 755 "$build/WiiCompiled" "$play/$program"
+# One left from an earlier build would be older code than the game beside it: gone until level 2 is built again.
+[[ "$cpu_level" != 3 ]] || rm -f "$play/$program-NoAVX2"
 # The game's name up to 1.2.1: a Play/ built before the rename still has it, and it would be the stale one.
 pkill -f "^$play/FrightWorks Game" 2>/dev/null || true
 rm -f "$play/FrightWorks Game"
 cp "$build/dsp_coef.bin" "$build/cacert.pem" "$build/initial_pipeline_cache.db" "$play/"
 mkdir -p "$play/UserData"
 [[ -f "$play/UserData/Config.toml" ]] || printf "[paths]\ndvd_root = '../../Disc/DATA'\n" >"$play/UserData/Config.toml"
-status "copied to $play/FrightWorks-No100F-Game"
+status "copied to $play/$program"
 
 # 5. The button prompt icons: tools/stage-assets.py, the same script the Windows build runs. No HD texture pack: the
 # launcher downloads one when the player chooses it (2026-11-24).

@@ -196,6 +196,15 @@ set(RECOMP_CPPWINRT_INCLUDE_DIR "" CACHE PATH "Optional self-contained C++/WinRT
 # as before.
 set(RECOMP_AURORA_DIR "${CMAKE_CURRENT_LIST_DIR}/../aurora-main")
 
+# The x86-64 processors the game is built for: 3 needs AVX2 and FMA (Intel from 2013, AMD from 2015), 2 only SSE4.2
+# (Intel from 2008, AMD from 2011). Level 2 does the guest's fused multiply-adds in software, with the same results
+# (include/isa/ppc_isa_fma.h).
+set(RECOMP_X86_64_LEVEL 3 CACHE STRING "x86-64 microarchitecture level of the game: 3 or 2")
+set_property(CACHE RECOMP_X86_64_LEVEL PROPERTY STRINGS 3 2)
+if(NOT RECOMP_X86_64_LEVEL MATCHES "^[23]$")
+    message(FATAL_ERROR "RECOMP_X86_64_LEVEL must be 3 or 2, not ${RECOMP_X86_64_LEVEL}")
+endif()
+
 # The translator's explicit float casts are PPC single-precision rounding points.
 # Fast-math may erase them and change guest-visible integer conversions.
 set(RECOMP_TRANSLATED_PPC_FP_OPTIONS -fno-fast-math -ffp-contract=off)
@@ -400,13 +409,27 @@ if(RECOMP_BUILD_PSQ_TESTS)
     target_compile_options(recomp_psq_helpers_tests PRIVATE
         -O2 ${RECOMP_TRANSLATED_PPC_FP_OPTIONS} -fno-slp-vectorize)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
-        target_compile_options(recomp_psq_helpers_tests PRIVATE -march=x86-64-v3)
+        target_compile_options(recomp_psq_helpers_tests PRIVATE -march=x86-64-v${RECOMP_X86_64_LEVEL})
     endif()
     set_target_properties(recomp_psq_helpers_tests PROPERTIES UNITY_BUILD OFF)
     add_test(NAME recomp_psq_helpers_tests COMMAND recomp_psq_helpers_tests)
     add_test(NAME recomp_psq_reserved_tests COMMAND "${CMAKE_COMMAND}"
         "-DPSQ_TEST_EXECUTABLE=$<TARGET_FILE:recomp_psq_helpers_tests>"
         -P "${CMAKE_CURRENT_LIST_DIR}/tests/psq_reserved_tests.cmake")
+endif()
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
+    # Always at level 2, whatever the game is built for: it tests that level's software FMA. Once with the translated
+    # code's float options and once with the runtime's.
+    foreach(options IN ITEMS strict fast)
+        add_executable(ppc_fma_${options}_tests "${CMAKE_CURRENT_LIST_DIR}/tests/ppc_fma_tests.cpp")
+        target_include_directories(ppc_fma_${options}_tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include")
+        target_compile_features(ppc_fma_${options}_tests PRIVATE cxx_std_17)
+        target_compile_options(ppc_fma_${options}_tests PRIVATE -march=x86-64-v2)
+        add_test(NAME ppc_fma_${options}_tests COMMAND ppc_fma_${options}_tests)
+    endforeach()
+    target_compile_options(ppc_fma_strict_tests PRIVATE -O2 ${RECOMP_TRANSLATED_PPC_FP_OPTIONS})
+    target_compile_options(ppc_fma_fast_tests PRIVATE -O3 -ffast-math)
 endif()
 
 add_executable(recomp_platform_paths_tests "${CMAKE_CURRENT_LIST_DIR}/tests/platform_paths_tests.cpp")
